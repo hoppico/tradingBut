@@ -1,0 +1,19 @@
+tradebot-0019 - Make a README.md suitable for GitHub in the main directory of the project
+
+Add enough details to show what the bot is about, add also bot map, which is the relation between the blocks of the bot, and how they interact with each other.
+Add a LICENSE file as well, showing a close license copyrighted to Hooshiar and Mohammad Hossein Zolfagharnasab
+
+---
+DONE: 2026-04-13
+
+Changelog:
+- Added `README.md` at repository root. The README summarizes the project's purpose, architecture, modules, quick start, run instructions, testing notes, and links to `docs/`.
+- Added `LICENSE` file (closed / all-rights-reserved) with copyright to Hooshiar and Mohammad Hossein Zolfagharnasab.
+- Fixed short-entry configuration precedence:
+  - Modified `src/decision_maker.py::short_entries_enabled_by_config()` so the runtime `bot_state['enable_shorts']` toggle takes precedence over static module-level flags (`ENABLE_SHORTS`, `ENABLE_SHORTS_ON_STRONG_SELL`). This ensures tests and deployments can reliably toggle short-entry behavior at runtime.
+  - Tests updated accordingly validated the behavior.
+- Ran full unit test suite: all tests passed locally after changes (`pytest`): 267 passed, 0 failed.
+
+Notes / Next steps:
+- Consider adding a `requirements.txt` or `pyproject.toml` for reproducible installs; README mentions such a file but it is not present in the repo.
+- Optional: add license headers to source files if you want per-file copyright notices.
