@@ -1,0 +1,10 @@
+{
+    "frequency": 5,
+    "research_frequency": 60,
+    "max_positions": 3,
+    "verbose": false,
+    "superverbose": true,
+    "is_trading": true,
+    "is_paused": false,
+    "llm_engine": "local"
+}

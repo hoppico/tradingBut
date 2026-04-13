@@ -1,0 +1,219 @@
+"""
+config_manager — Configuration, ledger persistence, and global constants.
+
+Responsibilities
+~~~~~~~~~~~~~~~~
+* Load / save the JSON configuration file (``config.json``).
+* Load / save the JSON ledger file (``ledger.json``).
+* Provide atomic file-write helpers used by other modules (reports, logs).
+* Define all trading-parameter constants (thresholds, cooldowns, etc.).
+* Expose thread locks for shared-resource writes.
+
+This module deliberately has **no** imports from other ``src`` modules
+except ``utilities`` so that it stays at the bottom of the dependency
+graph.
+"""
+
+import os
+import json
+import uuid
+import asyncio
+import threading
+from datetime import datetime
+
+from dotenv import load_dotenv
+
+from src.utilities import coerce_float  # noqa: F401  (re-exported for convenience)
+
+# ------------------------------------------------------------------ #
+#  Load environment variables early so every module can use os.getenv
+# ------------------------------------------------------------------ #
+load_dotenv()
+
+# ------------------------------------------------------------------ #
+#  Directory layout
+# ------------------------------------------------------------------ #
+
+BASE_DIR = os.path.expanduser("~/trade_bot")
+os.makedirs(f"{BASE_DIR}/logs", exist_ok=True)
+os.makedirs(f"{BASE_DIR}/report", exist_ok=True)
+os.makedirs(f"{BASE_DIR}/superverbose", exist_ok=True)
+
+CONFIG_PATH = f"{BASE_DIR}/config.json"
+LEDGER_PATH = f"{BASE_DIR}/ledger.json"
+
+# ------------------------------------------------------------------ #
+#  Target instrument
+# ------------------------------------------------------------------ #
+
+TARGET_SYMBOL = "USO"
+FINNHUB_KEY = os.getenv('FINNHUB_API_KEY')
+
+# ------------------------------------------------------------------ #
+#  Default configuration
+# ------------------------------------------------------------------ #
+
+DEFAULT_CONFIG = {
+    "frequency": 5,
+    "research_frequency": 90,
+    "max_positions": 3,
+    "verbose": True,
+    "superverbose": True,
+    "is_trading": True,
+    "is_paused": False,
+    "llm_engine": "local"
+}
+
+# ------------------------------------------------------------------ #
+#  Trading-parameter constants
+# ------------------------------------------------------------------ #
+
+LEDGER_QTY_EPSILON = 1e-8
+MIN_TA_BARS = 50
+ADX_MICRO_TREND_THRESHOLD = 15.0
+ADX_CONFIRMED_TREND_THRESHOLD = 25.0
+ADX_ENTRY_THRESHOLD = 12.0
+ENTRY_VOTE_THRESHOLD = 3
+RECENT_TRADE_COOLDOWN_MINUTES = 3
+OVERTRADE_SAME_DIR_LIMIT = 5
+MIN_OPPOSING_LOSS_PCT_TO_CLOSE = 0.35
+MIN_PROFIT_PCT_TO_TAKE = 1.5
+MIN_NET_PROFIT_BUFFER_PCT = 0.08
+MIN_NET_PROFIT_BUFFER_PER_SHARE = 0.05
+SEC_FEE_RATE = 0.0000278
+FINRA_TAF_PER_SHARE = 0.000166
+FINRA_TAF_MAX = 8.30
+MARKET_DATA_BAR_LIMIT = 200
+VWAP_SESSION_TIMEZONE = "America/New_York"
+
+# ------------------------------------------------------------------ #
+#  Report CSV schema
+# ------------------------------------------------------------------ #
+
+REPORT_FIELDNAMES = [
+    'Timestamp', 'Symbol', 'Price', 'Decision',
+    'Profit', 'Reason', 'MarketStatus',
+]
+
+# ------------------------------------------------------------------ #
+#  Thread locks for shared-resource writes
+# ------------------------------------------------------------------ #
+
+CONFIG_WRITE_LOCK = threading.Lock()
+LEDGER_WRITE_LOCK = threading.Lock()
+REPORT_WRITE_LOCK = threading.Lock()
+
+# ------------------------------------------------------------------ #
+#  Atomic file-write helpers
+# ------------------------------------------------------------------ #
+
+def _atomic_write_text_unlocked(path, text, newline=None):
+    """Write *text* to *path* atomically (write-tmp → fsync → rename)."""
+    temp_path = f"{path}.{uuid.uuid4().hex}.tmp"
+    try:
+        with open(temp_path, 'w', encoding='utf-8', newline=newline) as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp_path, path)
+    finally:
+        if os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
+
+
+def _atomic_write_text(path, text, lock=None, newline=None):
+    """Thread-safe wrapper around :func:`_atomic_write_text_unlocked`."""
+    if lock is None:
+        _atomic_write_text_unlocked(path, text, newline=newline)
+        return
+    with lock:
+        _atomic_write_text_unlocked(path, text, newline=newline)
+
+
+# ------------------------------------------------------------------ #
+#  Config persistence
+# ------------------------------------------------------------------ #
+
+def _save_config_sync(config):
+    """Synchronously write the config dict to disk (thread-safe)."""
+    _atomic_write_text(CONFIG_PATH, json.dumps(config, indent=4), lock=CONFIG_WRITE_LOCK)
+
+
+def load_config():
+    """Load the configuration from disk, falling back to defaults."""
+    if not os.path.exists(CONFIG_PATH):
+        _save_config_sync(DEFAULT_CONFIG)
+        return dict(DEFAULT_CONFIG)
+    with open(CONFIG_PATH, 'r', encoding='utf-8') as f:
+        conf = json.load(f)
+        conf.pop("sl", None)
+        conf.pop("tp", None)
+        if "llm_engine" not in conf:
+            conf["llm_engine"] = "local"
+        if "is_paused" not in conf:
+            conf["is_paused"] = False
+        return conf
+
+
+async def save_config(config):
+    """Async wrapper that writes config on a background thread."""
+    await asyncio.to_thread(_save_config_sync, config)
+
+
+# ------------------------------------------------------------------ #
+#  Ledger persistence
+# ------------------------------------------------------------------ #
+
+def _save_ledger_sync(ledger):
+    """Synchronously write the ledger list to disk (thread-safe)."""
+    _atomic_write_text(LEDGER_PATH, json.dumps(ledger, indent=4), lock=LEDGER_WRITE_LOCK)
+
+
+def load_ledger():
+    """Load the ledger from disk, applying safe defaults per lot."""
+    if not os.path.exists(LEDGER_PATH):
+        return []
+    try:
+        with open(LEDGER_PATH, 'r', encoding='utf-8') as f:
+            ledger = json.load(f)
+        for lot in ledger:
+            lot.setdefault("side", "BUY")
+            lot.setdefault("qty", 1)
+            entry_price = coerce_float(
+                lot.get("entry_fill_price", lot.get("entry", 0.0)),
+                0.0,
+            )
+            if coerce_float(lot.get("entry", 0.0), 0.0) <= 0 and entry_price > 0:
+                lot["entry"] = entry_price
+            lot.setdefault("entry_fill_price", entry_price)
+            lot.setdefault("entry_order_id", None)
+            if "entry_price_source" not in lot:
+                if lot.get("entry_order_id"):
+                    lot["entry_price_source"] = "ORDER_FILL"
+                elif str(lot.get("id", "")).startswith("manual_"):
+                    lot["entry_price_source"] = "LEGACY_POSITION_AVG"
+                else:
+                    lot["entry_price_source"] = "LEGACY_UNKNOWN"
+            lot.setdefault("current_price", 0.0)
+            lot.setdefault("current_price_source", "UNAVAILABLE")
+            lot.setdefault("last_price_sync_at", None)
+            lot.setdefault("peak_price", entry_price)
+            lot.setdefault("peak_profit", 0.0)
+        return ledger
+    except Exception:
+        return []
+
+
+async def save_ledger(ledger):
+    """Async wrapper that writes the ledger on a background thread."""
+    await asyncio.to_thread(_save_ledger_sync, ledger)
+
+
+# ------------------------------------------------------------------ #
+#  Module-level mutable state
+# ------------------------------------------------------------------ #
+
+bot_state = load_config()

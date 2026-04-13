@@ -1,0 +1,19 @@
+Ticket: tardebot-0002 — Add unit tests for get_open_orders_for_symbol
+
+Status: Done
+Date: 2026-04-12
+
+Changelog:
+- Verified and exercised the fallback logic in `src/alpaca_trader.get_open_orders_for_symbol`.
+- Tests covering these cases are present in `unittests/test_alpaca_trader_orders.py`:
+  * SDK supports `GetOrdersRequest` + `trading_client.get_orders(filter=...)`.
+  * `get_orders` raises `TypeError` for `filter` and accepts kwargs `status` and `symbols`.
+  * Both previous approaches raise `TypeError` and `trading_client.get_all_orders()` exists (list or dict shapes).
+- Executed the full test suite using the project's virtualenv pytest: `./.venv/bin/pytest -q`.
+- Result: `242 passed` (all tests green).
+
+Notes:
+- No source-code changes were required; the tests already existed and validated the requested behaviours.
+- Remaining open tickets: see `dev/todo/` for other items (e.g., admin command buttons, ledger investigations).
+
+Done-by: automated assistant

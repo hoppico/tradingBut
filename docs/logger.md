@@ -1,0 +1,27 @@
+# logger.py — Logging, trade-report I/O, and daily history
+
+Purpose
+-------
+Configure the application logger and provide helpers for writing the CSV trade
+report and super-verbose diagnostic files used by the LLM prompt and for
+post-mortem debugging.
+
+Key functions
+- **logger**: module-level `logging.Logger` instance using a `QueueHandler`
+  and `TimedRotatingFileHandler`.
+- **get_daily_history / _get_daily_history_sync**: return recent executed
+  trade rows for LLM context.
+- **schedule_trade_report / log_trade_report**: write a trade decision row
+  to today's CSV report (async wrapper available).
+- **schedule_super_verbose / log_super_verbose**: write heavy diagnostic
+  files only when `superverbose` is enabled.
+- **format_profit_label, format_executed_trade_history_row**: helpers used in
+  human readable messages and CSV formatting.
+
+Important notes
+- CSV report writes are atomic and schema-migrated by `ensure_report_schema`.
+- The logging queue keeps the event loop from blocking on disk I/O.
+
+Testing tips
+- Use temporary `BASE_DIR` paths and monkeypatch `config_manager` constants to
+  validate `_write_report_rows` and `ensure_report_schema` behavior.

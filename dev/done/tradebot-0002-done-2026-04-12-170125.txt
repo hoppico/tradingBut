@@ -1,0 +1,21 @@
+Ticket: tradebot-0002 — Add unit tests for Alpaca order lookup fallback
+
+Completed: 2026-04-12 17:01:25
+
+Summary
+- Added unit tests to validate `get_open_orders_for_symbol` handles multiple
+  Alpaca SDK shapes and response types.
+
+Changes
+- unittests/test_alpaca_trader_orders.py — new tests covering four fallback
+  scenarios.
+- docs/alpaca_trader.md — noted the tests under "Tests added".
+- dev/todo/tradebot-0002.txt — original ticket (copied to done).
+
+Verification
+- Ran full test suite: all tests in `/unittests/` pass.
+
+Notes
+- The tests use `monkeypatch` to replace `trading_client` and `GetOrdersRequest`.
+- No production code changes necessary (the function already implemented the
+  fallback); the tests lock regression coverage.

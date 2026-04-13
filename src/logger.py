@@ -1,0 +1,287 @@
+"""
+logger — Application logging, trade-report I/O, and daily history.
+
+Responsibilities
+~~~~~~~~~~~~~~~~
+* Create and configure the rotating file logger (``TradeBot``).
+* Write per-cycle super-verbose diagnostic files.
+* Manage the daily CSV trade-report (schema migration, append, read).
+* Retrieve and format executed-trade history for LLM prompt context.
+
+Dependencies: ``config_manager``, ``utilities``.
+"""
+
+import os
+import csv
+import json
+import uuid
+import atexit
+import asyncio
+import logging
+from datetime import datetime
+from queue import SimpleQueue
+from logging.handlers import TimedRotatingFileHandler, QueueHandler, QueueListener
+
+from src import config_manager
+from src.utilities import coerce_float
+
+# ------------------------------------------------------------------ #
+#  Logger instance
+# ------------------------------------------------------------------ #
+
+log_file_handler = TimedRotatingFileHandler(
+    f'{config_manager.BASE_DIR}/logs/system.log',
+    when="midnight", interval=1, backupCount=30,
+)
+log_file_handler.suffix = "%Y-%m-%d"
+formatter = logging.Formatter(
+    '%(asctime)s - %(levelname)s - [%(name)s] - %(message)s',
+)
+log_file_handler.setFormatter(formatter)
+
+# QueueHandler keeps the async event loop from blocking on file I/O. The main
+# thread only enqueues LogRecords; a dedicated listener thread owns the actual
+# TimedRotatingFileHandler and performs the disk writes.
+log_queue = SimpleQueue()
+queue_handler = QueueHandler(log_queue)
+queue_listener = QueueListener(log_queue, log_file_handler, respect_handler_level=True)
+queue_listener.start()
+atexit.register(queue_listener.stop)
+
+logger = logging.getLogger("TradeBot")
+logger.setLevel(logging.INFO)
+logger.handlers.clear()
+logger.addHandler(queue_handler)
+logger.propagate = False
+
+
+def _attach_background_exception_logger(task, task_name):
+    """Surface fire-and-forget task failures through the non-blocking logger."""
+    def _done_callback(completed_task):
+        try:
+            completed_task.result()
+        except Exception as exc:
+            logger.error(f"Background logging task failed ({task_name}): {exc}")
+
+    task.add_done_callback(_done_callback)
+    return task
+
+
+def schedule_background_logging(coro, task_name):
+    """Schedule *coro* without awaiting it, preserving event-loop responsiveness."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        logger.warning(f"No running loop available for background logging task: {task_name}")
+        return None
+    return _attach_background_exception_logger(loop.create_task(coro), task_name)
+
+# ------------------------------------------------------------------ #
+#  Profit formatting
+# ------------------------------------------------------------------ #
+
+def format_profit_label(profit):
+    """Return a human-readable gain/loss/flat label."""
+    if profit > 0:
+        return f"GAIN +${profit:.2f}"
+    if profit < 0:
+        return f"LOSS -${abs(profit):.2f}"
+    return "FLAT $0.00"
+
+# ------------------------------------------------------------------ #
+#  Report-row helpers
+# ------------------------------------------------------------------ #
+
+def is_executed_trade_report_decision(decision):
+    """Return True if *decision* represents a submitted order."""
+    normalized = str(decision or '').upper()
+    return any(marker in normalized for marker in (
+        "BUY SUBMIT", "CLOSE SUBMIT", "SHORT SUBMIT",
+    ))
+
+
+def format_executed_trade_history_row(row):
+    """Format a CSV row dict into a single-line history string."""
+    timestamp = str(row.get('Timestamp', '')).strip() or 'UNKNOWN TIME'
+    decision = str(row.get('Decision', '')).strip() or 'UNKNOWN'
+    price_text = str(row.get('Price', '')).strip()
+    market_status = str(row.get('MarketStatus', '')).strip()
+    price_value = coerce_float(price_text, 0.0)
+
+    parts = [f"[{timestamp}] {decision}"]
+    if price_text:
+        parts.append(f"@ ${price_value:.2f}" if price_value > 0 else f"@ {price_text}")
+    if market_status:
+        parts.append(f"market={market_status}")
+    if "CLOSE" in decision.upper():
+        parts.append(format_profit_label(coerce_float(row.get('Profit', 0.0), 0.0)))
+    return " | ".join(parts)
+
+
+def _normalize_report_row(row):
+    """Ensure a report row dict contains exactly the expected fieldnames."""
+    return {
+        'Timestamp': row.get('Timestamp', ''),
+        'Symbol': row.get('Symbol', config_manager.TARGET_SYMBOL),
+        'Price': row.get('Price', ''),
+        'Decision': row.get('Decision', ''),
+        'Profit': row.get('Profit', '0.00'),
+        'Reason': row.get('Reason', ''),
+        'MarketStatus': row.get('MarketStatus', ''),
+    }
+
+
+def _write_report_rows(report_file, rows):
+    """Atomically rewrite the full CSV report file."""
+    temp_path = f"{report_file}.{uuid.uuid4().hex}.tmp"
+    with config_manager.REPORT_WRITE_LOCK:
+        try:
+            with open(temp_path, mode='w', newline='', encoding='utf-8') as file:
+                writer = csv.DictWriter(file, fieldnames=config_manager.REPORT_FIELDNAMES)
+                writer.writeheader()
+                for row in rows:
+                    writer.writerow(_normalize_report_row(row))
+                file.flush()
+                os.fsync(file.fileno())
+            os.replace(temp_path, report_file)
+        finally:
+            if os.path.exists(temp_path):
+                try:
+                    os.remove(temp_path)
+                except OSError:
+                    pass
+
+
+def ensure_report_schema(report_file):
+    """Migrate the CSV to the current schema if the columns changed."""
+    if not os.path.exists(report_file):
+        return
+    try:
+        with open(report_file, mode='r', newline='', encoding='utf-8') as file:
+            reader = csv.DictReader(file)
+            rows = list(reader)
+            fieldnames = reader.fieldnames or []
+        if fieldnames == config_manager.REPORT_FIELDNAMES:
+            return
+        _write_report_rows(report_file, rows)
+    except Exception as e:
+        logger.error(f"Report schema migration failed: {e}")
+
+# ------------------------------------------------------------------ #
+#  Daily history
+# ------------------------------------------------------------------ #
+
+def _get_daily_history_sync():
+    """Return the last 5 executed-trade rows from today's report CSV."""
+    date_str = datetime.now().strftime('%Y-%m-%d')
+    report_file = f'{config_manager.BASE_DIR}/report/trade_decisions_{date_str}.csv'
+    history = []
+    if os.path.exists(report_file):
+        try:
+            ensure_report_schema(report_file)
+            with open(report_file, mode='r', newline='', encoding='utf-8') as f:
+                reader = list(csv.DictReader(f))
+                executed_rows = [
+                    row for row in reader
+                    if is_executed_trade_report_decision(row.get('Decision', ''))
+                ]
+                for row in executed_rows[-5:]:
+                    history.append(format_executed_trade_history_row(row))
+        except Exception:
+            pass
+    return "\n".join(history) if history else "No executed trades today."
+
+
+async def get_daily_history():
+    """Async wrapper for :func:`_get_daily_history_sync`."""
+    return await asyncio.to_thread(_get_daily_history_sync)
+
+# ------------------------------------------------------------------ #
+#  Trade-report logging
+# ------------------------------------------------------------------ #
+
+def _log_trade_report_sync(decision, price, reason, market_status, profit=0.0):
+    """Append one decision row to today's CSV report."""
+    date_str = datetime.now().strftime('%Y-%m-%d')
+    report_file = f'{config_manager.BASE_DIR}/report/trade_decisions_{date_str}.csv'
+    ensure_report_schema(report_file)
+    rows = []
+    if os.path.isfile(report_file):
+        with open(report_file, mode='r', newline='', encoding='utf-8') as file:
+            rows = list(csv.DictReader(file))
+    rows.append({
+        'Timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        'Symbol': config_manager.TARGET_SYMBOL,
+        'Price': price,
+        'Decision': decision,
+        'Profit': f"{profit:.2f}",
+        'Reason': reason,
+        'MarketStatus': market_status,
+    })
+    _write_report_rows(report_file, rows)
+
+
+async def log_trade_report(decision, price, reason, market_status, profit=0.0):
+    """Async wrapper for :func:`_log_trade_report_sync`."""
+    await asyncio.to_thread(
+        _log_trade_report_sync, decision, price, reason, market_status, profit,
+    )
+
+
+def schedule_trade_report(decision, price, reason, market_status, profit=0.0):
+    """Queue the CSV report write in the background and return immediately."""
+    return schedule_background_logging(
+        log_trade_report(decision, price, reason, market_status, profit),
+        task_name="trade_report",
+    )
+
+# ------------------------------------------------------------------ #
+#  Super-verbose cycle logs
+# ------------------------------------------------------------------ #
+
+def _log_super_verbose_sync(timestamp, engine, news_raw, news_sentiment,
+                            news_llm_sentiment, tech, prompt, response_raw,
+                            decision_payload):
+    """Write a detailed diagnostic file for a single trading cycle."""
+    filename = (
+        f"{config_manager.BASE_DIR}/superverbose/"
+        f"cycle_{timestamp.strftime('%Y-%m-%d_%H-%M-%S')}.txt"
+    )
+    contents = (
+        f"TIMESTAMP: {timestamp}\n"
+        f"LLM ENGINE USED: {engine.upper()}\n{'-'*20}\n"
+        f"TECHNICAL SIGNALS:\n{tech}\n{'-'*20}\n"
+        f"NEWS SENTIMENT:\n{news_sentiment}\n{'-'*20}\n"
+        f"NEWS LLM ANALYSIS:\n{news_llm_sentiment}\n{'-'*20}\n"
+        f"NEWS RAW:\n{json.dumps(news_raw, indent=2)}\n{'-'*20}\n"
+        f"PROMPT:\n{prompt}\n{'-'*20}\n"
+        f"LLM RESPONSE RAW:\n{response_raw}\n{'-'*20}\n"
+        f"PARSED PAYLOAD:\n{json.dumps(decision_payload, indent=2)}"
+    )
+    config_manager._atomic_write_text(filename, contents)
+
+
+async def log_super_verbose(timestamp, engine, news_raw, news_sentiment,
+                            news_llm_sentiment, tech, prompt, response_raw,
+                            decision_payload):
+    """Async wrapper — only writes when ``superverbose`` is enabled."""
+    if not config_manager.bot_state["superverbose"]:
+        return
+    await asyncio.to_thread(
+        _log_super_verbose_sync,
+        timestamp, engine, news_raw, news_sentiment,
+        news_llm_sentiment, tech, prompt, response_raw, decision_payload,
+    )
+
+
+def schedule_super_verbose(timestamp, engine, news_raw, news_sentiment,
+                           news_llm_sentiment, tech, prompt, response_raw,
+                           decision_payload):
+    """Queue the heavy super-verbose file write without stalling the cycle."""
+    return schedule_background_logging(
+        log_super_verbose(
+            timestamp, engine, news_raw, news_sentiment,
+            news_llm_sentiment, tech, prompt, response_raw, decision_payload,
+        ),
+        task_name="superverbose_log",
+    )

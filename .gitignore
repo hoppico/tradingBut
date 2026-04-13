@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual envs / packaging
+venv/
+.micromamba/
+env/
+.env
+.env.*
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Logs / runtime data
+logs/
+*.log
+chats/
+LICENSE - Copy:Zone.Identifier
+
+# Build
+build/
+dist/
+*.egg-info/

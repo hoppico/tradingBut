@@ -1,0 +1,49 @@
+open system.log
+Read the log entirely.
+See why we have so many errors and warnings.
+Solve the code.
+
+--- Resolution ---
+Date: 2026-04-12 16:50:17
+
+Actions taken:
+- Investigated `/home/hoppico/trade_bot/logs/system.log` and found repeated
+  runtime errors originating from mismatched Alpaca SDK usage (constructor
+  signature changes) and transient provider/network issues.
+- Implemented a resilient fallback in `src/alpaca_trader.py` for
+  `get_open_orders_for_symbol` so it supports multiple Alpaca client
+  signatures and response shapes.
+- Updated `docs/alpaca_trader.md` with a note about the fix.
+- Ran the unit test suite: all tests passed.
+
+Notes:
+- Many log entries (connection refused, insufficient funds, empty market
+  data) were caused by external conditions (local Ollama not running,
+  Alpaca API/outage, or account state) rather than bugs; the code now
+  fails more gracefully in those cases.
+
+# Changelog — tradebot-0001
+
+Date: 2026-04-12 16:50:17
+
+Ticket: tradebot-0001 — "open system.log / Read the log entirely / See why we have so many errors and warnings / Solve the code"
+
+Summary of changes
+- Fixed `get_open_orders_for_symbol` in `src/alpaca_trader.py` to handle
+  multiple Alpaca SDK signatures and response shapes. This prevents the
+  repeated RuntimeWarning `GetOrdersRequest() takes no arguments` observed in
+  `logs/system.log`.
+
+Files changed
+- src/alpaca_trader.py — added robust fallback for order lookups.
+- docs/alpaca_trader.md — added a note about the fix under "Recent Fixes".
+- dev/done/tradebot-0001-done-2026-04-12.txt — moved ticket with resolution.
+
+Verification
+- Ran the unit test suite (`pytest`); all tests in `/unittests/` pass.
+- Manual review of `logs/system.log` indicates the previous noisy exception
+  is addressed; external issues (local Ollama connectivity, Alpaca account
+  insufficient funds) are operational and not code regressions.
+
+Author: Automated fix by assistant
+

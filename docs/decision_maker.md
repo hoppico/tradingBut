@@ -1,0 +1,35 @@
+# decision_maker.py — Trading rules, lot management, and scorecard
+
+Purpose
+-------
+Contains the deterministic trading rules used by the bot: lot-level calculations,
+profit/stop logic, signal scoring and confluence, entry-filter evaluation, and
+the deterministic enforcement layer that reconciles AI payloads with
+authoritative snapshots.
+
+Key functions
+- **get_lot_qty / get_ledger_net_qty / get_position_side**: core ledger helpers.
+- **get_lot_entry_price / calculate_lot_profit(_value/_pct)**: P&L math.
+- **compute_peak_profit_snapshot**: track per-lot peak P&L and drawdown.
+- **should_force_profit_close**: detect force-close scenarios for winners.
+- **build_weighted_confluence_snapshot**: compute weighted vote-based bias.
+- **build_signal_score_state / compute_signal_scorecard**: build the human
+  readable scorecard used in prompts.
+- **evaluate_lot_management_snapshot**: per-lot recommended action + diagnostics.
+- **build_entry_rule_snapshot**: entry gates (hard blocks and warnings).
+- **execute_scalp_strategy**: deterministic fast-path for volatile regimes.
+- **build_cycle_decision_context** (async): gather history, snapshots and
+  everything the LLM prompt requires.
+- **enforce_ai_trade_decision**: enforce long-only rules and authoritative
+  lot-level decisions on AI payloads.
+
+Important notes
+- This module implements many of the safety checks (loss-zone hold rules,
+  strict SL ratchet, forced closes) that keep the bot deterministic even when
+  the LLM output is noisy.
+- Public functions are designed to be called from the trading loop; many
+  helpers expect ledger objects to conform to the internal lot shape.
+
+Testing tips
+- Unit-test `evaluate_lot_management_snapshot` and `enforce_ai_trade_decision`
+  using small synthetic ledgers and crafted signal snapshots.

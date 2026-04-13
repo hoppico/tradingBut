@@ -1,0 +1,6 @@
+For admin commands, provide telegram buttins for these options:
+/help
+/verbose
+/superverbose
+/status
+make sure they are only available for admin user.

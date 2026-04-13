@@ -1,0 +1,648 @@
+Timestamp,Symbol,Price,Decision,Profit,Reason,MarketStatus
+2026-04-07 17:15:41,USO,123.785,HOLD,0.00,Signal Scorecard says HOLD/NEUTRAL due to mixed signals and no clear majority. Higher timeframe (15-min) alignment does not increase confidence.,OPEN
+2026-04-07 17:15:50,USO,123.785,HOLD,0.00,Signal Scorecard says HOLD/NEUTRAL due to mixed signals and no clear majority. Higher timeframe (15-min) alignment does not increase confidence.,OPEN
+2026-04-07 17:16:00,USO,123.785,HOLD,0.00,"Mixed signals, no clear majority in the signal scorecard. Higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:16:10,USO,123.62,HOLD,0.00,Mixed signals and no clear majority in the signal scorecard. Higher timeframe (15-min) alignment does not increase confidence.,OPEN
+2026-04-07 17:16:21,USO,123.62,HOLD,0.00,"Mixed signals, no clear majority in the signal scorecard. Higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:16:30,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:16:40,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:16:50,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:16:59,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:17:10,USO,123.56,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:17:20,USO,123.56,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:17:30,USO,123.56,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:17:42,USO,123.56,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:17:52,USO,123.56,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:18:02,USO,123.56,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:18:13,USO,123.525,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:18:23,USO,123.525,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:18:32,USO,123.525,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:18:42,USO,123.525,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:18:51,USO,123.525,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:19:01,USO,123.525,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:19:10,USO,123.63,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:19:20,USO,123.63,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:19:30,USO,123.63,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:19:40,USO,123.63,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:19:50,USO,123.63,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:19:59,USO,123.63,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:20:09,USO,123.56,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:20:19,USO,123.56,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:20:31,USO,123.56,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:20:41,USO,123.56,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:20:52,USO,123.56,HOLD,0.00,Mixed signals in the signal scorecard with no clear majority. Higher timeframe (15-min) alignment does not increase confidence.,OPEN
+2026-04-07 17:21:01,USO,123.56,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:21:11,USO,123.34,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:21:21,USO,123.34,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:21:30,USO,123.34,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:21:40,USO,123.34,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:21:50,USO,123.34,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:21:59,USO,123.34,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:22:10,USO,123.37,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:22:19,USO,123.37,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:22:29,USO,123.37,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:22:38,USO,123.37,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:22:48,USO,123.37,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:22:59,USO,123.37,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:23:08,USO,123.445,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:23:18,USO,123.445,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:23:28,USO,123.445,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:23:38,USO,123.445,HOLD,0.00,Mixed signals in the signal scorecard with no clear majority. Higher timeframe (15-min) alignment does not increase confidence.,OPEN
+2026-04-07 17:23:48,USO,123.445,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:23:58,USO,123.445,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:24:07,USO,123.45,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:24:17,USO,123.45,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:24:27,USO,123.45,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:24:37,USO,123.45,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:24:47,USO,123.45,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:24:57,USO,123.45,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:25:07,USO,123.135,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:25:16,USO,123.135,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:25:26,USO,123.135,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:25:36,USO,123.135,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:25:46,USO,123.135,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:25:57,USO,123.135,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:26:08,USO,123.075,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:26:18,USO,123.075,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:26:27,USO,123.075,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:26:38,USO,123.075,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:26:48,USO,123.075,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:26:59,USO,123.075,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:27:10,USO,122.9,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:27:20,USO,122.9,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:27:30,USO,122.9,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:27:40,USO,122.9,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:27:49,USO,122.9,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:27:59,USO,122.9,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:28:09,USO,122.95,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:28:21,USO,122.95,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:28:31,USO,122.95,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:28:41,USO,122.95,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:28:50,USO,122.95,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:29:02,USO,122.95,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:29:11,USO,122.94,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:29:21,USO,122.94,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:29:31,USO,122.94,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:29:42,USO,122.94,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:29:51,USO,122.94,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:30:01,USO,122.94,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:30:17,USO,122.82,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:30:29,USO,122.82,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:30:40,USO,122.82,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:30:50,USO,122.82,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:31:00,USO,122.82,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:31:10,USO,123.05,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:31:20,USO,123.05,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:31:29,USO,123.05,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:31:39,USO,123.05,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:31:48,USO,123.05,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:31:58,USO,123.05,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:32:08,USO,123.13,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:32:17,USO,123.13,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:32:27,USO,123.13,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:32:38,USO,123.13,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:32:48,USO,123.13,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:32:58,USO,123.13,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:33:09,USO,123.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:33:19,USO,123.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:33:29,USO,123.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:33:39,USO,123.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:33:51,USO,123.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:34:01,USO,123.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:34:10,USO,123.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:34:20,USO,123.3,HOLD,0.00,Mixed signals in the signal scorecard with no clear majority. Higher timeframe (15-min) alignment does not increase confidence.,OPEN
+2026-04-07 17:34:31,USO,123.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:34:41,USO,123.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:34:50,USO,123.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:35:00,USO,123.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:35:17,USO,123.14,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:35:26,USO,123.14,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:35:36,USO,123.14,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:35:46,USO,123.14,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:35:55,USO,123.14,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:36:05,USO,123.1,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:36:15,USO,123.1,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:36:24,USO,123.1,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:36:34,USO,123.1,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:36:44,USO,123.1,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:36:53,USO,123.1,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:37:03,USO,123.1,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:37:13,USO,123.215,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:37:23,USO,123.215,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:37:33,USO,123.215,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:37:43,USO,123.215,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:37:53,USO,123.215,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:38:03,USO,123.215,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:38:13,USO,123.25,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:38:22,USO,123.25,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:38:33,USO,123.25,HOLD,0.00,Mixed signals in the signal scorecard with no clear majority. Higher timeframe (15-min) alignment does not increase confidence.,OPEN
+2026-04-07 17:38:43,USO,123.25,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:38:53,USO,123.25,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:39:03,USO,123.25,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:39:13,USO,123.36,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:39:23,USO,123.36,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:39:37,USO,123.36,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:39:47,USO,123.36,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:39:57,USO,123.36,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:40:06,USO,123.44,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:40:17,USO,123.44,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:40:27,USO,123.44,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:40:37,USO,123.44,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:40:46,USO,123.44,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:40:56,USO,123.44,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:41:06,USO,123.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:41:17,USO,123.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:41:27,USO,123.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:41:37,USO,123.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:41:46,USO,123.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:41:56,USO,123.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:42:06,USO,123.19,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:42:16,USO,123.19,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:42:26,USO,123.19,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:42:36,USO,123.19,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:42:46,USO,123.19,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:42:56,USO,123.19,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:43:06,USO,122.7,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:43:16,USO,122.7,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:43:26,USO,122.7,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:43:36,USO,122.7,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:43:45,USO,122.7,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:43:55,USO,122.7,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:44:04,USO,122.83,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:44:15,USO,122.83,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:44:25,USO,122.83,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:44:35,USO,122.83,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:44:45,USO,122.83,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:44:55,USO,122.83,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:45:05,USO,122.83,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:45:17,USO,122.83,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:45:27,USO,122.83,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:45:38,USO,122.83,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:45:49,USO,122.83,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:45:58,USO,122.83,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:46:08,USO,123.35,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:46:18,USO,123.35,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:46:28,USO,123.35,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:46:42,USO,123.35,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:46:51,USO,123.35,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:47:01,USO,123.35,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:47:12,USO,123.66,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:47:23,USO,123.66,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:47:32,USO,123.66,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:47:42,USO,123.66,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:47:53,USO,123.66,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:48:03,USO,123.66,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:48:12,USO,123.85,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:48:22,USO,123.85,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:48:32,USO,123.85,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:48:41,USO,123.85,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:48:52,USO,123.85,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:49:02,USO,123.85,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:49:12,USO,123.73,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:49:21,USO,123.73,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:49:40,USO,123.73,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:49:50,USO,123.73,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:49:59,USO,123.73,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:50:09,USO,123.97,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:50:19,USO,123.97,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:50:31,USO,123.97,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:50:41,USO,123.97,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:50:53,USO,123.97,HOLD,0.00,Mixed signals in the signal scorecard with no clear majority. Higher timeframe (15-min) alignment does not increase confidence.,OPEN
+2026-04-07 17:51:04,USO,123.97,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:51:13,USO,123.57,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:51:24,USO,123.57,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:51:36,USO,123.57,HOLD,0.00,Mixed signals in the signal scorecard with no clear majority. Higher timeframe (15-min) alignment does not increase confidence.,OPEN
+2026-04-07 17:51:46,USO,123.57,HOLD,0.00,Mixed signals in the signal scorecard with no clear majority. Higher timeframe (15-min) alignment does not increase confidence.,OPEN
+2026-04-07 17:51:56,USO,123.57,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:52:06,USO,123.12,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:52:16,USO,123.12,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:52:28,USO,123.12,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:52:43,USO,123.12,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:52:53,USO,123.12,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:53:02,USO,123.12,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:53:12,USO,123.87,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:53:23,USO,123.87,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:53:32,USO,123.87,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:53:42,USO,123.87,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:53:52,USO,123.87,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:54:02,USO,123.87,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:54:12,USO,123.8,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:54:23,USO,123.8,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:54:33,USO,123.8,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:54:44,USO,123.8,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:54:54,USO,123.8,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:55:03,USO,123.8,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:55:14,USO,123.37,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:55:23,USO,123.37,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:55:33,USO,123.37,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:55:43,USO,123.37,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:55:53,USO,123.37,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:56:03,USO,123.37,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:56:12,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:56:22,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:56:32,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:56:41,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:56:52,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:57:01,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:57:11,USO,123.34,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:57:22,USO,123.34,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:57:32,USO,123.34,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:57:42,USO,123.34,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:57:51,USO,123.34,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:58:02,USO,123.34,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:58:11,USO,123.38,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:58:21,USO,123.38,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:58:31,USO,123.38,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:58:40,USO,123.38,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:58:50,USO,123.38,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:59:00,USO,123.38,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:59:13,USO,123.69,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:59:23,USO,123.69,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:59:33,USO,123.69,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:59:43,USO,123.69,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 17:59:53,USO,123.69,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:00:03,USO,123.69,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:00:20,USO,123.4,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:00:32,USO,123.4,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:00:42,USO,123.4,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:00:52,USO,123.4,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:01:02,USO,123.4,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:01:13,USO,123.35,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:01:22,USO,123.35,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:01:32,USO,123.35,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:01:42,USO,123.35,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:01:52,USO,123.35,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:02:02,USO,123.35,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:02:13,USO,123.24,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:02:23,USO,123.24,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:02:33,USO,123.24,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:02:43,USO,123.24,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:02:53,USO,123.24,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:03:03,USO,123.24,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:03:13,USO,123.29,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:03:24,USO,123.29,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:03:34,USO,123.29,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:03:43,USO,123.29,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:03:53,USO,123.29,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:04:03,USO,123.29,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:04:13,USO,123.39,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:04:23,USO,123.39,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:04:33,USO,123.39,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:04:43,USO,123.39,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:04:53,USO,123.39,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:05:04,USO,123.39,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:05:13,USO,123.39,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:05:23,USO,123.39,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:05:32,USO,123.39,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:05:43,USO,123.39,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:05:53,USO,123.39,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:06:02,USO,123.39,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:06:12,USO,123.28,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:06:22,USO,123.28,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:06:31,USO,123.28,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:06:41,USO,123.28,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:06:50,USO,123.28,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:07:01,USO,123.28,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:07:10,USO,123.17,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:07:20,USO,123.17,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:07:29,USO,123.17,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:07:39,USO,123.17,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:07:48,USO,123.17,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:07:58,USO,123.17,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:08:08,USO,123.23,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:08:19,USO,123.23,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:08:29,USO,123.23,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:08:39,USO,123.23,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:08:49,USO,123.23,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:08:58,USO,123.23,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:09:09,USO,123.08,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:09:19,USO,123.08,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:09:29,USO,123.08,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:09:39,USO,123.08,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:09:50,USO,123.08,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:10:00,USO,123.08,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:10:09,USO,123.32,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:10:21,USO,123.32,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:10:31,USO,123.32,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:10:40,USO,123.32,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:10:50,USO,123.32,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:11:01,USO,123.32,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:11:10,USO,123.505,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:11:20,USO,123.505,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:11:29,USO,123.505,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:11:39,USO,123.505,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:11:49,USO,123.505,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:11:58,USO,123.505,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:12:07,USO,123.68,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:12:18,USO,123.68,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:12:27,USO,123.68,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:12:36,USO,123.68,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:12:46,USO,123.68,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:12:55,USO,123.68,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:13:05,USO,123.715,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:13:14,USO,123.715,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:13:23,USO,123.715,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:13:32,USO,123.715,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:13:41,USO,123.715,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:13:50,USO,123.715,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:13:59,USO,123.715,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:14:09,USO,123.555,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:14:19,USO,123.555,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:14:31,USO,123.555,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence.",OPEN
+2026-04-07 18:14:40,USO,123.555,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:14:50,USO,123.555,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:14:59,USO,123.555,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:15:09,USO,123.53,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:15:19,USO,123.53,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:15:32,USO,123.53,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:15:42,USO,123.53,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:15:52,USO,123.53,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:16:01,USO,123.53,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:16:11,USO,123.74,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:16:25,USO,123.74,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:16:35,USO,123.74,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:16:44,USO,123.74,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:16:54,USO,123.74,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:17:03,USO,123.74,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:17:13,USO,123.71,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:17:22,USO,123.71,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:17:32,USO,123.71,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:17:42,USO,123.71,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:17:53,USO,123.71,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:18:02,USO,123.71,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:18:12,USO,123.64,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:18:21,USO,123.64,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:18:30,USO,123.64,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:18:40,USO,123.64,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:18:50,USO,123.64,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:18:59,USO,123.64,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:19:09,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:19:18,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:19:28,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:19:37,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:19:47,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:19:57,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:20:06,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:20:16,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:20:27,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:20:36,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:20:46,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:20:55,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:21:06,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:21:16,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:21:25,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:21:34,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:21:43,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:21:54,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:22:03,USO,123.62,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:22:13,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:22:22,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:22:32,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:22:42,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:22:51,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:23:01,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:23:11,USO,123.76,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:23:21,USO,123.76,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:23:31,USO,123.76,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:23:46,USO,123.76,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:23:56,USO,123.76,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:24:05,USO,123.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:24:14,USO,123.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:24:24,USO,123.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:24:34,USO,123.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:24:43,USO,123.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:24:52,USO,123.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:25:02,USO,123.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:25:11,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:25:20,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:25:30,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:25:39,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:25:49,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:25:58,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:26:07,USO,123.59,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:26:17,USO,123.59,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:26:26,USO,123.59,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:26:36,USO,123.59,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:26:45,USO,123.59,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:26:55,USO,123.59,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:27:04,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:27:14,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:27:23,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:27:33,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:27:43,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:27:52,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:28:01,USO,123.67,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:28:11,USO,123.76,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:28:20,USO,123.76,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:28:30,USO,123.76,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:28:39,USO,123.76,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:28:48,USO,123.76,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:28:59,USO,123.76,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:29:09,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:29:19,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:29:28,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:29:38,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:29:48,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:29:57,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:30:11,USO,123.74,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:30:22,USO,123.74,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:30:31,USO,123.74,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:30:41,USO,123.74,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:30:50,USO,123.74,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:31:00,USO,123.74,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:31:10,USO,123.71,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:31:20,USO,123.71,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:31:29,USO,123.71,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:31:39,USO,123.71,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:31:48,USO,123.71,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:31:58,USO,123.71,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:32:08,USO,123.64,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:32:17,USO,123.64,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:32:27,USO,123.64,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:32:36,USO,123.64,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:32:45,USO,123.64,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:32:55,USO,123.64,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:33:06,USO,123.68,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:33:16,USO,123.68,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:33:25,USO,123.68,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:33:34,USO,123.68,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:33:44,USO,123.68,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:33:54,USO,123.68,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:34:04,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:34:13,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:34:23,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:34:32,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:34:42,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:34:52,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:35:01,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:35:11,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:35:21,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:35:30,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:35:40,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:35:49,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:35:58,USO,123.77,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:36:07,USO,123.94,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:36:17,USO,123.94,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:36:26,USO,123.94,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:36:35,USO,123.94,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:36:45,USO,123.94,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:36:55,USO,123.94,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:37:05,USO,123.93,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:37:14,USO,123.93,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:37:23,USO,123.93,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:37:33,USO,123.93,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:37:42,USO,123.93,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:37:52,USO,123.93,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:38:03,USO,123.93,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:38:12,USO,124.055,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:38:22,USO,124.055,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:38:32,USO,124.055,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:38:42,USO,124.055,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:38:51,USO,124.055,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:39:03,USO,124.055,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:39:12,USO,124.52,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:39:24,USO,124.52,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:39:33,USO,124.52,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:39:43,USO,124.52,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:39:53,USO,124.52,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:40:02,USO,124.52,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:40:11,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:40:21,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:40:30,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:40:40,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:40:50,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:40:59,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:41:09,USO,124.52,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:41:18,USO,124.52,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:41:28,USO,124.52,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:41:37,USO,124.52,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:41:46,USO,124.52,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:41:55,USO,124.52,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:42:04,USO,124.855,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:42:14,USO,124.855,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:42:24,USO,124.855,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:42:33,USO,124.855,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:42:44,USO,124.855,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:42:53,USO,124.855,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:43:02,USO,124.855,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:43:11,USO,124.66,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:43:22,USO,124.66,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:43:31,USO,124.66,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:43:40,USO,124.66,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:43:49,USO,124.66,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:44:00,USO,124.66,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:44:09,USO,124.65,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:44:18,USO,124.65,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:44:28,USO,124.65,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:44:37,USO,124.65,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:44:47,USO,124.65,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:44:57,USO,124.65,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:45:07,USO,124.65,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:45:16,USO,124.65,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:45:26,USO,124.65,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:45:35,USO,124.65,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:45:45,USO,124.65,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:45:54,USO,124.65,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:46:04,USO,124.65,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:46:13,USO,124.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:46:22,USO,124.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:46:32,USO,124.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:46:42,USO,124.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:46:51,USO,124.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:47:02,USO,124.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:47:11,USO,124.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:47:20,USO,124.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:47:30,USO,124.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:47:39,USO,124.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:47:48,USO,124.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:47:57,USO,124.51,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:48:06,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:48:15,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:48:25,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:48:35,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:48:44,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:48:54,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:49:04,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:49:15,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:49:24,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:49:34,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:49:43,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:49:53,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:50:03,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:50:13,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:50:22,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:50:32,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:50:41,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:50:51,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:51:00,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:51:10,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:51:20,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:51:30,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:51:40,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:51:49,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:51:59,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:52:09,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:52:18,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:52:27,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:52:37,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:52:46,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:52:55,USO,124.5,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:53:05,USO,124.375,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:53:14,USO,124.375,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:53:23,USO,124.375,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:53:33,USO,124.375,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:53:45,USO,124.375,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:53:54,USO,124.375,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:54:04,USO,124.375,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:54:13,USO,124.22,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:54:23,USO,124.22,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:54:32,USO,124.22,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:54:45,USO,124.22,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:54:57,USO,124.22,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:55:06,USO,124.13,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:55:15,USO,124.13,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:55:25,USO,124.13,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:55:34,USO,124.13,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:55:44,USO,124.13,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:55:54,USO,124.13,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:56:04,USO,124.14,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:56:13,USO,124.14,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:56:23,USO,124.14,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:56:37,USO,124.14,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:56:47,USO,124.14,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:56:58,USO,124.14,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:57:08,USO,124.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:57:18,USO,124.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:57:27,USO,124.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:57:36,USO,124.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:57:46,USO,124.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:57:55,USO,124.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:58:04,USO,124.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:58:14,USO,124.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:58:27,USO,124.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:58:37,USO,124.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:58:50,USO,124.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:58:59,USO,124.3,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:59:09,USO,124.22,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:59:18,USO,124.22,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:59:27,USO,124.22,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:59:36,USO,124.22,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:59:46,USO,124.22,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 18:59:55,USO,124.22,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:00:10,USO,124.495,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:00:23,USO,124.495,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:00:36,USO,124.495,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:00:49,USO,124.495,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:01:00,USO,124.495,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:01:09,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:01:19,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:01:29,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:01:39,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:01:49,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:02:00,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:02:13,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:02:23,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:02:32,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:02:42,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 19:02:52,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN
+2026-04-07 21:06:51,USO,124.41,HOLD,0.00,"Mixed signals in the signal scorecard with no clear majority, and higher timeframe (15-min) alignment does not increase confidence. No clear trend direction detected.",OPEN

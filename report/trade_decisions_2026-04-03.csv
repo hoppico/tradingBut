@@ -1,0 +1,18 @@
+Timestamp,Symbol,Price,Decision,Profit,Reason,MarketStatus
+2026-04-03 14:16:07,USO,122.45,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:18:14,USO,122.61,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:19:17,USO,122.57,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:20:21,USO,122.56,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:21:24,USO,122.45,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:22:28,USO,122.4,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:23:33,USO,122.45,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:24:37,USO,122.63,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:25:40,USO,122.63,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:26:43,USO,122.41,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:27:46,USO,122.41,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:28:49,USO,122.51,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:29:51,USO,122.68,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:30:54,USO,122.69,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:31:58,USO,122.58,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:33:01,USO,122.52,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED
+2026-04-03 14:34:04,USO,122.39,HOLD,0.00,"Pending Alpaca order exists for USO; wait for fill/cancel before any new entry, exit, or reversal.",CLOSED

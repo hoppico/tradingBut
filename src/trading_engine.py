@@ -1,0 +1,993 @@
+"""
+trading_engine — Main async trading loop and market-data orchestration.
+
+Responsibilities
+~~~~~~~~~~~~~~~~
+* Fetch price bars, technical signals, news, and sentiment
+  (``get_market_data``).
+* Run the main ``trading_loop``: SL/TP checks, rule-based closes,
+  trailing risk, AI decision, order submission, Telegram reporting.
+
+Dependencies: virtually every other ``src`` module (this is the
+top-level orchestrator).
+"""
+
+import asyncio
+import requests
+from datetime import datetime, timedelta
+
+from alpaca.trading.requests import MarketOrderRequest
+from alpaca.trading.enums import OrderSide, TimeInForce
+from alpaca.data.requests import StockBarsRequest
+from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
+from alpaca.data.enums import DataFeed
+
+from src import config_manager
+from src.utilities import coerce_float, escape_telegram_html
+from src.logger import logger, schedule_trade_report, format_profit_label
+from src.technical_analysis import (
+    compute_technical_signals,
+    build_market_rule_inputs,
+    compute_higher_tf_context,
+    MARKET_REGIME_VOLATILE,
+)
+from src.sentiment_analyzer import (
+    analyze_news_sentiment_async,
+    parse_sentiment_score,
+)
+from src.decision_maker import (
+    get_lot_qty,
+    get_position_side,
+    get_exit_order_side,
+    calculate_realized_lot_profit_details,
+    evaluate_exit_levels,
+    apply_lot_risk_levels,
+    get_unrealized_pnl_snapshot,
+    normalize_risk_levels,
+    build_cycle_decision_context,
+    compact_technical_summary,
+    compact_sentiment_summary,
+    execute_scalp_strategy,
+)
+from src.llm_prompter import get_ai_decision
+from src.alpaca_trader import (
+    trading_client,
+    data_client,
+    refresh_broker_state,
+    safe_submit_order,
+    summarize_open_orders,
+    get_latest_market_price,
+    get_order_fill_price,
+    get_latest_quote_snapshot,
+)
+from src.telegram_interface import (
+    send_telegram_error,
+    format_lot_action_message,
+    format_reasoning_message,
+    send_scalp_execution_alert,
+    MY_ID,
+)
+
+
+def _get_realized_close_details(lot, fill_price):
+    """Return realized close metrics only when a broker-confirmed fill exists."""
+    fill_price = coerce_float(fill_price, 0.0)
+    if fill_price <= 0:
+        return None
+    return calculate_realized_lot_profit_details(lot, fill_price)
+
+
+def _apply_pnl_sanity_guard(decision_context, action_logs, report_reasons):
+    """Record a PnL mismatch warning without blocking the trading loop."""
+    pnl_sanity = (decision_context or {}).get("pnl_sanity") or {}
+    if not pnl_sanity.get("checked") or pnl_sanity.get("is_valid", True):
+        return False
+
+    warning = pnl_sanity.get("message") or (
+        "PnL sanity check failed; trusting Alpaca aggregate position P&L while the ledger is reconciled."
+    )
+    if warning not in report_reasons:
+        report_reasons.append(warning)
+
+    decorated_warning = f"⚠️ {warning}"
+    if decorated_warning not in action_logs:
+        logger.warning(warning)
+        action_logs.append(decorated_warning)
+    return False
+
+# ------------------------------------------------------------------ #
+#  Market data fetching
+# ------------------------------------------------------------------ #
+
+async def _fetch_technical_market_data(app):
+    """Fetch 1-minute and 15-minute technical data concurrently.
+
+    The two Alpaca requests are independent, so they are fired at the same
+    time. Once the bars arrive, the CPU-bound indicator formatting work is also
+    offloaded with ``asyncio.to_thread`` to keep the event loop responsive.
+    """
+    TARGET_SYMBOL = config_manager.TARGET_SYMBOL
+    price, tech, rule_inputs = None, "N/A", None
+
+    now = datetime.now()
+    one_minute_request = StockBarsRequest(
+        symbol_or_symbols=[TARGET_SYMBOL],
+        timeframe=TimeFrame.Minute,
+        end=now,
+        limit=config_manager.MARKET_DATA_BAR_LIMIT,
+        feed=DataFeed.IEX,
+    )
+    higher_timeframe_request = StockBarsRequest(
+        symbol_or_symbols=[TARGET_SYMBOL],
+        timeframe=TimeFrame(15, TimeFrameUnit.Minute),
+        end=now,
+        limit=100,
+        feed=DataFeed.IEX,
+    )
+
+    one_minute_bars, higher_timeframe_bars = await asyncio.gather(
+        asyncio.to_thread(data_client.get_stock_bars, one_minute_request),
+        asyncio.to_thread(data_client.get_stock_bars, higher_timeframe_request),
+        return_exceptions=True,
+    )
+
+    if isinstance(one_minute_bars, Exception):
+        await send_telegram_error(app, "Alpaca API (Data Fetch)", str(one_minute_bars))
+    elif (one_minute_bars.data and TARGET_SYMBOL in one_minute_bars.data
+            and len(one_minute_bars.data[TARGET_SYMBOL]) > 0):
+        one_minute_df = one_minute_bars.df
+        price = coerce_float(one_minute_df.iloc[-1]['close'], 0.0)
+        tech, rule_inputs = await asyncio.gather(
+            asyncio.to_thread(compute_technical_signals, one_minute_df),
+            asyncio.to_thread(build_market_rule_inputs, one_minute_df),
+        )
+
+    if isinstance(higher_timeframe_bars, Exception):
+        logger.warning(f"Higher timeframe data fetch failed: {higher_timeframe_bars}")
+    elif (rule_inputs and higher_timeframe_bars.data
+            and TARGET_SYMBOL in higher_timeframe_bars.data
+            and len(higher_timeframe_bars.data[TARGET_SYMBOL]) > 0):
+        higher_timeframe_context = await asyncio.to_thread(
+            compute_higher_tf_context,
+            higher_timeframe_bars.df,
+        )
+        if higher_timeframe_context:
+            rule_inputs["htf"] = higher_timeframe_context
+
+    return price, tech, rule_inputs
+
+
+async def _fetch_sentiment_market_data(app):
+    """Fetch headlines and sentiment independently from technical analysis.
+
+    News retrieval runs in parallel with Alpaca market-data work. After the
+    headlines arrive, FinBERT and the sentiment LLM providers are gathered
+    concurrently inside ``analyze_news_sentiment_async``.
+    """
+    TARGET_SYMBOL = config_manager.TARGET_SYMBOL
+    FINNHUB_KEY = config_manager.FINNHUB_KEY
+
+    news_raw, news_txt = [], ""
+    news_sentiment = "Sentiment Analysis: No news to analyze."
+    news_llm_sentiment = "Local News LLM Analysis: No news to analyze."
+    sentiment_snapshot = {
+        "score": 0, "bias": "NEUTRAL", "macro_shock": False,
+        "roll_date_active": False, "finbert_bias": "NEUTRAL",
+        "llm_bias": "NEUTRAL", "llm_confidence": 0, "oil_bias_notes": [],
+    }
+
+    try:
+        from_date = (datetime.now() - timedelta(days=5)).strftime('%Y-%m-%d')
+        to_date = datetime.now().strftime('%Y-%m-%d')
+        url = (
+            f"https://finnhub.io/api/v1/company-news"
+            f"?symbol={TARGET_SYMBOL}&from={from_date}&to={to_date}"
+            f"&token={FINNHUB_KEY}"
+        )
+        resp = await asyncio.to_thread(requests.get, url, timeout=10)
+        news_raw = resp.json()[:15]
+        headlines = []
+        for item in news_raw:
+            headline = item.get('headline', '').strip()
+            if not headline:
+                continue
+            headlines.append(headline)
+            dt_str = datetime.fromtimestamp(item['datetime']).strftime('%Y-%m-%d %H:%M')
+            news_txt += f"[{dt_str}] - {headline}\n"
+
+        news_sentiment, news_llm_sentiment = await analyze_news_sentiment_async(headlines)
+        sentiment_snapshot = parse_sentiment_score(
+            news_sentiment, news_llm_sentiment, news_raw,
+        )
+    except Exception as e:
+        await send_telegram_error(app, "Finnhub API", str(e))
+
+    return news_txt, news_raw, news_sentiment, news_llm_sentiment, sentiment_snapshot
+
+
+def _build_fast_path_sentiment_snapshot(rule_inputs=None):
+    """Return a placeholder sentiment snapshot when the LLM path is bypassed."""
+    reason = "LLM bypassed due to volatile market regime."
+    if rule_inputs:
+        reason = rule_inputs.get("market_regime_reason", reason) or reason
+    return {
+        "score": 0,
+        "bias": "NEUTRAL",
+        "macro_shock": False,
+        "roll_date_active": False,
+        "finbert_bias": "BYPASSED",
+        "llm_bias": "BYPASSED",
+        "llm_confidence": 0,
+        "oil_bias_notes": [reason],
+    }
+
+
+async def route_trade_decision(app, lot_mark_price, tech, news_txt, news_raw,
+                               news_sentiment, news_llm_sentiment, is_open,
+                               ledger, decision_context):
+    """Choose between the normal LLM path and the volatile scalping fast-path."""
+    decision_context = decision_context or {}
+    rule_inputs = decision_context.get("rule_inputs") or {}
+    entry_rule_snapshot = decision_context.get("entry_rule_snapshot") or {}
+    lot_management_snapshots = decision_context.get("lot_management_snapshots") or {}
+    market_regime = str(rule_inputs.get("market_regime", "NORMAL")).upper()
+
+    if market_regime == MARKET_REGIME_VOLATILE:
+        if not is_open:
+            managed_positions = {
+                lot["id"]: {
+                    "action": "HOLD",
+                    "sl": coerce_float(lot.get("sl", 0.0), 0.0),
+                    "tp": coerce_float(lot.get("tp", 0.0), 0.0),
+                }
+                for lot in ledger or []
+            }
+            return {
+                "new_trade_decision": "HOLD",
+                "new_trade_sl": 0.0,
+                "new_trade_tp": 0.0,
+                "manage_open_positions": managed_positions,
+                "reason": "Scalping fast-path armed, but the market is closed.",
+                "detailed_reasoning": (
+                    "The market regime is VOLATILE, so the bot bypassed the LLM. "
+                    "Because the exchange is closed, it will not attempt a scalp entry this cycle."
+                ),
+                "execution_mode": "SCALP_FAST_PATH",
+                "llm_bypassed": True,
+            }
+
+        quote_snapshot = await get_latest_quote_snapshot(config_manager.TARGET_SYMBOL)
+        return execute_scalp_strategy(
+            rule_inputs,
+            entry_rule_snapshot,
+            ledger,
+            lot_management_snapshots,
+            quote_snapshot=quote_snapshot,
+        )
+
+    return await get_ai_decision(
+        app, lot_mark_price, tech, news_txt, news_raw,
+        news_sentiment, news_llm_sentiment,
+        is_open, ledger, decision_context,
+    )
+
+
+async def _notify_scalp_execution(app, order, fallback_price, ai_payload, atr_value):
+    """Send the concise scalp alert asynchronously after the order is accepted."""
+    fill_price = await get_order_fill_price(order, fallback_price=fallback_price)
+    await send_scalp_execution_alert(
+        app,
+        side="BUY",
+        fill_price=fill_price if fill_price > 0 else fallback_price,
+        sl=ai_payload.get("new_trade_sl", 0.0),
+        tp=ai_payload.get("new_trade_tp", 0.0),
+        atr_value=atr_value,
+        spread=ai_payload.get("scalp_quote_spread", 0.0),
+        regime_reason=ai_payload.get("reason", ""),
+    )
+
+async def get_market_data(app):
+    """Fetch technicals first, then skip sentiment work in volatile fast-path mode."""
+    price, tech, rule_inputs = await _fetch_technical_market_data(app)
+
+    if rule_inputs and str(rule_inputs.get("market_regime", "NORMAL")).upper() == MARKET_REGIME_VOLATILE:
+        sentiment_snapshot = _build_fast_path_sentiment_snapshot(rule_inputs)
+        bypass_reason = sentiment_snapshot["oil_bias_notes"][0]
+        return (
+            price,
+            tech,
+            rule_inputs,
+            "",
+            [],
+            f"Sentiment bypassed in volatile regime. {bypass_reason}",
+            f"LLM bypassed in volatile regime. {bypass_reason}",
+            sentiment_snapshot,
+        )
+
+    news_txt, news_raw, news_sentiment, news_llm_sentiment, sentiment_snapshot = await _fetch_sentiment_market_data(app)
+
+    return (
+        price, tech, rule_inputs, news_txt, news_raw,
+        news_sentiment, news_llm_sentiment, sentiment_snapshot,
+    )
+
+# ------------------------------------------------------------------ #
+#  Main trading loop
+# ------------------------------------------------------------------ #
+
+async def trading_loop(app):
+    """Core async loop: gather data → decide → execute → report."""
+    TARGET_SYMBOL = config_manager.TARGET_SYMBOL
+    bot_state = config_manager.bot_state
+
+    state_msg = "PAUSED" if bot_state.get("is_paused") else "ACTIVE"
+    await app.bot.send_message(
+        chat_id=MY_ID,
+        text=(
+            f"⚙️ <b>Trading Hub Online</b>\n"
+            f"Status: {escape_telegram_html(state_msg)}\n"
+            f"Engine: {escape_telegram_html(bot_state['llm_engine'].upper())}"
+        ),
+        parse_mode='HTML',
+    )
+
+    while True:
+        try:
+            if bot_state.get("is_paused", False):
+                await asyncio.sleep(5)
+                continue
+
+            clock = await asyncio.to_thread(trading_client.get_clock)
+            is_open = clock.is_open
+
+            (price, tech, rule_inputs, news_txt, news_raw,
+             news_sentiment, news_llm_sentiment,
+             sentiment_snapshot) = await get_market_data(app)
+
+            if not price or not rule_inputs:
+                await asyncio.sleep(bot_state["research_frequency"])
+                continue
+
+            atr_value = coerce_float(rule_inputs.get("atr", 0.0), 0.0)
+            roll_date_active = sentiment_snapshot.get("roll_date_active", False)
+
+            _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                TARGET_SYMBOL, price,
+            )
+            lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, price)
+            has_open_orders = len(open_orders) > 0
+            open_orders_summary = summarize_open_orders(open_orders)
+            initial_lot_levels = {
+                lot['id']: {
+                    'sl': round(coerce_float(lot.get('sl', 0.0), 0.0), 4),
+                    'tp': round(coerce_float(lot.get('tp', 0.0), 0.0), 4),
+                }
+                for lot in ledger
+            }
+            closed_lot_ids = set()
+            action_logs = []
+            report_reasons = []
+            cycle_realized_profit = 0.0
+            executed_close_count = 0
+            executed_buy_count = 0
+            executed_short_count = 0
+            has_management_actions = False
+            ledger_risk_updated = False
+            submission_blocked = False
+            pnl_sanity_blocked = False
+            submitted_close_count = 0
+            submitted_buy_count = 0
+            submitted_short_count = 0
+
+            # -- Normalise risk levels on every lot --
+            for lot in ledger:
+                side = lot.get('side', 'BUY')
+                reference_price = lot_mark_price if lot_mark_price else float(lot.get('entry', 0.0))
+                normalized_sl, normalized_tp = normalize_risk_levels(
+                    lot.get('sl', 0.0), lot.get('tp', 0.0),
+                    reference_price, atr_value, side, roll_date_active,
+                )
+                if normalized_sl != lot.get('sl') or normalized_tp != lot.get('tp'):
+                    lot['sl'], lot['tp'] = normalized_sl, normalized_tp
+                    ledger_risk_updated = True
+
+            decision_context = await build_cycle_decision_context(
+                ledger, lot_mark_price, rule_inputs, sentiment_snapshot, broker_position_snapshot,
+            )
+            pnl_sanity_blocked = _apply_pnl_sanity_guard(
+                decision_context, action_logs, report_reasons,
+            )
+            if decision_context.get("peak_state_changed"):
+                ledger_risk_updated = True
+
+            if ledger_risk_updated:
+                await config_manager.save_ledger(ledger)
+
+            # -- Pending-order guard --
+            if has_open_orders:
+                action_logs.append(
+                    f"⏳ Pending order on {TARGET_SYMBOL}; skipping new submissions "
+                    f"until it settles. {open_orders_summary}".strip()
+                )
+
+            elif is_open and bot_state["is_trading"] and not pnl_sanity_blocked:
+                # --- SL / TP execution ---
+                for lot in ledger:
+                    sl_hit, tp_hit = evaluate_exit_levels(lot, lot_mark_price)
+                    if sl_hit or tp_hit:
+                        order = await safe_submit_order(
+                            app,
+                            MarketOrderRequest(
+                                symbol=TARGET_SYMBOL,
+                                qty=get_lot_qty(lot),
+                                side=get_exit_order_side(lot),
+                                time_in_force=TimeInForce.GTC,
+                            ),
+                            TARGET_SYMBOL, lot_mark_price,
+                            context="SL/TP Execution",
+                        )
+                        if order:
+                            event = "🛑 SL" if sl_hit else "🎯 TP"
+                            fill_price = await get_order_fill_price(order)
+                            submitted_close_count += 1
+                            closed_lot_ids.add(lot['id'])
+                            realized_details = _get_realized_close_details(lot, fill_price)
+                            if realized_details is None:
+                                action_logs.append(
+                                    f"{event} CLOSE lot {lot['id']} submitted | awaiting Alpaca fill confirmation."
+                                )
+                                report_reasons.append(
+                                    f"{event} close {lot['id']} submitted | awaiting Alpaca fill confirmation."
+                                )
+                            else:
+                                realized_profit = realized_details["net_profit_value"]
+                                realized_profit_pct = realized_details["net_profit_pct"]
+                                cycle_realized_profit += realized_profit
+                                fee_note = ""
+                                if realized_details["estimated_exit_fees"] > 0:
+                                    fee_note = f" | est. fees ${realized_details['estimated_exit_fees']:.2f}"
+                                action_logs.append(format_lot_action_message(
+                                    lot,
+                                    action_label="CLOSE",
+                                    pnl_value=realized_profit,
+                                    pnl_pct=realized_profit_pct,
+                                    fill_price=fill_price,
+                                    realized=True,
+                                    note=f"{event} close submitted{fee_note}",
+                                ))
+                                report_reasons.append(
+                                    f"{event} close {lot['id']} @ ${fill_price:.2f} "
+                                    f"{format_profit_label(realized_profit)}{fee_note}"
+                                )
+                        else:
+                            action_logs.append(
+                                f"⚠️ Close rejected for lot {lot['id']}; "
+                                "broker state reloaded from Alpaca."
+                            )
+                            submission_blocked = True
+                            break
+
+                if submitted_close_count > 0 or submission_blocked:
+                    _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                        TARGET_SYMBOL, lot_mark_price,
+                    )
+                    lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
+                    has_open_orders = len(open_orders) > 0
+                    open_orders_summary = summarize_open_orders(open_orders)
+                    decision_context = await build_cycle_decision_context(
+                        ledger, lot_mark_price, rule_inputs, sentiment_snapshot, broker_position_snapshot,
+                    )
+                    pnl_sanity_blocked = _apply_pnl_sanity_guard(
+                        decision_context, action_logs, report_reasons,
+                    )
+                    if decision_context.get("peak_state_changed"):
+                        await config_manager.save_ledger(ledger)
+                    log_text = "\n".join(action_logs)
+                    await app.bot.send_message(chat_id=MY_ID, text=log_text)
+                    action_logs.clear()
+
+                # --- Rule-based closes ---
+                if not has_open_orders and not submission_blocked and not pnl_sanity_blocked:
+                    decision_context = await build_cycle_decision_context(
+                        ledger, lot_mark_price, rule_inputs, sentiment_snapshot, broker_position_snapshot,
+                    )
+                    pnl_sanity_blocked = _apply_pnl_sanity_guard(
+                        decision_context, action_logs, report_reasons,
+                    )
+                    if decision_context.get("peak_state_changed"):
+                        await config_manager.save_ledger(ledger)
+
+                    for lot in ledger:
+                        lot_snapshot = decision_context["lot_management_snapshots"].get(
+                            lot['id'], {},
+                        )
+                        if lot_snapshot.get("recommended_action") == "CLOSE":
+                            reason = lot_snapshot.get("recommended_reason", "Rule-based close")
+                            is_profit_lock = lot_snapshot.get("pnl", 0.0) > 0 and (
+                                "profit" in reason.lower()
+                                or "gain" in reason.lower()
+                                or "hard reversal" in reason.lower()
+                            )
+                            context_label = "Profit Lock" if is_profit_lock else "Rule Close"
+                            order = await safe_submit_order(
+                                app,
+                                MarketOrderRequest(
+                                    symbol=TARGET_SYMBOL,
+                                    qty=get_lot_qty(lot),
+                                    side=get_exit_order_side(lot),
+                                    time_in_force=TimeInForce.GTC,
+                                ),
+                                TARGET_SYMBOL, lot_mark_price,
+                                context=context_label,
+                            )
+                            if order:
+                                fill_price = await get_order_fill_price(order)
+                                submitted_close_count += 1
+                                closed_lot_ids.add(lot['id'])
+                                realized_details = _get_realized_close_details(lot, fill_price)
+                                if realized_details is None:
+                                    action_logs.append(
+                                        f"{context_label} CLOSE lot {lot['id']} submitted | awaiting Alpaca fill confirmation."
+                                    )
+                                    report_reasons.append(
+                                        f"{context_label} close {lot['id']} submitted | awaiting Alpaca fill confirmation."
+                                    )
+                                else:
+                                    realized_profit = realized_details["net_profit_value"]
+                                    realized_profit_pct = realized_details["net_profit_pct"]
+                                    cycle_realized_profit += realized_profit
+                                    log_icon = "💰" if is_profit_lock else "⚠️"
+                                    fee_note = ""
+                                    if realized_details["estimated_exit_fees"] > 0:
+                                        fee_note = f" | est. fees ${realized_details['estimated_exit_fees']:.2f}"
+                                    action_logs.append(format_lot_action_message(
+                                        lot,
+                                        action_label="CLOSE",
+                                        pnl_value=realized_profit,
+                                        pnl_pct=realized_profit_pct,
+                                        fill_price=fill_price,
+                                        realized=True,
+                                        note=f"{log_icon} {context_label} | {reason}{fee_note}",
+                                    ))
+                                    report_reasons.append(
+                                        f"{context_label} close {lot['id']} @ ${fill_price:.2f} "
+                                        f"{format_profit_label(realized_profit)}{fee_note} | {reason}"
+                                    )
+                            else:
+                                action_logs.append(
+                                    f"⚠️ Rule close rejected for lot {lot['id']}; "
+                                    "broker state reloaded from Alpaca."
+                                )
+                                submission_blocked = True
+                                break
+
+                    if submitted_close_count > 0 or submission_blocked:
+                        _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                            TARGET_SYMBOL, lot_mark_price,
+                        )
+                        lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
+                        has_open_orders = len(open_orders) > 0
+                        open_orders_summary = summarize_open_orders(open_orders)
+                        decision_context = await build_cycle_decision_context(
+                            ledger, lot_mark_price, rule_inputs, sentiment_snapshot, broker_position_snapshot,
+                        )
+                        pnl_sanity_blocked = _apply_pnl_sanity_guard(
+                            decision_context, action_logs, report_reasons,
+                        )
+                        if decision_context.get("peak_state_changed"):
+                            await config_manager.save_ledger(ledger)
+                        log_text = "\n".join(action_logs)
+                        await app.bot.send_message(chat_id=MY_ID, text=log_text)
+                        action_logs.clear()
+
+                # --- Trailing risk ---
+                if not has_open_orders and not submission_blocked and not pnl_sanity_blocked:
+                    decision_context = await build_cycle_decision_context(
+                        ledger, lot_mark_price, rule_inputs, sentiment_snapshot, broker_position_snapshot,
+                    )
+                    pnl_sanity_blocked = _apply_pnl_sanity_guard(
+                        decision_context, action_logs, report_reasons,
+                    )
+                    for lot in ledger:
+                        lot_snapshot = decision_context["lot_management_snapshots"].get(
+                            lot['id'], {},
+                        )
+                        if (lot_snapshot.get("recommended_action") == "HOLD"
+                                and lot_snapshot.get("trail_sl") is not None):
+                            new_sl, new_tp = normalize_risk_levels(
+                                lot_snapshot.get('trail_sl', lot['sl']),
+                                (lot_snapshot.get('trail_tp', lot['tp'])
+                                 if lot_snapshot.get('trail_tp') is not None
+                                 else lot['tp']),
+                                lot_mark_price, atr_value,
+                                lot.get('side', 'BUY'), roll_date_active,
+                            )
+                            if new_sl != lot['sl'] or new_tp != lot['tp']:
+                                lot['sl'], lot['tp'] = new_sl, new_tp
+                                ledger_risk_updated = True
+                                has_management_actions = True
+                                action_logs.append(
+                                    f"🔒 Trailing Risk Lot {lot['id']} -> "
+                                    f"SL: ${new_sl:.2f} | TP: ${new_tp:.2f}"
+                                )
+
+                    if ledger_risk_updated:
+                        await config_manager.save_ledger(ledger)
+
+            # -- Refresh context once more before AI call --
+            if not has_open_orders and not submission_blocked and not pnl_sanity_blocked:
+                decision_context = await build_cycle_decision_context(
+                    ledger, lot_mark_price, rule_inputs, sentiment_snapshot, broker_position_snapshot,
+                )
+                pnl_sanity_blocked = _apply_pnl_sanity_guard(
+                    decision_context, action_logs, report_reasons,
+                )
+                if decision_context.get("peak_state_changed"):
+                    await config_manager.save_ledger(ledger)
+
+            # -- Trade decision (LLM or fast-path scalp router) --
+            if has_open_orders:
+                ai_payload = {
+                    "new_trade_decision": "HOLD",
+                    "manage_open_positions": {},
+                    "reason": (
+                        f"Pending Alpaca order exists for {TARGET_SYMBOL}; "
+                        "wait for fill/cancel before any new entry, exit, or reversal."
+                    ),
+                    "detailed_reasoning": (
+                        f"Pending Alpaca order exists for {TARGET_SYMBOL}, so this cycle cannot submit "
+                        "another entry, exit, or reversal. The bot is holding until the broker state "
+                        "settles and fresh position data arrives."
+                    ),
+                }
+            elif pnl_sanity_blocked:
+                pnl_warning = (
+                    (decision_context.get("pnl_sanity") or {}).get("message")
+                    or "PnL sanity check failed; order submissions are blocked until the ledger and broker realign."
+                )
+                ai_payload = {
+                    "new_trade_decision": "HOLD",
+                    "manage_open_positions": {},
+                    "reason": pnl_warning,
+                    "detailed_reasoning": pnl_warning,
+                }
+            elif submission_blocked:
+                ai_payload = {
+                    "new_trade_decision": "HOLD",
+                    "manage_open_positions": {},
+                    "reason": (
+                        "A broker submission was rejected or resync is still in progress; "
+                        "wait for the next cycle before any new action."
+                    ),
+                    "detailed_reasoning": (
+                        "A broker submission was rejected or the local state was just resynchronised, "
+                        "so this cycle cannot safely place another entry or exit."
+                    ),
+                }
+            else:
+                ai_payload = await route_trade_decision(
+                    app,
+                    lot_mark_price,
+                    tech,
+                    news_txt,
+                    news_raw,
+                    news_sentiment,
+                    news_llm_sentiment,
+                    is_open,
+                    ledger,
+                    decision_context,
+                )
+
+            overall_reason = ai_payload.get('reason', 'N/A')
+            overall_detailed_reasoning = ai_payload.get('detailed_reasoning', overall_reason)
+            new_trade_action = ai_payload.get('new_trade_decision', 'HOLD').upper()
+            managed_lots = ai_payload.get('manage_open_positions', {})
+            fast_path_trade = ai_payload.get('execution_mode') == 'SCALP_FAST_PATH'
+
+            # -- Execute AI-managed lot actions + new entries --
+            if (not has_open_orders and not submission_blocked and not pnl_sanity_blocked
+                    and is_open and bot_state["is_trading"]):
+                for lot_id, action_data in managed_lots.items():
+                    lot = next((l for l in ledger if l['id'] == lot_id), None)
+                    if lot:
+                        has_management_actions = True
+                        act = action_data.get('action', 'HOLD').upper()
+                        if act == "CLOSE":
+                            order = await safe_submit_order(
+                                app,
+                                MarketOrderRequest(
+                                    symbol=TARGET_SYMBOL,
+                                    qty=get_lot_qty(lot),
+                                    side=get_exit_order_side(lot),
+                                    time_in_force=TimeInForce.GTC,
+                                ),
+                                TARGET_SYMBOL, lot_mark_price,
+                                context="AI Close",
+                            )
+                            if order:
+                                fill_price = await get_order_fill_price(order)
+                                submitted_close_count += 1
+                                closed_lot_ids.add(lot_id)
+                                realized_details = _get_realized_close_details(lot, fill_price)
+                                if realized_details is None:
+                                    action_logs.append(
+                                        f"AI CLOSE lot {lot_id} submitted | awaiting Alpaca fill confirmation."
+                                    )
+                                    report_reasons.append(
+                                        f"AI close {lot_id} submitted | awaiting Alpaca fill confirmation."
+                                    )
+                                else:
+                                    realized_profit = realized_details["net_profit_value"]
+                                    realized_profit_pct = realized_details["net_profit_pct"]
+                                    cycle_realized_profit += realized_profit
+                                    fee_note = ""
+                                    if realized_details["estimated_exit_fees"] > 0:
+                                        fee_note = f" | est. fees ${realized_details['estimated_exit_fees']:.2f}"
+                                    action_logs.append(format_lot_action_message(
+                                        lot,
+                                        action_label="CLOSE",
+                                        pnl_value=realized_profit,
+                                        pnl_pct=realized_profit_pct,
+                                        fill_price=fill_price,
+                                        realized=True,
+                                        note=f"AI close submitted{fee_note}",
+                                    ))
+                                    report_reasons.append(
+                                        f"AI close {lot_id} @ ${fill_price:.2f} "
+                                        f"{format_profit_label(realized_profit)}{fee_note} | "
+                                        f"{overall_reason}"
+                                    )
+                            else:
+                                action_logs.append(
+                                    f"⚠️ AI close rejected for {lot_id}; "
+                                    "broker state reloaded from Alpaca."
+                                )
+                                submission_blocked = True
+                                break
+                        else:
+                            new_sl, new_tp = apply_lot_risk_levels(
+                                lot,
+                                action_data.get('sl', lot['sl']),
+                                action_data.get('tp', lot['tp']),
+                                lot_mark_price, atr_value,
+                                roll_date_active,
+                            )
+                            if new_sl != lot['sl'] or new_tp != lot['tp']:
+                                lot['sl'], lot['tp'] = new_sl, new_tp
+                                action_logs.append(
+                                    f"🔄 Risk Adjusted Lot {lot_id} -> "
+                                    f"SL: ${new_sl:.2f} | TP: ${new_tp:.2f}"
+                                )
+
+                if submitted_close_count > 0 or submission_blocked:
+                    _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                        TARGET_SYMBOL, lot_mark_price,
+                    )
+                    lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
+                    has_open_orders = len(open_orders) > 0
+                    open_orders_summary = summarize_open_orders(open_orders)
+
+                # -- New entry (BUY) --
+                current_side = get_position_side(ledger)
+                if (not has_open_orders and not submission_blocked and not pnl_sanity_blocked
+                        and new_trade_action == "BUY"):
+                    if submitted_close_count > 0:
+                        action_logs.append(
+                            "⏭ BUY skipped: a close was already submitted this "
+                            "cycle; wait for the next bar before re-entry."
+                        )
+                    elif (len(ledger) < bot_state["max_positions"]
+                          and current_side in {None, "BUY"}):
+                        entry_context = "Scalp Entry" if fast_path_trade else "New Entry"
+                        order = await safe_submit_order(
+                            app,
+                            MarketOrderRequest(
+                                symbol=TARGET_SYMBOL,
+                                qty=1,
+                                side=OrderSide.BUY,
+                                time_in_force=TimeInForce.GTC,
+                            ),
+                            TARGET_SYMBOL, lot_mark_price,
+                            context=entry_context,
+                        )
+                        if order:
+                            submitted_buy_count += 1
+                            if fast_path_trade:
+                                action_logs.append("⚡ SCALP LONG ORDER SUBMITTED")
+                                report_reasons.append(
+                                    f"SCALP BUY entry submitted | {overall_reason}"
+                                )
+                                asyncio.create_task(
+                                    _notify_scalp_execution(
+                                        app,
+                                        order,
+                                        lot_mark_price,
+                                        ai_payload,
+                                        atr_value,
+                                    )
+                                )
+                            else:
+                                action_logs.append("✅ NEW LONG ORDER SUBMITTED")
+                                report_reasons.append(
+                                    f"BUY entry submitted | {overall_reason}"
+                                )
+                        else:
+                            action_logs.append(
+                                "⚠️ New BUY order rejected; broker state "
+                                "reloaded from Alpaca."
+                            )
+                            submission_blocked = True
+                    elif current_side not in {None, "BUY"}:
+                        action_logs.append(
+                            "⏭ BUY skipped: close opposite-side lots first."
+                        )
+
+                if (submitted_buy_count > 0 or submitted_short_count > 0
+                        or submission_blocked):
+                    _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                        TARGET_SYMBOL, lot_mark_price,
+                    )
+                    lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
+                    has_open_orders = len(open_orders) > 0
+                    open_orders_summary = summarize_open_orders(open_orders)
+
+                    if (not submission_blocked and not pnl_sanity_blocked
+                            and (submitted_buy_count > 0 or submitted_short_count > 0)):
+                        for lot in ledger:
+                            lot_side = str(lot.get('side', 'BUY')).upper()
+                            if lot_side != new_trade_action:
+                                continue
+                            if (coerce_float(lot.get('sl', 0.0), 0.0) > 0
+                                    and coerce_float(lot.get('tp', 0.0), 0.0) > 0):
+                                continue
+
+                            entry_sl, entry_tp = apply_lot_risk_levels(
+                                lot,
+                                ai_payload.get('new_trade_sl', 0.0),
+                                ai_payload.get('new_trade_tp', 0.0),
+                                lot_mark_price, atr_value, roll_date_active,
+                            )
+                            lot['sl'], lot['tp'] = entry_sl, entry_tp
+                            ledger_risk_updated = True
+                            has_management_actions = True
+                            action_logs.append(
+                                f"🛡 Entry Risk Applied Lot {lot['id']} -> "
+                                f"SL: ${entry_sl:.2f} | TP: ${entry_tp:.2f}"
+                            )
+
+                    if ledger_risk_updated:
+                        await config_manager.save_ledger(ledger)
+
+                await config_manager.save_ledger(ledger)
+
+                # -- Telegram summary --
+                if action_logs or bot_state["verbose"]:
+                    try:
+                        acc = await asyncio.to_thread(trading_client.get_account)
+                        equity_str = f"${float(acc.equity):.2f}"
+                    except Exception:
+                        equity_str = "N/A"
+
+                    latest_summary_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
+                    lot_status_lines = []
+                    for lot in ledger:
+                        if lot['id'] in closed_lot_ids or lot['id'] not in initial_lot_levels:
+                            continue
+                        current_sl = round(coerce_float(lot.get('sl', 0.0), 0.0), 4)
+                        current_tp = round(coerce_float(lot.get('tp', 0.0), 0.0), 4)
+                        previous_levels = initial_lot_levels.get(lot['id'], {})
+                        action_label = (
+                            "UPDATE"
+                            if current_sl != previous_levels.get('sl', current_sl)
+                            or current_tp != previous_levels.get('tp', current_tp)
+                            else "HOLD"
+                        )
+                        lot_pnl_snapshot = get_unrealized_pnl_snapshot(
+                            lot, latest_summary_price, broker_position_snapshot,
+                        )
+                        lot_status_lines.append(format_lot_action_message(
+                            lot,
+                            action_label=action_label,
+                            pnl_value=lot_pnl_snapshot.get('pnl_value'),
+                            pnl_pct=lot_pnl_snapshot.get('pnl_pct'),
+                            market_price=lot_pnl_snapshot.get('market_price', latest_summary_price),
+                            sl=lot.get('sl', 0.0),
+                            tp=lot.get('tp', 0.0),
+                            price_label="Alpaca Px",
+                            pnl_label="Per-LOT Unrealized P&L",
+                            note=(
+                                f"EntryFill: ${coerce_float(lot_pnl_snapshot.get('entry_price', 0.0), 0.0):.2f}"
+                            ),
+                        ))
+
+                    actions_str = (
+                        "\n".join(action_logs) if action_logs
+                        else "No trades executed."
+                    )
+                    lot_status_str = (
+                        "\n".join(lot_status_lines)
+                        if lot_status_lines else "No open lots evaluated."
+                    )
+                    safe_actions = escape_telegram_html(actions_str)
+                    safe_lot_status = escape_telegram_html(lot_status_str)
+                    safe_tech = escape_telegram_html(
+                        compact_technical_summary(rule_inputs=rule_inputs),
+                    )
+                    safe_sentiment = escape_telegram_html(
+                        compact_sentiment_summary(
+                            news_sentiment, news_llm_sentiment,
+                            sentiment_snapshot=sentiment_snapshot,
+                        ),
+                    )
+                    safe_open_orders = escape_telegram_html(
+                        open_orders_summary if open_orders_summary else 'None',
+                    )
+                    safe_equity = escape_telegram_html(equity_str)
+                    reasoning_block = format_reasoning_message(
+                        overall_reason,
+                        overall_detailed_reasoning,
+                    )
+
+                    pos_count = len(ledger)
+                    msg = (
+                        f"📊 <b>Update</b> | Price: ${latest_summary_price:.2f}\n"
+                        f"💰 <b>Equity:</b> {safe_equity} | "
+                        f"<b>Pos:</b> {pos_count}/{bot_state['max_positions']}\n"
+                        f"📌 <b>Open Orders:</b> {safe_open_orders}\n"
+                        f"{safe_actions}\n\n"
+                        f"📍 <b>Lot Eval:</b>\n{safe_lot_status}\n\n"
+                        f"🧠 <b>Math:</b> {safe_tech}\n"
+                        f"📰 <b>Sentiment:</b> {safe_sentiment}\n\n"
+                        f"{reasoning_block}"
+                    )
+                    await app.bot.send_message(
+                        chat_id=MY_ID, text=msg, parse_mode='HTML',
+                    )
+
+            elif not is_open and bot_state["verbose"]:
+                await app.bot.send_message(
+                    chat_id=MY_ID,
+                    text=(
+                        f"🌙 <b>Research</b>\n"
+                        f"{format_reasoning_message(overall_reason, overall_detailed_reasoning)}"
+                    ),
+                    parse_mode='HTML',
+                )
+
+            # -- Report logging --
+            if pnl_sanity_blocked:
+                report_decision = "PNL SAFETY HOLD"
+            elif fast_path_trade and submitted_buy_count > 0:
+                report_decision = "SCALP BUY SUBMIT"
+            elif submitted_close_count > 0 and submitted_buy_count > 0:
+                report_decision = f"CLOSE SUBMIT ({submitted_close_count}) & BUY SUBMIT"
+            elif submitted_close_count > 0 and submitted_short_count > 0:
+                report_decision = f"CLOSE SUBMIT ({submitted_close_count}) & SHORT SUBMIT"
+            elif submitted_close_count > 0:
+                report_decision = f"CLOSE SUBMIT ({submitted_close_count})"
+            elif submitted_short_count > 0 and submitted_buy_count > 0:
+                report_decision = "BUY SUBMIT & SHORT SUBMIT"
+            elif submitted_buy_count > 0:
+                report_decision = "BUY SUBMIT"
+            elif submitted_short_count > 0:
+                report_decision = "SHORT SUBMIT"
+            elif has_management_actions:
+                report_decision = "MANAGE/HOLD"
+            else:
+                report_decision = "HOLD"
+
+            report_reason = (
+                " | ".join(report_reasons) if report_reasons else overall_detailed_reasoning
+            )
+            schedule_trade_report(
+                report_decision, price, report_reason,
+                "OPEN" if is_open else "CLOSED", cycle_realized_profit,
+            )
+
+            await asyncio.sleep(
+                bot_state["frequency"] if is_open
+                else bot_state["research_frequency"]
+            )
+        except Exception as e:
+            await send_telegram_error(app, "Main Loop", str(e))
+            await asyncio.sleep(60)
