@@ -1,0 +1,63 @@
+Ticket: tradebot-0015 — Simplify local Ollama model selection
+
+Description
+-----------
+In the llm_prompter.py file, please review how we call the llm model locally.
+Note that I have to call the model which is mentioned in my .env which is
+OLLAMA_MODEL=gemma4:e4b.
+
+For the way it should call, you can inspire from this block of code:
+
+from ollama import chat
+
+response = chat(
+    model='gemma4:e4b',
+    messages=[{'role': 'user', 'content': 'Hello!'}],
+)
+print(response.message.content)
+
+So, it mean that there is no need to have LLM_MODEL=local in the .env anymore,
+and we can have only 1 location where the bot calls ollama.chat()
+
+Make sure you keep these lines as they are:
+model=name,
+messages=[{'role': 'user', 'content': prompt}],
+format=DECISION_RESPONSE_SCHEMA,
+options={"temperature": 0.1}
+
+Completed: 2026-04-13
+
+Summary
+-------
+- Removed the separate local `ollama.Client(...).chat(...)` decision path from
+  `src/llm_prompter.py`.
+- Local decision calls now resolve `local` / `ollama` to `OLLAMA_MODEL` and go
+  through a single `ollama.chat(...)` invocation.
+- `LLM_MODEL=local` is no longer required for local Ollama usage; it remains a
+  backwards-compatible alias.
+- Prevented local Ollama model names such as `gemma4:e4b` from being mistaken
+  for Gemini-provider routing.
+- Added response-shape handling so object-style Ollama responses with
+  `response.message.content` are also accepted.
+
+Verification
+------------
+- `python -m compileall bot.py src unittests`
+- `python -m pytest -q`
+- Result: 253 passed
+
+Changelog content
+-----------------
+- 2026-04-13: Simplified local LLM selection in `llm_prompter`.
+  - `call_llm` now resolves `local` / `ollama` to `OLLAMA_MODEL`, so local
+    deployments no longer need `LLM_MODEL=local` just to reach the configured
+    Ollama model.
+  - Local decision calls now go through a single `ollama.chat` invocation in
+    `src/llm_prompter.py` while preserving `model=name`, `messages=[{'role': 'user', 'content': prompt}]`,
+    `format=DECISION_RESPONSE_SCHEMA`, and `options={"temperature": 0.1}`.
+  - Added tests covering `OLLAMA_MODEL` resolution, backwards-compatible
+    `LLM_MODEL=local`, and object-style Ollama responses.
+
+Follow-up
+---------
+No additional ticket was required for this change.

@@ -20,13 +20,16 @@ Key functions
 - **execute_scalp_strategy**: deterministic fast-path for volatile regimes.
 - **build_cycle_decision_context** (async): gather history, snapshots and
   everything the LLM prompt requires.
-- **enforce_ai_trade_decision**: enforce long-only rules and authoritative
-  lot-level decisions on AI payloads.
+- **enforce_ai_trade_decision**: enforce the current `USO` long-only policy
+  and authoritative lot-level decisions on AI payloads.
 
 Important notes
 - This module implements many of the safety checks (loss-zone hold rules,
   strict SL ratchet, forced closes) that keep the bot deterministic even when
   the LLM output is noisy.
+- The long-only override is strategy-specific for the current `USO`
+  configuration. Alpaca can support shorting on other borrowable symbols, but
+  this repo currently treats new `SELL` trade decisions as invalid entries.
 - Public functions are designed to be called from the trading loop; many
   helpers expect ledger objects to conform to the internal lot shape.
 

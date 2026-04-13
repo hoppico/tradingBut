@@ -20,6 +20,8 @@ logs/
 report/
 superverbose/
 *.log
+*.csv
+*.json
 chats/
 *.Identifier
 

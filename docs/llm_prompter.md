@@ -11,10 +11,12 @@ Key elements
 - **DECISION_RESPONSE_SCHEMA**: JSON schema passed to Ollama `format=` to
   request structured output.
 - **call_llm(prompt, model_name=None)** (async): centralised LLM selector.
-  - Reads `LLM_MODEL` (or legacy `LLM model`) env var or `config_manager.bot_state['llm_engine']`.
-  - `local` → use a local Ollama client with `OLLAMA_MODEL` fallback.
-  - `gemini`/`gemma` → use `google.genai` when available.
-  - Default: try Ollama chat with the provided model identifier.
+  - Resolves the active target from `LLM_MODEL` (or legacy `LLM model`) and
+    `config_manager.bot_state['llm_engine']`.
+  - `local` / `ollama` resolve to `OLLAMA_MODEL`, so local deployments no
+    longer need `LLM_MODEL=local` in the environment.
+  - Explicit Gemini engine/model names use `google.genai` when available.
+  - All other explicit model names are treated as Ollama model identifiers.
   - Preserves the Ollama-style call shape: `messages=[{'role':'user','content':prompt}]`,
     `format=DECISION_RESPONSE_SCHEMA`, `options={'temperature':0.1}`.
 
@@ -26,8 +28,8 @@ Parsing helpers
 - **parse_ai_payload / fallback_parse_ai_payload**: primary and fallback
   parsing paths, returning a sanitized dict.
 - **sanitize_ai_payload / ensure_all_open_lots_are_evaluated**: normalise
-  actions, enforce long-only conversions, and guarantee every open lot is
-  present in `manage_open_positions`.
+  actions, enforce the current `USO` long-only conversions, and guarantee
+  every open lot is present in `manage_open_positions`.
 
 get_ai_decision (async)
 - Builds the large prompt (market context, ledger, scorecard, LOT snapshots),
@@ -38,11 +40,17 @@ get_ai_decision (async)
 Important notes
 - The module preserves the exact Ollama call arguments so deployments that
   depend on `format=` structured output remain compatible.
-- `LLM_MODEL` env var is the single canonical override for model selection.
+- Local Ollama calls are centralized into one `ollama.chat` path inside
+  `call_llm`.
+- `OLLAMA_MODEL` is the canonical local-model setting; `LLM_MODEL=local` is
+  retained only as a backwards-compatible alias.
+- The prompt now explicitly distinguishes broker capability from strategy
+  policy: Alpaca can short some symbols, but this bot still instructs the LLM
+  to operate long-only for `USO`.
 
 Testing tips
-- Mock `ollama.chat`/`ollama.Client.chat` and `genai.Client.models.generate_content`
-  to verify `call_llm` selection behaviour.
+- Mock `ollama.chat` and `genai.Client.models.generate_content` to verify
+  `call_llm` selection behaviour.
 
 Recent prompt updates
 ---------------------

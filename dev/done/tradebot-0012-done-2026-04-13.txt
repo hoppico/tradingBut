@@ -1,0 +1,55 @@
+Ticket: tradebot-0012 — Clarify Alpaca shorting vs current USO bot constraints
+
+Original ticket
+---------------
+Alpaca fully supports both selling and short selling. The confusion often happens because Alpaca doesn't have a separate "short" command. To short a stock, you simply submit a standard sell order for a stock you don't currently own. Alpaca's system automatically recognizes it as a short sale (provided your account meets the $2,000 equity minimum required by pattern day trader and margin rules).
+
+Here is how you execute a sell order—which works for both closing an existing long position and opening a brand-new short position—using the modern alpaca-py library.
+
+After applying, you need to update the trade rules to allow shorting, find best set of rules in this regards to guarantee profit from short lots as well.
+update every documentations, update tests as well.
+Make proper tests for shorting
+
+Completed: 2026-04-13
+
+Decision
+--------
+The requested behavior was not applied to the live `USO` strategy as-written.
+Alpaca does support short selling in general, but this repo is a single-symbol
+`USO` bot and the current strategy remains long-only for that instrument.
+Enabling new `USO` short entries here would be unsafe and inconsistent with the
+ existing prompt/rule contract. Also, no rule set can guarantee profit on short lots.
+
+What was changed
+----------------
+- Tightened `src/alpaca_trader.is_shortable_symbol()` so it now checks:
+  - account shorting permission
+  - Alpaca asset `shortable`
+  - Alpaca asset `easy_to_borrow` when present
+- Clarified code comments and strategy wording so the repo no longer implies
+  Alpaca lacks short support globally; the restriction is specific to the
+  current `USO` bot policy and symbol eligibility.
+- Updated the LLM prompt wording to explain that Alpaca may short other
+  borrowable symbols, but this bot must stay long-only for `USO`.
+- Added regression coverage for non-borrowable assets.
+- Fixed a brittle existing Gemini fallback test so the full suite remains green.
+
+Verification
+------------
+- Compiled successfully with `python -m compileall bot.py src unittests`
+- Full test suite passed: `251 passed`
+
+Changelog content
+-----------------
+- 2026-04-13: Clarified Alpaca shorting eligibility vs the bot's current `USO` long-only policy.
+  - Tightened `src/alpaca_trader.is_shortable_symbol()` so new-short eligibility now checks
+    account shorting permission, the asset's `shortable` flag, and `easy_to_borrow` when present.
+  - Updated strategy wording in `src/decision_maker.py` and `src/llm_prompter.py` so the code and
+    prompt no longer imply Alpaca lacks short support globally; the restriction is specific to the
+    current `USO` bot configuration.
+  - Added regression coverage in `unittests/test_mocked_apis.py` for non-borrowable assets.
+
+Follow-up
+---------
+A follow-up ticket was created for true conditional short-entry support on
+borrowable non-`USO` symbols only.

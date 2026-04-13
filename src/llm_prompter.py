@@ -80,6 +80,65 @@ if os.getenv('GEMINI_API_KEY'):
     gemini_client = genai.Client(api_key=os.getenv('GEMINI_API_KEY'))
 
 
+DEFAULT_OLLAMA_MODEL = 'gemma4:e4b'
+DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash-lite'
+LOCAL_LLM_ALIASES = {'local', 'ollama'}
+
+
+def extract_ollama_response_text(response):
+    """Extract text from common Ollama response shapes."""
+    if isinstance(response, dict):
+        return str(response.get('message', {}).get('content', '')).strip()
+
+    message = getattr(response, 'message', None)
+    if isinstance(message, dict):
+        return str(message.get('content', '')).strip()
+    if message is not None and hasattr(message, 'content'):
+        return str(message.content).strip()
+
+    return str(response).strip()
+
+
+def resolve_llm_target(model_name: str | None = None):
+    """Return the resolved model name and provider for one decision call.
+
+    Local/ollama aliases resolve to ``OLLAMA_MODEL`` so deployments no longer
+    need ``LLM_MODEL=local`` in the environment just to reach the configured
+    Ollama model.
+    """
+    requested = str(
+        model_name or os.getenv('LLM_MODEL') or os.getenv('LLM model') or ''
+    ).strip()
+    configured_engine = str(
+        config_manager.bot_state.get('llm_engine', 'local')
+    ).strip().lower()
+
+    ollama_model = str(os.getenv('OLLAMA_MODEL', DEFAULT_OLLAMA_MODEL)).strip()
+    if not ollama_model:
+        ollama_model = DEFAULT_OLLAMA_MODEL
+
+    gemini_model = str(os.getenv('GEMINI_MODEL', DEFAULT_GEMINI_MODEL)).strip()
+    if not gemini_model:
+        gemini_model = DEFAULT_GEMINI_MODEL
+
+    if requested:
+        requested_lower = requested.lower()
+        if requested_lower in LOCAL_LLM_ALIASES:
+            return ollama_model, 'ollama'
+        if requested_lower == 'gemini':
+            return gemini_model, 'gemini'
+        if (
+            requested_lower.startswith('gemini-')
+            or requested_lower.startswith('models/gemini')
+        ):
+            return requested, 'gemini'
+        return requested, 'ollama'
+
+    if configured_engine == 'gemini':
+        return gemini_model, 'gemini'
+    return ollama_model, 'ollama'
+
+
 async def gather_llm_requests(request_map):
     """Run a dict of awaitable LLM requests concurrently and keep names intact."""
     request_names = list(request_map.keys())
@@ -259,7 +318,8 @@ def sanitize_ai_payload(payload, ledger, at_or_over_capacity):
     ledger_side = get_position_side(ledger)
 
     new_trade_decision = str(payload.get('new_trade_decision', 'HOLD')).upper().strip()
-    # Long-only: convert any SELL to HOLD
+    # Current USO strategy: convert any SELL to HOLD. Alpaca can short other
+    # borrowable symbols, but this bot does not open new short entries here.
     if new_trade_decision == 'SELL':
         new_trade_decision = 'HOLD'
     if new_trade_decision not in allowed_trade_actions:
@@ -405,42 +465,16 @@ async def call_llm(prompt: str, model_name: str | None = None) -> str:
     """Invoke the configured LLM and return the raw textual response.
 
     Selection logic:
-    - If an explicit env var `LLM_MODEL` (or legacy `LLM model`) is set, use it
-      as the model identifier.
-    - If the value is `local` we use the local Ollama client and the
-      `OLLAMA_MODEL` env var (fallback preserved for backwards-compatibility).
-    - If the value looks like a Gemini/Gemma identifier and a Gemini client
-      is available, we call the GenAI client.
-    - Otherwise we attempt an Ollama chat call with the provided model name.
+    - `local` / `ollama` aliases resolve to the `OLLAMA_MODEL` env var.
+    - Explicit Gemini engine/model names use GenAI when available.
+    - All other named models are treated as Ollama model identifiers.
 
     The function preserves the original Ollama `messages`, `format` and
     `options` arguments so the structured JSON format request remains intact.
     """
-    name = (
-        (model_name or os.getenv('LLM_MODEL') or os.getenv('LLM model') or
-         config_manager.bot_state.get('llm_engine', 'local'))
-    )
-    name = str(name).strip()
-    if not name:
-        name = config_manager.bot_state.get('llm_engine', 'local')
+    name, provider = resolve_llm_target(model_name)
 
-    n_lower = name.lower()
-
-    # Local Ollama via explicit client instance (preferred when asked)
-    if n_lower == 'local':
-        client = ollama.Client(host=os.getenv('LOCAL_OLLAMA_URL', 'http://localhost:11434'))
-        model_to_use = os.getenv('OLLAMA_MODEL', 'gemma4:e4b')
-        res = await asyncio.to_thread(
-            client.chat,
-            model=model_to_use,
-            messages=[{'role': 'user', 'content': prompt}],
-            format=DECISION_RESPONSE_SCHEMA,
-            options={"temperature": 0.1},
-        )
-        return res['message']['content'].strip()
-
-    # Gemini / Gemma style identifiers (use GenAI client when available)
-    if gemini_client and re.search(r'gem(?:ma|ini)?', n_lower):
+    if provider == 'gemini' and gemini_client:
         try:
             response = await asyncio.to_thread(
                 gemini_client.models.generate_content,
@@ -449,31 +483,17 @@ async def call_llm(prompt: str, model_name: str | None = None) -> str:
             )
             return getattr(response, 'text', str(response)).strip()
         except Exception:
-            # fall through to Ollama fallback below
+            # fall through to the Ollama path below
             pass
 
-    # Default: try Ollama chat with the model name provided directly
-    try:
-        res = await asyncio.to_thread(
-            ollama.chat,
-            model=name,
-            messages=[{'role': 'user', 'content': prompt}],
-            format=DECISION_RESPONSE_SCHEMA,
-            options={"temperature": 0.1},
-        )
-        return res['message']['content'].strip()
-    except Exception:
-        # As a last resort, attempt an Ollama client instance call which
-        # may be required in some local deployments.
-        client = ollama.Client(host=os.getenv('LOCAL_OLLAMA_URL', 'http://localhost:11434'))
-        res = await asyncio.to_thread(
-            client.chat,
-            model=name,
-            messages=[{'role': 'user', 'content': prompt}],
-            format=DECISION_RESPONSE_SCHEMA,
-            options={"temperature": 0.1},
-        )
-        return res['message']['content'].strip()
+    res = await asyncio.to_thread(
+        ollama.chat,
+        model=name,
+        messages=[{'role': 'user', 'content': prompt}],
+        format=DECISION_RESPONSE_SCHEMA,
+        options={"temperature": 0.1},
+    )
+    return extract_ollama_response_text(res)
 
 
 async def get_ai_decision(app, price, tech, news_txt, news_raw,
@@ -552,7 +572,7 @@ async def get_ai_decision(app, price, tech, news_txt, news_raw,
     # Base LLM prompt updated per ticket tardebot-0005: refine profit/ loss
     # handling and remove ambiguous/emotional language so the model follows
     # deterministic, mechanical rules. See dev/todo/tardebot-0005.txt.
-    base_prompt = f"""You are a LONG-ONLY oil ETF ({TARGET_SYMBOL}) trader. You can BUY to open long positions, or HOLD. You CANNOT short sell — Alpaca rejects short orders for USO. When bearish, you CLOSE existing long lots (via manage_open_positions), you do NOT open new positions.
+    base_prompt = f"""You are a LONG-ONLY oil ETF ({TARGET_SYMBOL}) trader. Alpaca supports short selling in general, but this bot's current USO setup must stay long-only because new USO short entries are not supported for the active broker/instrument combination. You can BUY to open long positions, or HOLD. When bearish, you CLOSE existing long lots (via manage_open_positions), you do NOT open new positions.
 
 CRITICAL RULE HIERARCHY:
 1. Hard blocks are absolute: if buy_hard_blocked=true, new_trade_decision MUST be HOLD.
@@ -704,14 +724,14 @@ Set "detailed_reasoning" to 3-4 specific sentences that cite the decisive scorec
         "detailed_reasoning": "<3-4 sentences with the actual trade logic and lot-management explanation>"
 }}"""
 
-    model_env = os.getenv('LLM_MODEL') or os.getenv('LLM model') or config_manager.bot_state.get("llm_engine", "local")
+    model_env, _ = resolve_llm_target()
     prompt = base_prompt
     max_retries = 2
 
     for attempt in range(max_retries + 1):
         raw_res = "No response"
         try:
-            # Centralised model invocation using the `LLM_MODEL` env var (or fallback)
+            # Centralised model invocation using the resolved provider/model.
             raw_res = await call_llm(prompt, model_env)
 
             parsed = parse_ai_payload(raw_res, ledger, at_or_over_capacity)

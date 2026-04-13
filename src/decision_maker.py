@@ -1437,12 +1437,12 @@ def build_entry_rule_snapshot(rule_inputs, sentiment_snapshot, market_direction,
 
 
 # ------------------------------------------------------------------ #
-#  Deterministic AI-decision enforcement (long-only)
+#  Deterministic AI-decision enforcement (current USO strategy: long-only)
 # ------------------------------------------------------------------ #
 
 def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
                                signal_score_state=None, lot_management_snapshots=None):
-    """Long-only enforcement: no new shorts, deterministic lot closure on bearish scorecard."""
+    """Current strategy enforcement: no new shorts, deterministic lot closure on bearish scorecard."""
     payload = dict(ai_payload or {})
     decision = str(payload.get("new_trade_decision", "HOLD")).upper().strip()
     original_reason = str(payload.get("reason", "")).strip()
@@ -1466,11 +1466,15 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
     managed = dict(payload.get("manage_open_positions", {}))
     loss_zone_open_lots = []
 
-    # LONG-ONLY: SELL is never a valid new-trade action. Convert to HOLD.
+    # Current strategy policy: SELL is not a valid new-trade action.
+    # Alpaca may allow shorting on other borrowable symbols, but the active
+    # USO strategy remains long-only.
     if decision == "SELL":
         payload["new_trade_decision"] = "HOLD"
         decision = "HOLD"
-        reason_notes.append("SELL→HOLD: long-only mode (USO not shortable on Alpaca).")
+        reason_notes.append(
+            "SELL→HOLD: this strategy remains long-only for USO; new shorts require a borrowable Alpaca asset."
+        )
 
     # LOT SNAPSHOTS ARE AUTHORITATIVE
     if signal_score_state and ledger:

@@ -68,18 +68,27 @@ _pending_entry_fill_hints = []
 USE_INTERNAL_LOT_RISK_ORDERS = True
 
 # ------------------------------------------------------------------ #
-#  Short-availability check
+#  Short-entry availability check
 # ------------------------------------------------------------------ #
 
 def is_shortable_symbol():
-    """Return True if the target symbol can be sold short on Alpaca."""
+    """Return True if the target symbol can open a new short on Alpaca.
+
+    Alpaca supports short selling in general, but new short entries still
+    require both account-level shorting permission and a borrowable symbol.
+    Some assets expose ``easy_to_borrow`` explicitly; when that flag is
+    present and false, treat the symbol as unavailable for new shorts.
+    """
     try:
         account = trading_client.get_account()
         asset = trading_client.get_asset(config_manager.TARGET_SYMBOL)
         shorting_enabled = getattr(account, "shorting_enabled", None)
         if shorting_enabled is None:
             shorting_enabled = coerce_float(getattr(account, "multiplier", 0.0), 0.0) > 1.0
-        return bool(shorting_enabled) and bool(getattr(asset, "shortable", False))
+        asset_shortable = bool(getattr(asset, "shortable", False))
+        easy_to_borrow = getattr(asset, "easy_to_borrow", None)
+        borrowable_for_new_short = bool(easy_to_borrow) if easy_to_borrow is not None else True
+        return bool(shorting_enabled) and asset_shortable and borrowable_for_new_short
     except Exception as e:
         logger.warning(f"Short availability check failed: {e}")
         return False

@@ -19,6 +19,8 @@ Important notes
   admin id.
 - `cmd_status` performs lazy imports (e.g., `alpaca_trader`) to avoid circular
   dependency at import time.
+- `/setllm local` and `/setllm ollama` both use the model configured in
+  `OLLAMA_MODEL` for decision calls.
 
 Testing tips
 - Simulate `Application` and a dummy `app.bot.send_message` to verify the

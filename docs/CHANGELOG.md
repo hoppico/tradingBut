@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- 2026-04-13: Simplified local LLM selection in `llm_prompter`.
+  - `call_llm` now resolves `local` / `ollama` to `OLLAMA_MODEL`, so local
+    deployments no longer need `LLM_MODEL=local` just to reach the configured
+    Ollama model.
+  - Local decision calls now go through a single `ollama.chat` invocation in
+    `src/llm_prompter.py` while preserving `model=name`, `messages=[{'role': 'user', 'content': prompt}]`,
+    `format=DECISION_RESPONSE_SCHEMA`, and `options={"temperature": 0.1}`.
+  - Added tests covering `OLLAMA_MODEL` resolution, backwards-compatible
+    `LLM_MODEL=local`, and object-style Ollama responses.
+
+- 2026-04-13: Clarified Alpaca shorting eligibility vs the bot's current `USO` long-only policy.
+  - Tightened `src/alpaca_trader.is_shortable_symbol()` so new-short eligibility now checks
+    account shorting permission, the asset's `shortable` flag, and `easy_to_borrow` when present.
+  - Updated strategy wording in `src/decision_maker.py` and `src/llm_prompter.py` so the code and
+    prompt no longer imply Alpaca lacks short support globally; the restriction is specific to the
+    current `USO` bot configuration.
+  - Added regression coverage in `unittests/test_mocked_apis.py` for non-borrowable assets.
+
 - 2026-04-12: Added `LLM_MODEL` support and unified LLM selection logic.
   - New helper `call_llm` in `src/llm_prompter.py` reads `LLM_MODEL` (or
     legacy `LLM model`) from the environment and uses it as the model

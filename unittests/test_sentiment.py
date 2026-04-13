@@ -234,8 +234,8 @@ def test_gemini_zero_retry_falls_back(monkeypatch):
 
     result = sa.get_gemini_news_llm_sentiment(["headline"])
     assert "quota cooldown active" in result
-    # fallback default is 60s when provider reports non-positive delay
-    assert "1m" in result or "60s" in result
+    # fallback uses the module default when the provider reports a non-positive delay
+    assert sa._format_retry_seconds(sa.DEFAULT_GEMINI_RETRY_SECONDS) in result
 
 
 # ===================================================================

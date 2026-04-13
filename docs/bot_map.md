@@ -31,10 +31,10 @@ Decision & execution flow
 6. Orders are submitted through `alpaca_trader.safe_submit_order`.
 
 LLM provider selection
-- Centralised in `llm_prompter.call_llm` using the env var `LLM_MODEL`.
-  - `local` → local Ollama client with `OLLAMA_MODEL` fallback
-  - `gemini` variants → `google.genai` when available
-  - Otherwise → Ollama via `ollama.chat` or `ollama.Client`
+- Centralised in `llm_prompter.call_llm`.
+  - `local` / `ollama` selectors resolve to the model named by `OLLAMA_MODEL`
+  - explicit Gemini selectors use `google.genai` when available
+  - all other named models route through a single `ollama.chat` call
 
 Persistence & config
 - **config_manager**: holds `bot_state`, constants, and provides atomic
@@ -48,7 +48,7 @@ Recommended mental model
 - `trading_engine` = conductor
 - `technical_analysis` + `sentiment_analyzer` = sensors
 - `decision_maker` = deterministic rulebook / safety layer
-- `llm_prompter` = optional advisory engine (subject to `LLM_MODEL`)
+- `llm_prompter` = optional advisory engine (subject to the resolved LLM target)
 - `alpaca_trader` = actuators (submit orders, reconcile ledger)
 
 Recent changes

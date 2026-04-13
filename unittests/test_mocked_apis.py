@@ -197,6 +197,7 @@ class TestIsShortableSymbol:
         mock_account.shorting_enabled = True
         mock_asset = MagicMock()
         mock_asset.shortable = True
+        mock_asset.easy_to_borrow = True
         mock_client = MagicMock()
         mock_client.get_account.return_value = mock_account
         mock_client.get_asset.return_value = mock_asset
@@ -208,6 +209,19 @@ class TestIsShortableSymbol:
         mock_account.shorting_enabled = True
         mock_asset = MagicMock()
         mock_asset.shortable = False
+        mock_asset.easy_to_borrow = True
+        mock_client = MagicMock()
+        mock_client.get_account.return_value = mock_account
+        mock_client.get_asset.return_value = mock_asset
+        monkeypatch.setattr(alpaca_trader, "trading_client", mock_client)
+        assert alpaca_trader.is_shortable_symbol() is False
+
+    def test_not_easy_to_borrow(self, monkeypatch):
+        mock_account = MagicMock()
+        mock_account.shorting_enabled = True
+        mock_asset = MagicMock()
+        mock_asset.shortable = True
+        mock_asset.easy_to_borrow = False
         mock_client = MagicMock()
         mock_client.get_account.return_value = mock_account
         mock_client.get_asset.return_value = mock_asset
