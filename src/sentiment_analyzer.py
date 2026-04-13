@@ -40,6 +40,9 @@ except ImportError:
 FINBERT_MODEL_NAME = "ProsusAI/finbert"
 LOCAL_NEWS_LLM_MODEL = os.getenv('LOCAL_NEWS_LLM_MODEL', 'martain7r/finance-llama-8b:q4_k_m')
 GEMINI_LOG_COOLDOWN_SECONDS = 300
+# If the provider reports a non-positive retry delay (e.g. 0s), fall back
+# to this default cooldown so logging and behaviour remain meaningful.
+DEFAULT_GEMINI_RETRY_SECONDS = 10
 
 
 def _format_retry_seconds(seconds):
@@ -275,6 +278,12 @@ def get_gemini_news_llm_sentiment(headlines):
         error_text = str(e)
         if _is_gemini_quota_error(error_text):
             retry_seconds = _extract_gemini_retry_delay_seconds(error_text)
+            # Normalize non-positive delays to a sensible default so logs
+            # do not show confusing "0s" backoffs and the cooldown window
+            # remains effective.
+            if retry_seconds <= 0:
+                retry_seconds = DEFAULT_GEMINI_RETRY_SECONDS
+
             gemini_quota_cooldown_until = now + timedelta(seconds=retry_seconds)
             should_log = (
                 gemini_quota_last_log_at is None
@@ -282,8 +291,9 @@ def get_gemini_news_llm_sentiment(headlines):
             )
             if should_log:
                 logger.warning(
-                    "Gemini news LLM quota exhausted; backing off for %s.",
+                    "Gemini news LLM quota exhausted; backing off for %s. Provider: %s",
                     _format_retry_seconds(retry_seconds),
+                    _summarize_exception_message(e),
                 )
                 gemini_quota_last_log_at = now
             return (

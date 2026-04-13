@@ -12,7 +12,12 @@ Key functions
 - **get_local_news_llm_sentiment**: query a local Ollama model for a 4-line
   sentiment summary.
 - **get_gemini_news_llm_sentiment**: optional Gemini provider path with
-  quota/backoff handling.
+ - **get_gemini_news_llm_sentiment**: optional Gemini provider path with
+  quota/backoff handling. Non-positive retry delays reported by the
+  provider (for example `0s`) are now normalised to a sensible default
+  cooldown (60s) to avoid confusing "backing off for 0s" log messages.
+  The module also includes rate-limited warning logs to avoid noisy
+  repeated messages when Gemini is temporarily exhausted.
 - **analyze_news_sentiment_async**: orchestrate FinBERT + LLM calls
   concurrently and select best results.
 - **parse_sentiment_score**: merge FinBERT, LLM, and raw-headline keyword

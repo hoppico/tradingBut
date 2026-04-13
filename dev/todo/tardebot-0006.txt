@@ -1,8 +1,0 @@
-I have this warning in the system log. Is it something that I should get worry about? If yes, please find asolution for it, if not, leave as it is.
-{
-2026-04-13 14:59:43,338 - INFO - [TradeBot] - Initializing FinBERT on GPU...
-2026-04-13 15:00:12,941 - WARNING - [TradeBot] - Gemini news LLM quota exhausted; backing off for 47s.
-2026-04-13 15:03:37,732 - WARNING - [TradeBot] - Gemini news LLM quota exhausted; backing off for 22s.
-2026-04-13 15:08:59,418 - WARNING - [TradeBot] - Gemini news LLM quota exhausted; backing off for 0s.
-2026-04-13 15:14:07,266 - WARNING - [TradeBot] - Gemini news LLM quota exhausted; backing off for 52s.
-}
