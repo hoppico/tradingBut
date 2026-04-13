@@ -44,9 +44,12 @@ Important notes
   `call_llm`.
 - `OLLAMA_MODEL` is the canonical local-model setting; `LLM_MODEL=local` is
   retained only as a backwards-compatible alias.
-- The prompt now explicitly distinguishes broker capability from strategy
-  policy: Alpaca can short some symbols, but this bot still instructs the LLM
-  to operate long-only for `USO`.
+- The AI decision schema now accepts `SELL` as a valid `new_trade_decision`.
+  Parsed SELL recommendations are sanitised by `sanitize_ai_payload` and may
+  be coerced to `HOLD` depending on runtime configuration and broker
+  shortability. By default the repository maintains a conservative long-only
+  stance for `USO`, but short entries can be enabled via
+  `config_manager.bot_state['enable_shorts']` or static feature flags.
 
 Testing tips
 - Mock `ollama.chat` and `genai.Client.models.generate_content` to verify

@@ -1,16 +1,13 @@
 # Bot Map — Module relationships and data flow
 
 Overview
---------
 This file summarises how the main modules in the repo relate and where
 responsibility boundaries sit.
 
 Top-level entry
-- **bot.py**: starts the process. Either spins up Telegram `Application` and
   handlers or runs `trading_loop` headless.
 
 Core orchestration
-- **trading_engine.py**: the main orchestrator. It calls
   - `technical_analysis` for indicators and `rule_inputs`.
   - `sentiment_analyzer` for news + LLM sentiment.
   - `alpaca_trader` to refresh broker state and submit orders.
@@ -35,28 +32,94 @@ Decision & execution flow
    ratchet: once raised, SLs are never loosened).
 
 LLM provider selection
-- Centralised in `llm_prompter.call_llm`.
   - `local` / `ollama` selectors resolve to the model named by `OLLAMA_MODEL`
   - explicit Gemini selectors use `google.genai` when available
   - all other named models route through a single `ollama.chat` call
 
 Persistence & config
-- **config_manager**: holds `bot_state`, constants, and provides atomic
   read/write helpers for `config.json` and `ledger.json`.
 
 Utilities & instrumentation
-- **logger**: file logging, CSV trade reports, and super-verbose cycle dumps.
-- **utilities**: `coerce_float` and `escape_telegram_html` used widely.
+
+Recommended mental model
+
+Recent changes
+  Tests live in `unittests/test_alpaca_trader_orders.py` and the ticket has been
+  moved to `dev/done/` with a changelog entry.
+# Bot Map — Module relationships and data flow
+
+Overview
+--------
+This document maps the runtime responsibilities and data flow between the
+top-level entrypoint (`bot.py`) and the package modules under `src/`.
+
+Top-level entry
+- `bot.py`: process entry. Starts the Telegram `Application` when a token
+  and network are available; otherwise runs the headless trading loop. The
+  headless mode provides a `DummyApp`/`DummyBot` so the same `trading_loop`
+  API is used for both modes.
+
+Core orchestration
+- `trading_engine.py`: conductor of each trading cycle. Responsibilities:
+  - Collect market data and sentiment (`_fetch_technical_market_data`,
+    `_fetch_sentiment_market_data`).
+  - Build the cycle `decision_context` and invoke `route_trade_decision`.
+  - Enforce deterministic rules and submit orders via `alpaca_trader.safe_submit_order`.
+  - Persist reports and schedule super-verbose diagnostics.
+
+- `technical_analysis.py`: compute indicators and assemble `rule_inputs` used
+  by decision logic (RSI, MACD, ATR, Bollinger bands, VWAP, etc.).
+
+- `sentiment_analyzer.py`: fetch headlines and run FinBERT + local/remote
+  LLM-based sentiment analysis (now typically using an Ollama-based local LLM).
+
+- `decision_maker.py`: deterministic rulebook. Computes the scorecard,
+  per-lot snapshots, risk levels, scalp fast-path, and enforces AI
+  recommendations (including short-entry gating and strict SL ratchet).
+
+- `llm_prompter.py`: build structured prompts, call the selected LLM provider,
+  parse and sanitise JSON responses (robust repair heuristics included).
+
+- `alpaca_trader.py`: Alpaca SDK wrappers — submit orders, fetch bars/quotes,
+  sync the local ledger with broker positions, and check symbol shortability.
+
+- `telegram_interface.py`: Telegram handlers, reporting, and error notices.
+
+Decision & execution flow (high level)
+1. `trading_engine` fetches 1-minute+HTF technicals and recent headlines.
+2. `technical_analysis` → `rule_inputs` and `tech` summary; `sentiment_analyzer` → `sentiment_snapshot`.
+3. `trading_engine` builds `decision_context` via `decision_maker.build_cycle_decision_context`.
+4. `route_trade_decision` chooses between the scalp fast-path (deterministic)
+   when the market is volatile and the normal LLM path otherwise.
+5. The AI payload is sanitised and then passed to
+   `decision_maker.enforce_ai_trade_decision` which enforces ledger-authoritative
+   snapshots, SL/TP ratchets, and optional short-entry policies.
+6. Orders are submitted through `alpaca_trader.safe_submit_order`; the
+   local ledger is re-synced with Alpaca after fills or rejections.
+
+Key runtime features and safety guards
+- Market-data resiliency: `trading_engine` caches the last successful
+  1-minute DataFrame and computed `rule_inputs`/`tech`. When Alpaca returns
+  too few minute bars, the engine will reuse cached inputs; if no cache
+  exists it builds a conservative fallback `rule_inputs` from the latest
+  market price so the loop never stalls.
+- Shorting gates: configuration includes a runtime toggle `enable_shorts`
+  (in `config_manager.bot_state`) and static flags (`ENABLE_SHORTS`,
+  `ENABLE_SHORTS_ON_STRONG_SELL`). `decision_maker` checks these flags and
+  calls `alpaca_trader.is_shortable_symbol()` before allowing new short entries.
+- LLM resilience: `llm_prompter` includes robust json extraction and numeric
+  expression evaluation, plus a fallback field-extraction parser when JSON
+  parsing fails.
+- Logging & test isolation: `src/logger.configure_file_logging` lets tests
+  rebind file handlers so test-generated errors do not pollute workspace logs.
 
 Recommended mental model
 - `trading_engine` = conductor
 - `technical_analysis` + `sentiment_analyzer` = sensors
 - `decision_maker` = deterministic rulebook / safety layer
-- `llm_prompter` = optional advisory engine (subject to the resolved LLM target)
+- `llm_prompter` = optional advisory engine
 - `alpaca_trader` = actuators (submit orders, reconcile ledger)
 
-Recent changes
---------------
-- tardebot-0002: unit tests added/verified for `src.alpaca_trader.get_open_orders_for_symbol`.
-  Tests live in `unittests/test_alpaca_trader_orders.py` and the ticket has been
-  moved to `dev/done/` with a changelog entry.
+Notes
+- The repository is single-symbol by default (`USO`) but modules are written
+  to be easily adapted to multi-symbol operation with modest changes.

@@ -27,9 +27,12 @@ Important notes
 - This module implements many of the safety checks (loss-zone hold rules,
   strict SL ratchet, forced closes) that keep the bot deterministic even when
   the LLM output is noisy.
-- The long-only override is strategy-specific for the current `USO`
-  configuration. Alpaca can support shorting on other borrowable symbols, but
-  this repo currently treats new `SELL` trade decisions as invalid entries.
+- Shorting policy is configurable: the runtime `bot_state['enable_shorts']`
+  toggle and the static `ENABLE_SHORTS`/`ENABLE_SHORTS_ON_STRONG_SELL` flags
+  control whether new `SELL` entries are permitted. `enforce_ai_trade_decision`
+  will still perform a broker-level `alpaca_trader.is_shortable_symbol()` check
+  before allowing a short entry to proceed. By default the bot remains
+  conservative for `USO`, but deployments can opt in to short-enabled behavior.
 - Public functions are designed to be called from the trading loop; many
   helpers expect ledger objects to conform to the internal lot shape.
  - Trailing profit protection: when a lot moves into the profit zone, the

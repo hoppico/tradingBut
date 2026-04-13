@@ -12,8 +12,8 @@
         "peak_price": 130.55,
         "peak_profit": 0.0,
         "time": "2026-04-13 18:10:54",
-        "current_price": 130.13,
+        "current_price": 129.79,
         "current_price_source": "ALPACA_POSITION_CURRENT_PRICE",
-        "last_price_sync_at": "2026-04-13 18:22:19"
+        "last_price_sync_at": "2026-04-13 18:35:05"
     }
 ]
