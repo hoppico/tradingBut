@@ -250,7 +250,7 @@ def get_gemini_news_llm_sentiment(headlines):
     if not headlines:
         return "Gemini News LLM Analysis: No news to analyze."
 
-    model = os.getenv('OLLAMA_MODEL', LOCAL_NEWS_LLM_MODEL)
+    model = os.getenv('OLLAMA_MODEL', 'gemma4:e4b')
     prompt = _build_news_sentiment_prompt(headlines)
 
     try:
@@ -260,11 +260,11 @@ def get_gemini_news_llm_sentiment(headlines):
         )
         content = extract_ollama_content(response)
         if not content:
-            return "Gemini News LLM Analysis unavailable: empty response from model."
+            return "Gemma News LLM Analysis unavailable: empty response from model."
         return content[:1500]
     except Exception as e:
-        logger.error("Ollama news LLM analysis failed: %s", _summarize_exception_message(e))
-        return f"Gemini News LLM Analysis unavailable: {e}"
+        logger.error("Gemma news LLM analysis failed: %s", _summarize_exception_message(e))
+        return f"Gemma News LLM Analysis unavailable: {e}"
 
 
 def combine_news_llm_sentiments(provider_outputs):
@@ -308,7 +308,7 @@ async def get_news_llm_sentiments_async(headlines):
     if not headlines:
         return {
             'local': "Local News LLM Analysis: No news to analyze.",
-            'gemini': "Gemini News LLM Analysis: No news to analyze.",
+            'gemini': "Gemma News LLM Analysis: No news to analyze.",
         }
 
     from src.llm_prompter import gather_llm_requests

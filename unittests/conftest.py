@@ -170,3 +170,4 @@ def _isolate_filesystem(tmp_path, monkeypatch):
     os.makedirs(tmp_path / "logs", exist_ok=True)
     os.makedirs(tmp_path / "report", exist_ok=True)
     os.makedirs(tmp_path / "superverbose", exist_ok=True)
+    logger_module.configure_file_logging(str(tmp_path))

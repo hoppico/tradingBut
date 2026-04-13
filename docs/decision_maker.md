@@ -52,3 +52,16 @@ Recent tweaks (tradebot-0009)
   become profitable, or closed when an authoritative lot snapshot or the
   LLM recommends a least-loss exit. See `enforce_ai_trade_decision` and
   `execute_scalp_strategy` for implementation details.
+
+Feature flags and symmetric SELL handling
+-----------------------------------------
+- `ENABLE_SHORTS_ON_STRONG_SELL` (default False): when enabled, the
+  enforcement layer will allow forced `SELL` entries when the SIGNAL
+  SCORECARD is `STRONG SELL`, but only after verifying the asset is
+  borrowable via the broker. SELL entries remain converted to `HOLD` by
+  default to preserve long-only behaviour for USO.
+
+- `ALLOW_STRONG_BUY_OVERRIDE_HARD_BLOCKS` (default False): when enabled,
+  a `STRONG BUY` scorecard can optionally override deterministic buy hard
+  blocks (capacity/cooldown). This is an explicit, opt-in safety toggle
+  and is disabled by default.

@@ -1075,6 +1075,54 @@ class TestEnforceAiTradeDecision:
         assert result["new_trade_decision"] == "HOLD"
         assert "loss-zone lots present" in result["reason"]
 
+    def test_open_loss_zone_allows_new_sell_on_strong_sell_when_shortable(self, monkeypatch):
+        # When the scorecard is STRONG SELL and shorts are enabled for the
+        # symbol, allow adding a fresh SELL even if an existing lot is in
+        # the loss zone (tradebot-0009 symmetric behaviour).
+        monkeypatch.setattr(config_manager, "ENABLE_SHORTS_ON_STRONG_SELL", True)
+        monkeypatch.setattr(alpaca_trader, "is_shortable_symbol", lambda: True)
+
+        lot = _lot(lot_id="lot1", side="BUY")
+        payload = {
+            "new_trade_decision": "HOLD",
+            "manage_open_positions": {
+                "lot1": {"action": "HOLD", "sl": lot["sl"], "tp": lot["tp"]},
+            },
+            "reason": "Model stayed cautious.",
+        }
+
+        result = decision_maker.enforce_ai_trade_decision(
+            payload,
+            self._entry_snapshot(weighted_sell_ready=True, reversal_sell_setup=True),
+            [lot],
+            self._score_state("STRONG SELL"),
+            lot_management_snapshots={
+                "lot1": {
+                    "recommended_action": "HOLD",
+                    "loss_zone": True,
+                    "catastrophic_loss_close_allowed": False,
+                },
+            },
+        )
+
+        assert result["new_trade_decision"] == "SELL"
+        assert "loss-zone" not in result["reason"]
+
+    def test_strong_buy_override_hard_block(self, monkeypatch):
+        # When configured, STRONG BUY may override hard buy locks.
+        monkeypatch.setattr(config_manager, "ALLOW_STRONG_BUY_OVERRIDE_HARD_BLOCKS", True)
+
+        payload = {"new_trade_decision": "HOLD", "manage_open_positions": {}, "reason": ""}
+        result = decision_maker.enforce_ai_trade_decision(
+            payload,
+            self._entry_snapshot(buy_hard_blocked=True, buy_hard_block_reasons=["capacity"]),
+            [],
+            self._score_state("STRONG BUY"),
+        )
+
+        assert result["new_trade_decision"] == "BUY"
+        assert "override" in result["detailed_reasoning"].lower() or "override" in result["reason"].lower()
+
     def test_open_loss_zone_allows_new_buy_on_strong_buy(self):
         # When the scorecard is STRONG BUY, allow adding a fresh BUY even if
         # an existing lot is currently in the loss zone (tradebot-0009).

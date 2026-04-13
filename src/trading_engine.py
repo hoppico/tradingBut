@@ -70,6 +70,16 @@ from src.telegram_interface import (
 )
 
 
+# ------------------------------------------------------------------ #
+#  Market-data cache (resiliency for transient insufficient-bar fetches)
+# ------------------------------------------------------------------ #
+# Cached values persist across cycles so temporary data outages (e.g. API
+# hiccups or minute-level gaps) do not permanently block the trading loop.
+_cached_one_minute_df = None
+_cached_rule_inputs = None
+_cached_tech = None
+
+
 def _get_realized_close_details(lot, fill_price):
     """Return realized close metrics only when a broker-confirmed fill exists."""
     fill_price = coerce_float(fill_price, 0.0)
@@ -107,8 +117,9 @@ async def _fetch_technical_market_data(app):
     time. Once the bars arrive, the CPU-bound indicator formatting work is also
     offloaded with ``asyncio.to_thread`` to keep the event loop responsive.
     """
+    global _cached_one_minute_df, _cached_rule_inputs, _cached_tech
     TARGET_SYMBOL = config_manager.TARGET_SYMBOL
-    price, tech, rule_inputs = None, "N/A", None
+    price, tech, rule_inputs = None, None, None
 
     now = datetime.now(timezone.utc)
     one_minute_request = StockBarsRequest(
@@ -176,6 +187,15 @@ async def _fetch_technical_market_data(app):
             asyncio.to_thread(compute_technical_signals, one_minute_df),
             asyncio.to_thread(build_market_rule_inputs, one_minute_df),
         )
+        # Cache the successful minute-frame DataFrame and the computed
+        # rule_inputs/tech summary for use when transient data gaps occur.
+        try:
+            _cached_one_minute_df = one_minute_df.copy()
+            _cached_rule_inputs = rule_inputs
+            _cached_tech = tech
+        except Exception:
+            # Non-fatal: caching failure should not interrupt the cycle.
+            pass
 
     if isinstance(higher_timeframe_bars, Exception):
         logger.warning(f"Higher timeframe data fetch failed: {higher_timeframe_bars}")
@@ -188,6 +208,86 @@ async def _fetch_technical_market_data(app):
         )
         if higher_timeframe_context:
             rule_inputs["htf"] = higher_timeframe_context
+
+    # ------------------------------------------------------------------
+    #  Resilient fallback when Alpaca returns too few minute bars
+    # ------------------------------------------------------------------
+    # Two scenarios happen in the wild and were observed in logs:
+    #  - one_minute_bars exists but is too short for TA (e.g. 10/50)
+    #  - no bars are returned at all (0/50)
+    # In both cases we should avoid returning ``None`` rule_inputs as that
+    # effectively stalls the deterministic logic. Prefer cached inputs when
+    # available, otherwise build a conservative, best-effort fallback using
+    # the latest market price so the bot can continue to operate.
+    if rule_inputs is None:
+        try:
+            if _cached_rule_inputs is not None:
+                logger.warning("Insufficient minute bars; using cached rule inputs from prior cycle.")
+                rule_inputs = _cached_rule_inputs
+                tech = tech or _cached_tech or "Technical signals currently unavailable (using cached inputs)."
+                price = price or rule_inputs.get("price", 0.0)
+            else:
+                # No cached inputs available — fall back to a minimal, safe
+                # rule_inputs structure keyed off the latest market price.
+                try:
+                    latest_price = await get_latest_market_price(TARGET_SYMBOL, coerce_float(price, 0.0))
+                except Exception:
+                    latest_price = coerce_float(price, 0.0)
+                price = coerce_float(price or latest_price, 0.0)
+                rule_inputs = {
+                    "price": round(price, 4),
+                    "prev_close": round(price, 4),
+                    "price_slope": 0.0,
+                    "rsi": 50.0,
+                    "rsi_state": "NEUTRAL",
+                    "rsi_prev": 50.0,
+                    "rsi_divergence_flag": False,
+                    "ema9": round(price, 4),
+                    "ema21": round(price, 4),
+                    "ema_gap": 0.0,
+                    "ema_signal": "NEUTRAL",
+                    "macd": 0.0,
+                    "macd_signal_line": 0.0,
+                    "macd_hist": 0.0,
+                    "macd_hist_slope": 0.0,
+                    "macd_signal": "NEUTRAL",
+                    "atr": 0.0,
+                    "atr_avg": 0.0,
+                    "sma50": 0.0,
+                    "adx": 0.0,
+                    "adx_prev": 0.0,
+                    "adx_slope": 0.0,
+                    "di_plus": 0.0,
+                    "di_minus": 0.0,
+                    "stoch_k": 50.0,
+                    "stoch_d": 50.0,
+                    "bollinger_lower": round(price, 4),
+                    "bollinger_mid": round(price, 4),
+                    "bollinger_upper": round(price, 4),
+                    "bb_width": 0.0,
+                    "bb_width_avg": 0.0,
+                    "bb_width_slope": 0.0,
+                    "bb_width_ratio": 1.0,
+                    "vwap": None,
+                    "price_vs_vwap": "UNKNOWN",
+                    "volume": 0.0,
+                    "volume_avg": 0.0,
+                    "volume_ratio": 1.0,
+                    "obv_slope": 0.0,
+                    "obv_signal": "NEUTRAL",
+                    "market_regime": "NORMAL",
+                    "market_regime_reason": "Insufficient bars and no cache; fallback to latest price",
+                    "price_touches_lower_band": False,
+                }
+                logger.warning("Insufficient minute bars and no cached TA; using best-effort fallback rule inputs.")
+                # Cache the fallback so subsequent cycles can reuse it until
+                # a full set of bars is recovered.
+                _cached_rule_inputs = rule_inputs
+                _cached_tech = tech or "Technical signals currently unavailable."
+        except Exception:
+            # Ensure we never raise here — the trading loop must stay alive.
+            logger.warning("Fallback rule-input build failed; continuing with minimal defaults.")
+            rule_inputs = rule_inputs or {"price": coerce_float(price, 0.0)}
 
     return price, tech, rule_inputs
 

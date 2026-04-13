@@ -1470,11 +1470,31 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
     # Alpaca may allow shorting on other borrowable symbols, but the active
     # USO strategy remains long-only.
     if decision == "SELL":
-        payload["new_trade_decision"] = "HOLD"
-        decision = "HOLD"
-        reason_notes.append(
-            "SELL→HOLD: this strategy remains long-only for USO; new shorts require a borrowable Alpaca asset."
-        )
+        # Allow shorts only when explicitly enabled and the asset is
+        # borrowable (see `src/config_manager.py` flags). This keeps the
+        # default behaviour long-only while making the short-path opt-in.
+        allow_shorts = getattr(config_manager, "ENABLE_SHORTS_ON_STRONG_SELL", False)
+        if allow_shorts:
+            try:
+                # Lazy import to avoid circular module import at import-time.
+                from src import alpaca_trader as _alpaca
+
+                if not _alpaca.is_shortable_symbol():
+                    allow_shorts = False
+                    reason_notes.append(
+                        "SELL→HOLD: asset not borrowable for new shorts (Alpaca check)."
+                    )
+            except Exception:
+                allow_shorts = False
+                reason_notes.append("SELL→HOLD: shortability check failed; defaulting to long-only.")
+
+        if not allow_shorts:
+            payload["new_trade_decision"] = "HOLD"
+            decision = "HOLD"
+            if not reason_notes:
+                reason_notes.append(
+                    "SELL→HOLD: this strategy remains long-only for USO; new shorts require a borrowable Alpaca asset."
+                )
 
     # LOT SNAPSHOTS ARE AUTHORITATIVE
     if signal_score_state and ledger:
@@ -1564,6 +1584,7 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
     # is STRONG BUY even if existing lots are currently in the loss zone.
     # Hard entry locks (buy_hard_blocked) still apply and will be enforced
     # further down in the authoritative_buy_bias branch.
+    buy_blocked_by_loss_zone = False
     if buy_layering_blocked and overall != "STRONG BUY" and (authoritative_buy_bias or payload.get("new_trade_decision") == "BUY"):
         payload["new_trade_decision"] = "HOLD"
         reason_notes.append(
@@ -1571,14 +1592,24 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
             + ", ".join(loss_zone_open_lots)
             + "); do not add fresh longs while existing entries are underwater."
         )
-    elif authoritative_buy_bias:
+        buy_blocked_by_loss_zone = True
+    if authoritative_buy_bias and not buy_blocked_by_loss_zone:
         if entry_rule_snapshot.get("buy_hard_blocked", False):
-            payload["new_trade_decision"] = "HOLD"
-            block_reasons = entry_rule_snapshot.get("buy_hard_block_reasons", [])
-            if block_reasons:
-                reason_notes.append(f"BUY blocked: {'; '.join(block_reasons)}.")
+            # Optionally allow STRONG BUY to override hard buy locks if the
+            # repository config explicitly enables this behaviour.
+            if getattr(config_manager, "ALLOW_STRONG_BUY_OVERRIDE_HARD_BLOCKS", False) and overall == "STRONG BUY":
+                if payload.get("new_trade_decision") != "BUY":
+                    payload["new_trade_decision"] = "BUY"
+                    reason_notes.append(
+                        "FORCED BUY: STRONG BUY override of hard entry lock active."
+                    )
             else:
-                reason_notes.append("BUY blocked: hard entry lockout active.")
+                payload["new_trade_decision"] = "HOLD"
+                block_reasons = entry_rule_snapshot.get("buy_hard_block_reasons", [])
+                if block_reasons:
+                    reason_notes.append(f"BUY blocked: {'; '.join(block_reasons)}.")
+                else:
+                    reason_notes.append("BUY blocked: hard entry lockout active.")
         else:
             if payload.get("new_trade_decision") != "BUY":
                 payload["new_trade_decision"] = "BUY"
@@ -1594,6 +1625,58 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
     elif payload.get("new_trade_decision") == "BUY":
         payload["new_trade_decision"] = "HOLD"
         reason_notes.append(f"BUY→HOLD: scorecard={overall}.")
+
+    # ------------------------------------------------------------------ #
+    #  Symmetric SELL handling for shortable symbols (tradebot-0009 follow-up)
+    # ------------------------------------------------------------------ #
+    # Do not allow the SELL-handling path to overwrite a previously-forced BUY
+    # (e.g. reversal/strong-buy overrides). If a BUY has already been set by
+    # the authoritative buy branch above, preserve it.
+    if payload.get("new_trade_decision") != "BUY":
+        authoritative_sell_bias = (
+            overall in {"SELL", "STRONG SELL"}
+            or entry_rule_snapshot.get("weighted_sell_ready", False)
+            or entry_rule_snapshot.get("reversal_sell_setup", False)
+        )
+        sell_layering_blocked = bool(loss_zone_open_lots)
+        if sell_layering_blocked and overall != "STRONG SELL" and (authoritative_sell_bias or payload.get("new_trade_decision") == "SELL"):
+            payload["new_trade_decision"] = "HOLD"
+            reason_notes.append(
+                "SELL→HOLD: open loss-zone lots present ("
+                + ", ".join(loss_zone_open_lots)
+                + "); do not add fresh shorts while existing entries are underwater."
+            )
+        elif authoritative_sell_bias:
+            if entry_rule_snapshot.get("sell_hard_blocked", False):
+                payload["new_trade_decision"] = "HOLD"
+                block_reasons = entry_rule_snapshot.get("sell_hard_block_reasons", [])
+                if block_reasons:
+                    reason_notes.append(f"SELL blocked: {'; '.join(block_reasons)}.")
+                else:
+                    reason_notes.append("SELL blocked: hard entry lockout active.")
+            else:
+                # Before forcing a SELL, ensure short entries are enabled and the
+                # symbol is borrowable at the broker.
+                allow_shorts = getattr(config_manager, "ENABLE_SHORTS_ON_STRONG_SELL", False)
+                if allow_shorts:
+                    try:
+                        from src import alpaca_trader as _alpaca
+
+                        if _alpaca.is_shortable_symbol():
+                            if payload.get("new_trade_decision") != "SELL":
+                                payload["new_trade_decision"] = "SELL"
+                                reason_notes.append(
+                                    f"FORCED SELL: scorecard/weighted confluence={overall} and shorting is available."
+                                )
+                        else:
+                            payload["new_trade_decision"] = "HOLD"
+                            reason_notes.append("SELL→HOLD: asset not borrowable for new shorts.")
+                    except Exception:
+                        payload["new_trade_decision"] = "HOLD"
+                        reason_notes.append("SELL→HOLD: shortability check failed; defaulting to hold.")
+                else:
+                    payload["new_trade_decision"] = "HOLD"
+                    reason_notes.append("SELL→HOLD: short entries disabled by configuration.")
 
     # DETERMINISTIC LOT CLOSURE
     if signal_score_state and ledger:

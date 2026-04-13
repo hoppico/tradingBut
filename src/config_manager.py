@@ -87,6 +87,18 @@ MARKET_DATA_BAR_LIMIT = 200
 VWAP_SESSION_TIMEZONE = "America/New_York"
 
 # ------------------------------------------------------------------ #
+#  Feature toggles (runtime flags that enable optional behaviors)
+# ------------------------------------------------------------------ #
+# When True, allow a `STRONG BUY` scorecard to override deterministic
+# buy hard-block locks (capacity/cooldown). Default: False (safety-first).
+ALLOW_STRONG_BUY_OVERRIDE_HARD_BLOCKS = False
+
+# When True, permit opening new short entries when the SIGNAL SCORECARD
+# is `STRONG SELL` and Alpaca reports the target symbol as borrowable.
+# Default: False (most strategies remain long-only unless explicitly enabled).
+ENABLE_SHORTS_ON_STRONG_SELL = False
+
+# ------------------------------------------------------------------ #
 #  Report CSV schema
 # ------------------------------------------------------------------ #
 

@@ -1,0 +1,33 @@
+Done: 2026-04-13
+
+Ticket: tradebot-0020 — Resilient minute-bar handling
+
+Summary
+-------
+- The trading loop previously returned `None` for `rule_inputs` when Alpaca
+  minute bars were insufficient (observed as 10/50 or 0/50 in logs). This
+  could stall deterministic decision logic.
+
+What I changed
+--------------
+- `src/trading_engine.py`:
+  - Added a small per-module market-data cache (`_cached_one_minute_df`,
+    `_cached_rule_inputs`, `_cached_tech`). Successful minute-frame fetches
+    cache the DataFrame and computed `rule_inputs`/`tech` summary.
+  - When Alpaca returns too few minute bars, the engine now prefers the
+    cached `rule_inputs`/`tech`. If no cache exists, it builds a conservative
+    fallback `rule_inputs` object based on the latest market price so the
+    trading loop continues instead of returning `None`.
+
+- Tests:
+  - Added `unittests/test_tradebot_0020.py` covering cached fallback usage and
+    the latest-price fallback when no cache exists.
+
+Validation
+----------
+- Ran the full pytest suite: `260 passed`.
+
+Notes
+-----
+- This change keeps the deterministic enforcement layer active during
+  transient minute-level data outages and prevents the loop from stalling.

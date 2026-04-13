@@ -29,30 +29,71 @@ from src.utilities import coerce_float
 #  Logger instance
 # ------------------------------------------------------------------ #
 
-log_file_handler = TimedRotatingFileHandler(
-    f'{config_manager.BASE_DIR}/logs/system.log',
-    when="midnight", interval=1, backupCount=30,
-)
-log_file_handler.suffix = "%Y-%m-%d"
 formatter = logging.Formatter(
     '%(asctime)s - %(levelname)s - [%(name)s] - %(message)s',
 )
-log_file_handler.setFormatter(formatter)
 
 # QueueHandler keeps the async event loop from blocking on file I/O. The main
 # thread only enqueues LogRecords; a dedicated listener thread owns the actual
 # TimedRotatingFileHandler and performs the disk writes.
 log_queue = SimpleQueue()
 queue_handler = QueueHandler(log_queue)
-queue_listener = QueueListener(log_queue, log_file_handler, respect_handler_level=True)
-queue_listener.start()
-atexit.register(queue_listener.stop)
+log_file_handler = None
+queue_listener = None
 
 logger = logging.getLogger("TradeBot")
 logger.setLevel(logging.INFO)
 logger.handlers.clear()
 logger.addHandler(queue_handler)
 logger.propagate = False
+
+
+def _build_log_file_handler(base_dir=None):
+    """Create a timed rotating handler rooted at *base_dir*."""
+    root_dir = base_dir or config_manager.BASE_DIR
+    log_dir = os.path.join(root_dir, "logs")
+    os.makedirs(log_dir, exist_ok=True)
+
+    handler = TimedRotatingFileHandler(
+        os.path.join(log_dir, "system.log"),
+        when="midnight", interval=1, backupCount=30,
+    )
+    handler.suffix = "%Y-%m-%d"
+    handler.setFormatter(formatter)
+    return handler
+
+
+def _stop_queue_listener():
+    """Stop the active queue listener if one is running."""
+    global queue_listener
+    if queue_listener is not None:
+        queue_listener.stop()
+        queue_listener = None
+
+
+def configure_file_logging(base_dir=None):
+    """Rebind the file logger to *base_dir*.
+
+    Tests patch ``config_manager.BASE_DIR`` after imports, so the logger needs
+    an explicit reconfigure step to avoid writing mocked failures into the
+    real workspace log file.
+    """
+    global log_file_handler, queue_listener
+
+    new_handler = _build_log_file_handler(base_dir)
+    old_handler = log_file_handler
+
+    _stop_queue_listener()
+    log_file_handler = new_handler
+    queue_listener = QueueListener(log_queue, log_file_handler, respect_handler_level=True)
+    queue_listener.start()
+
+    if old_handler is not None:
+        old_handler.close()
+
+
+configure_file_logging()
+atexit.register(_stop_queue_listener)
 
 
 def _attach_background_exception_logger(task, task_name):

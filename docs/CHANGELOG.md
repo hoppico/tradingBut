@@ -2,7 +2,18 @@
 
 ## Unreleased
 
-- 2026-04-13: Simplified local LLM selection in `llm_prompter`.
+- 2026-04-13: Resilient minute-bar handling (tradebot-0020).
+  - `src/trading_engine._fetch_technical_market_data` now caches the last-successful
+    1-minute DataFrame plus the computed `rule_inputs` and `tech` summary. When Alpaca
+    returns too few minute bars (or none), the trading loop prefers the cached inputs
+    to avoid stalling.
+  - If no cache exists, the function builds a conservative, best-effort `rule_inputs`
+    structure derived from the latest market price so deterministic logic and
+    enforcement layers can continue operating.
+  - Added unit tests: `unittests/test_tradebot_0020.py`.
+  - Prevents transient data gaps (e.g. 10/50 or 0/50 bars) from blocking cycles.
+
+ - 2026-04-13: Simplified local LLM selection in `llm_prompter`.
   - `call_llm` now resolves `local` / `ollama` to `OLLAMA_MODEL`, so local
     deployments no longer need `LLM_MODEL=local` just to reach the configured
     Ollama model.
@@ -63,3 +74,15 @@
   - Updated prompt guidance in `src/llm_prompter.py` to document the
     `STRONG BUY` exception for adding entries while loss-zone lots exist.
   - Added unit test: `TestEnforceAiTradeDecision::test_open_loss_zone_allows_new_buy_on_strong_buy`.
+
+- 2026-04-13: Short/sell symmetry and STRONG BUY override flags
+  - Added configuration flags in `src/config_manager.py`:
+    - `ENABLE_SHORTS_ON_STRONG_SELL` (default False) to opt-in to allowing
+      new short entries during `STRONG SELL` when the asset is borrowable.
+    - `ALLOW_STRONG_BUY_OVERRIDE_HARD_BLOCKS` (default False) to optionally
+      permit a `STRONG BUY` scorecard to override deterministic buy hard
+      blocks (capacity/cooldown) when explicitly enabled.
+  - `src/decision_maker.py` now performs a broker shortability check before
+    permitting forced SELLs; SELLs remain converted to HOLD by default.
+  - Added unit tests covering both the shortable-SELL path and the
+    STRONG BUY hard-block override behaviour.

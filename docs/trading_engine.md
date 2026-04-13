@@ -29,3 +29,10 @@ Important notes
 Testing tips
 - Unit-test smaller pieces (e.g., route_trade_decision, _fetch_technical_market_data)
   with mocked Alpaca clients and deterministic price frames.
+
+Resiliency note
+- **Minute-bar fallback:** `_fetch_technical_market_data` caches the last-successful
+  1-minute DataFrame and its computed `rule_inputs`/`tech` summary. When Alpaca
+  returns insufficient minute bars, the trading engine will reuse cached inputs;
+  if no cache exists it will build a conservative fallback `rule_inputs` from
+  the latest market price so the loop continues instead of returning `None`.

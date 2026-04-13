@@ -604,7 +604,7 @@ BOOK DIRECTION: {market_direction}
 
 === ENTRY FILTER STATUS ===
 {entry_rule_json}
-NOTE: buy_hard_blocked = CANNOT be overridden (capacity or cooldown lockout).
+    NOTE: buy_hard_blocked = CANNOT be overridden (capacity or cooldown lockout) unless the bot configuration explicitly enables a STRONG BUY override.
 weighted_buy_ready / weighted_sell_ready = deterministic weighted majority result.
 reversal_buy_setup / reversal_sell_setup = strong sentiment + 3-of-3 major reversal confirmations.
 buy_warnings / sell_warnings = advisory context, not automatic vetoes, unless they restate a hard block.
@@ -666,7 +666,7 @@ The SIGNAL SCORECARD and ENTRY FILTER STATUS together are authoritative.
                 → new_trade_decision = "HOLD".
                 → Keep existing lots open unless their individual snapshot says CLOSE.
 
-If ANY open lot is in the LOSS ZONE, default new_trade_decision to "HOLD" for additional entries unless the SIGNAL SCORECARD is STRONG BUY or a hard block is already active.
+If ANY open lot is in the LOSS ZONE, default new_trade_decision to "HOLD" for additional entries unless the SIGNAL SCORECARD is STRONG BUY — or, for borrowable symbols when short entries are enabled, STRONG SELL — or a hard block is already active.
 
 When flat and there are no LOSS ZONE lots, you should not output "HOLD" if weighted_buy_ready or reversal_buy_setup is true and buy_hard_blocked is false.
 YOU MUST FULLY EXIT LONGS WHEN SCORECARD SAYS STRONG SELL AND no bullish reversal override exists.
