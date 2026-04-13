@@ -43,3 +43,19 @@ Important notes
 Testing tips
 - Mock `ollama.chat`/`ollama.Client.chat` and `genai.Client.models.generate_content`
   to verify `call_llm` selection behaviour.
+
+Recent prompt updates
+---------------------
+- 2026-04-13 (tardebot-0005): Revised the base LLM prompt to remove ambiguous
+  and emotional phrasing and to make profit/loss management purely
+  mechanical. Key changes:
+  - Winners: prefer trailing the stop loss via `UPDATE` to secure gains; only
+    `CLOSE` when momentum breaks or the scorecard flips to SELL.
+  - Losers: if thesis invalidates or HTF/scorecard confirms a reversal,
+    `CLOSE` to preserve capital; otherwise rely on ATR stop losses.
+  - TP handling: explicitly respect ATR-based TP for new entries; trail SL
+    for held profitable lots.
+  - HTF guidance: explicitly use 15-minute context to filter 1-minute noise.
+  - Tone: removed words like "panic-close", "greedy", and similar emotive
+    language so the LLM follows deterministic rules.
+
