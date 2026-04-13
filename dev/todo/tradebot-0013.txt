@@ -1,4 +1,0 @@
-Make sure the rules for trade are professionally profitable for US Oil market. This should also contain indicators. They should not contradict each other strongly. Review them all, in details, and apply necessary changes. 
-The rules should also support sculping.
-Update tests,
-Update docs

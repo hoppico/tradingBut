@@ -515,6 +515,12 @@ def build_weighted_confluence_snapshot(rule_inputs, sentiment_snapshot):
     reversal signals can authorize a BUY even while slower trend indicators are
     still catching up.
     """
+    # Clarifying note: weights are intentionally asymmetric and favour
+    # momentum/institutional indicators (EMA, MACD, VWAP) slightly higher than
+    # pure oscillators so the final bias does not flip-flop between conflicting
+    # short-term signals. Reversal overrides are explicit and require both a
+    # strong sentiment signal and 3-of-3 major alignment to avoid noisy
+    # weight-based flips.
     rule_inputs = normalize_directional_level_flags(rule_inputs)
     rsi_state = str(rule_inputs.get("rsi_state") or classify_rsi_state(rule_inputs.get("rsi", 50.0))).upper()
     stochastic_state = str(
@@ -526,13 +532,13 @@ def build_weighted_confluence_snapshot(rule_inputs, sentiment_snapshot):
     llm_bias = str(sentiment_snapshot.get("llm_bias", "NEUTRAL")).upper()
     llm_confidence = int(coerce_float(sentiment_snapshot.get("llm_confidence", 0), 0.0))
 
-    bullish_divergence = (
-        rule_inputs.get("rsi_divergence_flag")
-        and rule_inputs.get("rsi_divergence_direction") == "BULLISH"
+    # Ensure divergence flags are boolean to avoid None values when keys
+    # are absent from *rule_inputs* (tests and some callers may omit them).
+    bullish_divergence = bool(rule_inputs.get("rsi_divergence_flag", False)) and (
+        rule_inputs.get("rsi_divergence_direction") == "BULLISH"
     )
-    bearish_divergence = (
-        rule_inputs.get("rsi_divergence_flag")
-        and rule_inputs.get("rsi_divergence_direction") == "BEARISH"
+    bearish_divergence = bool(rule_inputs.get("rsi_divergence_flag", False)) and (
+        rule_inputs.get("rsi_divergence_direction") == "BEARISH"
     )
 
     strong_bullish_sentiment = (

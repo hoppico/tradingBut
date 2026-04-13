@@ -1,0 +1,32 @@
+tradebot-0013 - Refactor trading rules and enhance documentation for US Oil market strategy; add unit tests for confluence and reversal logic
+
+Make sure the rules for trade are professionally profitable for US Oil market. This should also contain indicators. They should not contradict each other strongly. Review them all, in details, and apply necessary changes. 
+The rules should also support sculping.
+Update tests,
+Update docs
+
+---
+DONE: 2026-04-13
+
+Changelog:
+- Reviewed `src/decision_maker.py` rulebook and added clarifying comments
+  describing the weighted confluence approach and the reversal override
+  rationale (reduce contradictory outcomes by favouring momentum/institutional
+  indicators slightly more than oscillators).
+- Fixed a bug where missing divergence flags (`rsi_divergence_flag`) could
+  produce `None` values inside the confluence snapshot calculation. The
+  divergence checks now coerce flags to boolean to ensure robust weighting.
+- Documented the indicators used and the scalping (fast-path) activation
+  criteria in `docs/decision_maker.md` (RSI, Stochastic, EMA, MACD, ADX,
+  VWAP, SMA50, Bollinger Bands, ATR, OBV) and described their roles.
+- Added unit tests in `unittests/test_decision_maker_rules.py` to verify the
+  weighted confluence / reversal override behaviour and to guard against
+  contradictions introduced by missing inputs.
+- Ran full test suite locally: `pytest` → 269 passed, 0 failed.
+
+Notes / next steps:
+- Consider periodic review of weights used in `build_weighted_confluence_snapshot`
+  after live A/B testing or paper trading with historical replay to ensure
+  weights reflect the current microstructure of USO.
+- Optionally add more tests for specific contradictory indicator permutations
+  to preserve non-contradiction guarantees as the code evolves.

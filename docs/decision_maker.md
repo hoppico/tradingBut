@@ -13,11 +13,45 @@ Key functions
 - **compute_peak_profit_snapshot**: track per-lot peak P&L and drawdown.
 - **should_force_profit_close**: detect force-close scenarios for winners.
 - **build_weighted_confluence_snapshot**: compute weighted vote-based bias.
+- **Indicators used**: the rulebook combines several indicators to reach
+  a weighted confluence — each plays a distinct role:
+  - `RSI (14)`: oscillator, oversold/overbought and divergence detection.
+  - `Stochastic (K/D)`: secondary oscillator for short-term pullbacks.
+  - `EMA9 / EMA21`: short-term momentum crossover and cross-flip detection.
+  - `MACD` (histogram + slope): momentum confirmation and momentum weakening.
+  - `ADX` / `+DI` `-DI`: trend strength and directional confirmation.
+  - `VWAP`: institutional price acceptance (price vs VWAP used as an entry filter).
+  - `SMA50`: higher-level price acceptance for trend alignment.
+  - `Bollinger Bands` (width & lower/upper tests): volatility squeeze/touches used for scalping triggers.
+  - `ATR`: volatility sizing used to compute SL/TP and scalp buffers.
+  - `OBV`: volume confirmation for trend strength.
+
+  These indicators are combined using a weighted scheme so that momentum
+  and institutional indicators (EMA/MACD/VWAP) have slightly more influence
+  than oscillators to avoid contradictory outputs.
 - **build_signal_score_state / compute_signal_scorecard**: build the human
   readable scorecard used in prompts.
 - **evaluate_lot_management_snapshot**: per-lot recommended action + diagnostics.
 - **build_entry_rule_snapshot**: entry gates (hard blocks and warnings).
 - **execute_scalp_strategy**: deterministic fast-path for volatile regimes.
+
+Scalping rules (fast-path)
+--------------------------
+- Only activates in the `MARKET_REGIME_VOLATILE` regime (detected by ATR,
+  Bollinger Band Width, and volume spike).
+- Requires a tight bid/ask spread relative to ATR and price (`evaluate_scalp_spread_guard`).
+- Entry conditions for a BUY scalp: 1-minute RSI is oversold (<= configured
+  threshold), price is touching the lower Bollinger band, and the spread is
+  inside the computed scalp threshold. SL/TP are ultra-tight and derived from
+  ATR to reflect the small timeframe exit horizon.
+
+Design goals
+------------
+- Minimise contradictory signals by using a weighted confluence snapshot and
+  an explicit reversal override (strong sentiment + 3-of-3 major alignment).
+- Enforce strict per-lot rules: loss-zone lots are not auto-sold unless
+  several confirmation criteria are met (trend reversal, ATR follow-through,
+  and scorecard reversal).
 - **build_cycle_decision_context** (async): gather history, snapshots and
   everything the LLM prompt requires.
 - **enforce_ai_trade_decision**: enforce authoritative lot-level decisions on
