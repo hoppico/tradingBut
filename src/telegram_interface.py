@@ -6,6 +6,8 @@ Responsibilities
 * Send throttled error alerts to the admin via Telegram.
 * Handle all ``/command`` interactions (start, stop, status, etc.).
 * Provide the ``post_init`` callback that starts background tasks.
+* Provide an admin-only reply keyboard for quick access to common admin
+    commands (`/help`, `/status`, `/verbose`, `/superverbose`).
 
 Dependencies: ``config_manager``, ``utilities``, ``logger``,
               ``sentiment_analyzer`` (for ``initialize_finbert``).
@@ -20,6 +22,7 @@ from datetime import datetime
 
 from telegram import Update
 from telegram.ext import Application, ContextTypes
+from telegram import KeyboardButton, ReplyKeyboardMarkup
 
 from src import config_manager
 from src.utilities import coerce_float, escape_telegram_html
@@ -177,7 +180,14 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
     /kill - Safely terminate the bot script entirely
     /help - Show this message
     """
-    await update.message.reply_text(help_text, parse_mode='Markdown')
+    await update.message.reply_text(
+        help_text,
+        parse_mode='Markdown',
+        reply_markup=ReplyKeyboardMarkup([
+            [KeyboardButton('/help'), KeyboardButton('/status')],
+            [KeyboardButton('/verbose'), KeyboardButton('/superverbose')],
+        ], resize_keyboard=True, one_time_keyboard=False),
+    )
 
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -188,6 +198,10 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "▶️ *Bot Started*\nResuming market data fetching and LLM analysis.",
         parse_mode='Markdown',
+        reply_markup=ReplyKeyboardMarkup([
+            [KeyboardButton('/help'), KeyboardButton('/status')],
+            [KeyboardButton('/verbose'), KeyboardButton('/superverbose')],
+        ], resize_keyboard=True, one_time_keyboard=False),
     )
 
 
@@ -199,6 +213,10 @@ async def cmd_stop(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "⏸ *Bot Paused*\nLLM queries and trades are suspended until you send /start.",
         parse_mode='Markdown',
+        reply_markup=ReplyKeyboardMarkup([
+            [KeyboardButton('/help'), KeyboardButton('/status')],
+            [KeyboardButton('/verbose'), KeyboardButton('/superverbose')],
+        ], resize_keyboard=True, one_time_keyboard=False),
     )
 
 
@@ -283,7 +301,14 @@ async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
                 msg += f"- {escape_telegram_html(status_line)}\n"
         msg += f"\nV: {config_manager.bot_state['verbose']} | SV: {config_manager.bot_state['superverbose']}"
-        await update.message.reply_text(msg, parse_mode='HTML')
+        await update.message.reply_text(
+            msg,
+            parse_mode='HTML',
+            reply_markup=ReplyKeyboardMarkup([
+                [KeyboardButton('/help'), KeyboardButton('/status')],
+                [KeyboardButton('/verbose'), KeyboardButton('/superverbose')],
+            ], resize_keyboard=True, one_time_keyboard=False),
+        )
     except Exception:
         pass
 
@@ -348,7 +373,13 @@ async def cmd_verbose(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     config_manager.bot_state["verbose"] = not config_manager.bot_state["verbose"]
     await config_manager.save_config(config_manager.bot_state)
-    await update.message.reply_text(f"Verbose: {config_manager.bot_state['verbose']}")
+    await update.message.reply_text(
+        f"Verbose: {config_manager.bot_state['verbose']}",
+        reply_markup=ReplyKeyboardMarkup([
+            [KeyboardButton('/help'), KeyboardButton('/status')],
+            [KeyboardButton('/verbose'), KeyboardButton('/superverbose')],
+        ], resize_keyboard=True, one_time_keyboard=False),
+    )
 
 
 async def cmd_superverbose(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -356,7 +387,13 @@ async def cmd_superverbose(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     config_manager.bot_state["superverbose"] = not config_manager.bot_state["superverbose"]
     await config_manager.save_config(config_manager.bot_state)
-    await update.message.reply_text(f"Superverbose: {config_manager.bot_state['superverbose']}")
+    await update.message.reply_text(
+        f"Superverbose: {config_manager.bot_state['superverbose']}",
+        reply_markup=ReplyKeyboardMarkup([
+            [KeyboardButton('/help'), KeyboardButton('/status')],
+            [KeyboardButton('/verbose'), KeyboardButton('/superverbose')],
+        ], resize_keyboard=True, one_time_keyboard=False),
+    )
 
 
 # ------------------------------------------------------------------ #

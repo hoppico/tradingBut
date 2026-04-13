@@ -1,0 +1,30 @@
+For admin commands, provide telegram buttons for these options:
+/help
+/verbose
+/superverbose
+/status
+make sure they are only available for admin user.
+
+---
+DONE: 2026-04-13
+
+Changelog:
+- Added an admin reply keyboard to make common admin commands available
+  via buttons: `/help`, `/status`, `/verbose`, `/superverbose`.
+  - Implemented using Telegram `ReplyKeyboardMarkup` with `KeyboardButton`.
+  - Buttons are only sent to the configured admin (`MY_TELEGRAM_ID`) because
+    all command handlers short-circuit for non-admin users.
+- Updated `src/telegram_interface.py`:
+  - Imported `KeyboardButton` and `ReplyKeyboardMarkup`.
+  - Appended the admin reply keyboard to responses from `cmd_help`,
+    `cmd_status`, `cmd_start`, `cmd_stop`, `cmd_verbose`, and
+    `cmd_superverbose` so the admin always has quick buttons available.
+  - Documented the feature in the module docstring.
+- Updated `docs/telegram_interface.md` to note the admin reply keyboard.
+- Ran the full unit test suite after changes: all tests passed locally.
+
+Notes / next steps:
+- Consider adding an `/admin` command that toggles visibility or removes
+  the keyboard (ReplyKeyboard may persist in some clients). An InlineKeyboard
+  with `CallbackQueryHandler` would allow more fine-grained control without
+  leaving a persistent reply keyboard visible.

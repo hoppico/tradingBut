@@ -1,24 +1,4 @@
-Add conditional short-entry support for borrowable non-USO symbols only.
-
-Scope
-- Do not enable new short entries for `USO` by default.
-- Introduce an explicit strategy capability/config flag for short entries.
-- Make the LLM schema, prompt, and deterministic enforcement layer
-  capability-aware so `SELL` can mean either close-long or open-short only
-  when the symbol is borrowable and the strategy flag is enabled.
-- Extend `trading_engine.py` entry execution to submit new short entries only
-  when the account and asset both allow them.
-- Reuse existing short-side lot math and risk logic; do not duplicate it.
-
-Testing
-- Add unit tests for:
-  - conditional `SELL` entry acceptance/rejection
-  - short entry SL/TP application
-  - short-capability gating with non-borrowable assets
-  - prompt/enforcement behavior in short-enabled vs long-only modes
-
-Risk note
-- Do not claim guaranteed profit. Define risk-managed short-entry and short-exit
-  rules with explicit loss containment and profit-lock behavior instead.There might be some market situations where you have a LOT in loss zone, but the market suggests a STRONG BUY, or STRONG SELL. 
-In these situations, the bot is allowed to open fresh LOTs. At the same time, the SL and TP for the current LOTs should be updated regularly, and they should be in HOLD, until they become profitable, or they can be closed with the least possible loss.
-Write unit tests for those situations as well.
+Make sure the rules for trade are professionally profitable for US Oil market. This should also contain indicators. They should not contradict each other strongly. Review them all, in details, and apply necessary changes. 
+The rules should also support sculping.
+Update tests,
+Update docs

@@ -12,15 +12,9 @@ Key functions
 - **format_reasoning_message**: format short + expanded reasoning for Telegram.
 - **cmd_*** handlers (async): `/help`, `/start`, `/stop`, `/status`, `/setllm`,
   `/setmax`, `/setfreq`, `/setresfreq`, `/verbose`, `/superverbose`, `/kill`.
-- **post_init** (async): post-init callback that starts FinBERT and trading loop.
-
-Important notes
-- `MY_ID` is read from `MY_TELEGRAM_ID` env var; commands only respond to that
-  admin id.
-- `cmd_status` performs lazy imports (e.g., `alpaca_trader`) to avoid circular
-  dependency at import time.
-- `/setllm local` and `/setllm ollama` both use the model configured in
-  `OLLAMA_MODEL` for decision calls.
+ - Admin controls: `/help`, `/status`, `/verbose`, and `/superverbose` are
+   presented as a small reply-keyboard to the configured admin (`MY_TELEGRAM_ID`) so
+   common operations are accessible via buttons.
 
 Testing tips
 - Simulate `Application` and a dummy `app.bot.send_message` to verify the
