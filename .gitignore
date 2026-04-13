@@ -17,9 +17,10 @@ env/
 
 # Logs / runtime data
 logs/
+superverbose/
 *.log
 chats/
-LICENSE - Copy:Zone.Identifier
+*.Identifier
 
 # Build
 build/

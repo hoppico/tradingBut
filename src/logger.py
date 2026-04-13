@@ -278,10 +278,26 @@ def schedule_super_verbose(timestamp, engine, news_raw, news_sentiment,
                            news_llm_sentiment, tech, prompt, response_raw,
                            decision_payload):
     """Queue the heavy super-verbose file write without stalling the cycle."""
-    return schedule_background_logging(
-        log_super_verbose(
-            timestamp, engine, news_raw, news_sentiment,
-            news_llm_sentiment, tech, prompt, response_raw, decision_payload,
-        ),
-        task_name="superverbose_log",
-    )
+    # Prefer an immediate background thread write for superverbose output.
+    # This avoids depending on the caller's asyncio loop context (some LLM
+    # clients or integrations may execute in worker threads), and it also
+    # captures the current `superverbose` state at schedule time so a later
+    # toggle does not silently cancel an already-intended diagnostic file.
+    if not config_manager.bot_state.get("superverbose"):
+        return None
+
+    try:
+        from threading import Thread
+
+        Thread(
+            target=_log_super_verbose_sync,
+            args=(
+                timestamp, engine, news_raw, news_sentiment,
+                news_llm_sentiment, tech, prompt, response_raw, decision_payload,
+            ),
+            daemon=True,
+        ).start()
+        return True
+    except Exception as e:
+        logger.error(f"Superverbose scheduling failed: {e}")
+        return None

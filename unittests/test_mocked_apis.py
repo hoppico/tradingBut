@@ -350,6 +350,61 @@ class TestFetchTechnicalMarketData:
         assert getattr(requests[0], "start", None) is None
         assert getattr(requests[1], "start", None) is None
 
+    @pytest.mark.asyncio
+    async def test_reindexes_sparse_minute_bars_before_rule_inputs(self, monkeypatch):
+        captured_lengths = []
+
+        def _fake_get_stock_bars(request):
+            bars = MagicMock()
+            sparse_index = pd.date_range(
+                "2026-04-10 12:02",
+                periods=25,
+                freq="4min",
+                tz="UTC",
+            )
+            multi_index = pd.MultiIndex.from_arrays(
+                [[config_manager.TARGET_SYMBOL] * len(sparse_index), sparse_index],
+                names=["symbol", "timestamp"],
+            )
+            bars.df = pd.DataFrame(
+                {
+                    "open": [70.0 + i * 0.01 for i in range(len(sparse_index))],
+                    "high": [70.1 + i * 0.01 for i in range(len(sparse_index))],
+                    "low": [69.9 + i * 0.01 for i in range(len(sparse_index))],
+                    "close": [70.0 + i * 0.01 for i in range(len(sparse_index))],
+                    "volume": [1000.0 + i for i in range(len(sparse_index))],
+                    "trade_count": [10 + i for i in range(len(sparse_index))],
+                },
+                index=multi_index,
+            )
+            bars.data = {config_manager.TARGET_SYMBOL: [object()]}
+            return bars
+
+        def _capture_rule_inputs(df):
+            captured_lengths.append(len(df))
+            return {"price": float(df.iloc[-1]["close"]), "atr": 0.2}
+
+        monkeypatch.setattr(
+            trading_engine,
+            "data_client",
+            MagicMock(get_stock_bars=_fake_get_stock_bars),
+        )
+        monkeypatch.setattr(trading_engine, "compute_technical_signals", MagicMock(return_value="tech"))
+        monkeypatch.setattr(trading_engine, "build_market_rule_inputs", MagicMock(side_effect=_capture_rule_inputs))
+        monkeypatch.setattr(trading_engine, "compute_higher_tf_context", MagicMock(return_value=None))
+        monkeypatch.setattr(trading_engine, "send_telegram_error", AsyncMock())
+
+        app = MagicMock()
+        app.bot = AsyncMock()
+
+        price, tech, rule_inputs = await trading_engine._fetch_technical_market_data(app)
+
+        assert tech == "tech"
+        assert price == pytest.approx(rule_inputs["price"])
+        assert captured_lengths
+        assert captured_lengths[0] == 97
+
+
 
 class TestGetMarketDataVolatileBypass:
     @pytest.mark.asyncio

@@ -1,6 +1,6 @@
 {
     "frequency": 5,
-    "research_frequency": 60,
+    "research_frequency": 20,
     "max_positions": 3,
     "verbose": false,
     "superverbose": true,

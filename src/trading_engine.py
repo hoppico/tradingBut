@@ -14,7 +14,8 @@ top-level orchestrator).
 
 import asyncio
 import requests
-from datetime import datetime, timedelta
+import pandas as pd
+from datetime import datetime, timedelta, timezone
 
 from alpaca.trading.requests import MarketOrderRequest
 from alpaca.trading.enums import OrderSide, TimeInForce
@@ -109,7 +110,7 @@ async def _fetch_technical_market_data(app):
     TARGET_SYMBOL = config_manager.TARGET_SYMBOL
     price, tech, rule_inputs = None, "N/A", None
 
-    now = datetime.now()
+    now = datetime.now(timezone.utc)
     one_minute_request = StockBarsRequest(
         symbol_or_symbols=[TARGET_SYMBOL],
         timeframe=TimeFrame.Minute,
@@ -136,6 +137,40 @@ async def _fetch_technical_market_data(app):
     elif (one_minute_bars.data and TARGET_SYMBOL in one_minute_bars.data
             and len(one_minute_bars.data[TARGET_SYMBOL]) > 0):
         one_minute_df = one_minute_bars.df
+        # Normalize MultiIndex -> DatetimeIndex and fill missing minute bars
+        try:
+            if isinstance(one_minute_df.index, pd.MultiIndex):
+                one_minute_df.index = one_minute_df.index.get_level_values(-1)
+            one_minute_df = one_minute_df.sort_index()
+            if not isinstance(one_minute_df.index, pd.DatetimeIndex):
+                one_minute_df.index = pd.to_datetime(one_minute_df.index)
+            # If index is naive, attempt to localize to UTC (Alpaca typically returns UTC timestamps)
+            if one_minute_df.index.tz is None:
+                try:
+                    one_minute_df.index = one_minute_df.index.tz_localize('UTC')
+                except Exception:
+                    pass
+
+            # Reindex to a continuous 1-minute range between first and last timestamp
+            full_index = pd.date_range(
+                start=one_minute_df.index[0],
+                end=one_minute_df.index[-1],
+                freq='1min',
+                tz=one_minute_df.index.tz,
+            )
+            one_minute_df = one_minute_df.reindex(full_index)
+
+            # Forward-fill prices and fill missing volume/trade_count with zeros
+            for col in ('open', 'high', 'low', 'close'):
+                if col in one_minute_df.columns:
+                    one_minute_df[col] = one_minute_df[col].ffill()
+            if 'volume' in one_minute_df.columns:
+                one_minute_df['volume'] = one_minute_df['volume'].fillna(0)
+            if 'trade_count' in one_minute_df.columns:
+                one_minute_df['trade_count'] = one_minute_df['trade_count'].fillna(0)
+        except Exception:
+            pass
+
         price = coerce_float(one_minute_df.iloc[-1]['close'], 0.0)
         tech, rule_inputs = await asyncio.gather(
             asyncio.to_thread(compute_technical_signals, one_minute_df),
