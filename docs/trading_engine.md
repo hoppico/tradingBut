@@ -23,6 +23,9 @@ Key functions & concepts
 Important notes
 - The loop respects `config_manager.bot_state` flags (is_paused, is_trading,
   max_positions, frequency, research_frequency).
+  - **Shorting toggle:** runtime `bot_state['enable_shorts']` (default True) controls
+    whether the engine will allow new short entries. The deterministic enforcement
+    layer also double-checks broker shortability before permitting a SELL.
 - Multiple resyncs with Alpaca occur in-cycle after submissions to re-evaluate
   state before further actions.
 

@@ -14,6 +14,19 @@
   - Prevents transient data gaps (e.g. 10/50 or 0/50 bars) from blocking cycles.
 
  - 2026-04-13: Simplified local LLM selection in `llm_prompter`.
+
+- 2026-04-13: Enable configurable short entries (tradebot-0021).
+  - Add runtime config `enable_shorts` (default: True) to allow opening new
+    short entries when the deployment chooses to permit shorting.
+  - Add static feature flag `ENABLE_SHORTS` and preserve
+    `ENABLE_SHORTS_ON_STRONG_SELL` for backwards-compatible behaviour.
+  - `llm_prompter` now accepts `SELL` in the AI response schema and only
+    coerces SELL→HOLD when shorting is disabled at runtime or the broker
+    reports the symbol as non-shortable.
+  - `decision_maker.enforce_ai_trade_decision` respects runtime/static
+    shorting toggles and performs a broker-level `is_shortable_symbol()` check
+    before permitting forced SELL entries.
+  - Updated unit tests for sanitize/enforce paths and added shorting tests.
   - `call_llm` now resolves `local` / `ollama` to `OLLAMA_MODEL`, so local
     deployments no longer need `LLM_MODEL=local` just to reach the configured
     Ollama model.

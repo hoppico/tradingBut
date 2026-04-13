@@ -61,6 +61,10 @@ DEFAULT_CONFIG = {
     "superverbose": True,
     "is_trading": True,
     "is_paused": False,
+    # Runtime toggle: allow the bot to open new short entries when True.
+    # Default True to permit short-capable strategies; individual
+    # deployments may flip this to False in config.json.
+    "enable_shorts": True,
     "llm_engine": "local"
 }
 
@@ -97,6 +101,11 @@ ALLOW_STRONG_BUY_OVERRIDE_HARD_BLOCKS = False
 # is `STRONG SELL` and Alpaca reports the target symbol as borrowable.
 # Default: False (most strategies remain long-only unless explicitly enabled).
 ENABLE_SHORTS_ON_STRONG_SELL = False
+
+# Global static toggle for shorting behaviour. Tests and deploys may prefer
+# the runtime `bot_state['enable_shorts']` toggle; this constant exists for
+# backward-compatible feature-flagging and environment-based overrides.
+ENABLE_SHORTS = False
 
 # ------------------------------------------------------------------ #
 #  Report CSV schema

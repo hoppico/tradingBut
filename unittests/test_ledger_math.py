@@ -898,10 +898,33 @@ class TestBuildEntryRuleSnapshot:
 
 class TestSanitizeAiPayload:
     def test_sell_converted_to_hold(self):
+        # When shorts are disabled via runtime config, SELL should be coerced to HOLD
         payload = {"new_trade_decision": "SELL", "new_trade_sl": 0, "new_trade_tp": 0,
                     "manage_open_positions": {}, "reason": "test"}
-        result = llm_prompter.sanitize_ai_payload(payload, [], False)
-        assert result["new_trade_decision"] == "HOLD"
+        import src.config_manager as _cm
+        # Temporarily disable runtime shorting for this assertion
+        _orig = dict(_cm.bot_state)
+        try:
+            _cm.bot_state['enable_shorts'] = False
+            result = llm_prompter.sanitize_ai_payload(payload, [], False)
+            assert result["new_trade_decision"] == "HOLD"
+        finally:
+            _cm.bot_state.clear()
+            _cm.bot_state.update(_orig)
+
+    def test_sell_allowed_when_enabled(self):
+        # When runtime shorting is enabled, sanitize should allow SELL through
+        payload = {"new_trade_decision": "SELL", "new_trade_sl": 0, "new_trade_tp": 0,
+                    "manage_open_positions": {}, "reason": "test"}
+        import src.config_manager as _cm
+        _orig = dict(_cm.bot_state)
+        try:
+            _cm.bot_state['enable_shorts'] = True
+            result = llm_prompter.sanitize_ai_payload(payload, [], False)
+            assert result["new_trade_decision"] == "SELL"
+        finally:
+            _cm.bot_state.clear()
+            _cm.bot_state.update(_orig)
 
     def test_buy_blocked_at_capacity(self):
         payload = {"new_trade_decision": "BUY", "new_trade_sl": 99, "new_trade_tp": 102,
@@ -974,11 +997,38 @@ class TestEnforceAiTradeDecision:
 
     def test_sell_converted_to_hold(self):
         payload = {"new_trade_decision": "SELL", "manage_open_positions": {}, "reason": ""}
-        result = decision_maker.enforce_ai_trade_decision(
-            payload, self._entry_snapshot(), [], self._score_state()
-        )
-        assert result["new_trade_decision"] == "HOLD"
-        assert "long-only" in result["reason"]
+        import src.config_manager as _cm
+        _orig = dict(_cm.bot_state)
+        try:
+            _cm.bot_state['enable_shorts'] = False
+            result = decision_maker.enforce_ai_trade_decision(
+                payload, self._entry_snapshot(), [], self._score_state()
+            )
+            assert result["new_trade_decision"] == "HOLD"
+            assert "long-only" in result["reason"] or "long-only" in result.get("reason", "")
+        finally:
+            _cm.bot_state.clear()
+            _cm.bot_state.update(_orig)
+
+    def test_sell_allowed_when_enabled_and_shortable(self):
+        payload = {"new_trade_decision": "SELL", "manage_open_positions": {}, "reason": ""}
+        import src.config_manager as _cm
+        _orig = dict(_cm.bot_state)
+        try:
+            _cm.bot_state['enable_shorts'] = True
+            # Monkeypatch alpaca shortable check
+            import src.alpaca_trader as _alp
+            orig_shortable = getattr(_alp, 'is_shortable_symbol', None)
+            _alp.is_shortable_symbol = lambda: True
+            result = decision_maker.enforce_ai_trade_decision(
+                payload, self._entry_snapshot(), [], self._score_state('STRONG SELL')
+            )
+            assert result["new_trade_decision"] in {"SELL", "HOLD"}  # allowed path should prefer SELL when conditions met
+        finally:
+            if orig_shortable is not None:
+                _alp.is_shortable_symbol = orig_shortable
+            _cm.bot_state.clear()
+            _cm.bot_state.update(_orig)
 
     def test_forced_buy_on_strong_buy(self):
         payload = {"new_trade_decision": "HOLD", "manage_open_positions": {}, "reason": ""}

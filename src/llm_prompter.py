@@ -43,7 +43,7 @@ from src.logger import logger, schedule_super_verbose
 DECISION_RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
-        "new_trade_decision": {"type": "string", "enum": ["BUY", "HOLD"]},
+        "new_trade_decision": {"type": "string", "enum": ["BUY", "HOLD", "SELL"]},
         "new_trade_sl": {"type": "number"},
         "new_trade_tp": {"type": "number"},
         "manage_open_positions": {
@@ -312,16 +312,22 @@ def build_short_reason(summary_text, detailed_text):
 
 def sanitize_ai_payload(payload, ledger, at_or_over_capacity):
     """Validate and normalise the parsed AI response dict."""
-    allowed_trade_actions = {"BUY", "HOLD"}
+    allowed_trade_actions = {"BUY", "HOLD", "SELL"}
     allowed_lot_actions = {"CLOSE", "SELL", "BUY", "HOLD", "UPDATE"}
     ledger_by_id = {lot['id']: lot for lot in ledger}
     ledger_side = get_position_side(ledger)
 
     new_trade_decision = str(payload.get('new_trade_decision', 'HOLD')).upper().strip()
-    # Current USO strategy: convert any SELL to HOLD. Alpaca can short other
-    # borrowable symbols, but this bot does not open new short entries here.
+    # SELL handling: allow SELL if the runtime config permits shorts or the
+    # repository static feature flags enable shorting. Otherwise coerce to HOLD.
     if new_trade_decision == 'SELL':
-        new_trade_decision = 'HOLD'
+        allow_shorts = bool(
+            getattr(config_manager, 'ENABLE_SHORTS', False)
+            or config_manager.bot_state.get('enable_shorts', False)
+            or getattr(config_manager, 'ENABLE_SHORTS_ON_STRONG_SELL', False)
+        )
+        if not allow_shorts:
+            new_trade_decision = 'HOLD'
     if new_trade_decision not in allowed_trade_actions:
         new_trade_decision = 'HOLD'
     if at_or_over_capacity and new_trade_decision in {"BUY", "SELL"}:

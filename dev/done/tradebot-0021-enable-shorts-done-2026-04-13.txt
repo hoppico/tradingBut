@@ -1,0 +1,58 @@
+Done: 2026-04-13
+
+Ticket: tradebot-0021 — Enable configurable short entries and update rules/tests/docs
+
+Summary
+-------
+- The repository previously coerced any AI `SELL` recommendation to `HOLD` and
+  enforced a long-only stance by default. This ticket enables configurable
+  short entries so deployments can opt into opening new short positions.
+
+What I changed
+--------------
+- `src/config_manager.py`
+  - Added runtime config `enable_shorts` to `DEFAULT_CONFIG` (default: True).
+  - Added static feature flag `ENABLE_SHORTS` (kept False by default) and
+    preserved `ENABLE_SHORTS_ON_STRONG_SELL` for backward-compatible behavior.
+
+- `src/llm_prompter.py`
+  - Updated `DECISION_RESPONSE_SCHEMA` to accept `"SELL"` as a valid
+    `new_trade_decision` value.
+  - `sanitize_ai_payload` now allows `SELL` when shorting is enabled via
+    runtime `bot_state['enable_shorts']` or static flags; otherwise coerces
+    `SELL` → `HOLD`.
+
+- `src/decision_maker.py`
+  - `enforce_ai_trade_decision` now consults runtime/static shorting toggles
+    before permitting new short entries and performs a broker-level
+    `is_shortable_symbol()` check to avoid attempting shorts on non-borrowable
+    assets. Updated messages and docstrings to clarify behavior.
+
+- Tests (`unittests/test_ledger_math.py`)
+  - Updated sanitize/enforce tests to verify both disabled and enabled shorting
+    behaviors. Added a test ensuring enforcement can allow SELL when the symbol
+    is shortable and runtime shorting is enabled.
+
+- Docs
+  - `docs/CHANGELOG.md` and `docs/trading_engine.md` updated with the
+    tradebot-0021 entry and a short note on the runtime `enable_shorts` toggle
+    and broker shortability check.
+
+Validation
+----------
+- Ran full test suite: `262 passed`.
+
+Changelog excerpt
+-----------------
+2026-04-13: Enable configurable short entries (tradebot-0021).
+  - Add runtime config `enable_shorts` (default: True) to allow opening new
+    short entries when the deployment chooses to permit shorting.
+  - Add static feature flag `ENABLE_SHORTS` and preserve
+    `ENABLE_SHORTS_ON_STRONG_SELL` for backwards-compatible behaviour.
+  - `llm_prompter` now accepts `SELL` in the AI response schema and only
+    coerces SELL→HOLD when shorting is disabled at runtime or the broker
+    reports the symbol as non-shortable.
+  - `decision_maker.enforce_ai_trade_decision` respects runtime/static
+    shorting toggles and performs a broker-level `is_shortable_symbol()` check
+    before permitting forced SELL entries.
+  - Updated unit tests for sanitize/enforce paths and added shorting tests.

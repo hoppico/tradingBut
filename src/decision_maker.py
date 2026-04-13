@@ -1442,7 +1442,10 @@ def build_entry_rule_snapshot(rule_inputs, sentiment_snapshot, market_direction,
 
 def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
                                signal_score_state=None, lot_management_snapshots=None):
-    """Current strategy enforcement: no new shorts, deterministic lot closure on bearish scorecard."""
+    """Current strategy enforcement: deterministic lot closure and optional
+    short-entry support. Shorts are gated by runtime `bot_state['enable_shorts']`
+    and static feature flags for backward compatibility.
+    """
     payload = dict(ai_payload or {})
     decision = str(payload.get("new_trade_decision", "HOLD")).upper().strip()
     original_reason = str(payload.get("reason", "")).strip()
@@ -1466,14 +1469,17 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
     managed = dict(payload.get("manage_open_positions", {}))
     loss_zone_open_lots = []
 
-    # Current strategy policy: SELL is not a valid new-trade action.
-    # Alpaca may allow shorting on other borrowable symbols, but the active
-    # USO strategy remains long-only.
+    # Compute whether short entries are enabled (runtime toggle or static flags).
+    allow_shorts_global = bool(
+        getattr(config_manager, 'ENABLE_SHORTS', False)
+        or config_manager.bot_state.get('enable_shorts', False)
+        or getattr(config_manager, 'ENABLE_SHORTS_ON_STRONG_SELL', False)
+    )
+
+    # SELL handling: respect the computed `allow_shorts_global` toggle and the
+    # broker-level shortability check before permitting new short entries.
     if decision == "SELL":
-        # Allow shorts only when explicitly enabled and the asset is
-        # borrowable (see `src/config_manager.py` flags). This keeps the
-        # default behaviour long-only while making the short-path opt-in.
-        allow_shorts = getattr(config_manager, "ENABLE_SHORTS_ON_STRONG_SELL", False)
+        allow_shorts = allow_shorts_global
         if allow_shorts:
             try:
                 # Lazy import to avoid circular module import at import-time.
@@ -1493,7 +1499,7 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
             decision = "HOLD"
             if not reason_notes:
                 reason_notes.append(
-                    "SELL→HOLD: this strategy remains long-only for USO; new shorts require a borrowable Alpaca asset."
+                    "SELL→HOLD: this strategy remains long-only for this deployment; enable shorts in config to allow new short entries."
                 )
 
     # LOT SNAPSHOTS ARE AUTHORITATIVE
@@ -1657,7 +1663,7 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
             else:
                 # Before forcing a SELL, ensure short entries are enabled and the
                 # symbol is borrowable at the broker.
-                allow_shorts = getattr(config_manager, "ENABLE_SHORTS_ON_STRONG_SELL", False)
+                allow_shorts = allow_shorts_global
                 if allow_shorts:
                     try:
                         from src import alpaca_trader as _alpaca

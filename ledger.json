@@ -7,13 +7,13 @@
         "entry_fill_price": 130.55,
         "entry_order_id": null,
         "entry_price_source": "POSITION_AVG_FALLBACK",
-        "sl": 133.55,
+        "sl": 133.594,
         "tp": 134.69,
         "peak_price": 130.55,
         "peak_profit": 0.0,
         "time": "2026-04-13 18:10:54",
-        "current_price": 130.24,
+        "current_price": 130.13,
         "current_price_source": "ALPACA_POSITION_CURRENT_PRICE",
-        "last_price_sync_at": "2026-04-13 18:14:14"
+        "last_price_sync_at": "2026-04-13 18:22:19"
     }
 ]
