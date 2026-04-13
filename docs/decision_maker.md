@@ -77,6 +77,18 @@ Important notes
    protected. Once a profitable stop is raised, the ratchet is strict — the
    stop will never be loosened by subsequent automation or AI suggestions.
 
+Profit-taking safety
+--------------------
+- To avoid closing tiny winners where regulatory fees and slippage would
+  consume gains, discretionary profit-taking is blocked unless the gross
+  profit exceeds the estimated sell-side regulatory fees by at least 1.1x
+  (i.e. gross_profit >= 1.1 * estimated_fees). This is applied in the
+  deterministic lot-evaluation path so both forced and discretionary closes
+  respect a minimal net-profit margin.
+- The configurable `MIN_NET_PROFIT_BUFFER_PCT` default has been tightened
+  to `0.25%` to require a larger gross buffer above fees before voluntary
+  exits are allowed.
+
 Testing tips
 - Unit-test `evaluate_lot_management_snapshot` and `enforce_ai_trade_decision`
   using small synthetic ledgers and crafted signal snapshots.

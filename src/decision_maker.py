@@ -1225,7 +1225,18 @@ def evaluate_lot_management_snapshot(lot, current_price, rule_inputs, signal_sco
     entry_price = coerce_float(open_pnl_snapshot.get("entry_price", peak_snapshot["entry_price"]), peak_snapshot["entry_price"])
     entry_notional = max(entry_price * get_lot_qty(lot), 0.0)
     estimated_net_pnl_pct = (estimated_net_pnl_value / entry_notional) * 100.0 if entry_notional > 0 else 0.0
-    net_profit_buffer_cleared = pnl_value >= required_profit_buffer and estimated_net_pnl_value > 0
+    # Enforce an explicit gross-profit vs fees safety check: discretionary
+    # profit-taking is blocked unless the gross profit exceeds the estimated
+    # regulatory fees by at least `FEE_MULTIPLIER` (1.1x by default). This
+    # prevents closing tiny winners where fees/slippage would consume gains.
+    FEE_MULTIPLIER = 1.1
+    fee_ratio_satisfied = True if estimated_exit_fees <= 0 else (pnl_value >= (estimated_exit_fees * FEE_MULTIPLIER))
+
+    net_profit_buffer_cleared = (
+        pnl_value >= required_profit_buffer
+        and estimated_net_pnl_value > 0
+        and fee_ratio_satisfied
+    )
     adx = coerce_float(rule_inputs.get("adx", 0.0), 0.0)
     di_plus = coerce_float(rule_inputs.get("di_plus", 0.0), 0.0)
     di_minus = coerce_float(rule_inputs.get("di_minus", 0.0), 0.0)

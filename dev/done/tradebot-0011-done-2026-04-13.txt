@@ -1,0 +1,24 @@
+In decision_maker.py, review the variables MIN_NET_PROFIT_BUFFER_PCT and MIN_OPPOSING_LOSS_PCT_TO_CLOSE. Increase the strictness of the profit buffer required before an exit is considered 'profitable' enough to justify the regulatory fees and slippage. Ensure that the logic explicitly blocks discretionary profit-taking if the gross profit does not exceed the estimated fees by a factor of at least 1.1x (a 1.1:1 net profit-to-fee ratio)
+
+---
+DONE: 2026-04-13
+
+Changelog:
+- Increased `MIN_NET_PROFIT_BUFFER_PCT` from `0.08` to `0.25` in `src/config_manager.py`.
+  This raises the minimal gross-profit buffer (percent of entry price × qty)
+  required above estimated regulatory fees before discretionary profit-taking.
+- Added an explicit gross-profit vs fees safety check in
+  `src/decision_maker.py` (`evaluate_lot_management_snapshot`): discretionary
+  profit-taking is blocked unless gross profit >= 1.1 × estimated_exit_regulatory_fees.
+  The check is enforced alongside the existing required-buffer check.
+- Added documentation in `docs/decision_maker.md` describing the new
+  1.1x gross-profit-to-fee requirement and noted the updated default buffer.
+- Added a unit test `test_discretionary_close_blocked_when_gross_profit_below_fee_multiplier`
+  in `unittests/test_decision_maker_rules.py` to verify the new fee-based
+  blocking behavior.
+- Ran full test suite: `pytest` → 270 passed, 0 failed.
+
+Notes:
+- The stricter default buffer may be tuned after paper-trading or live
+  historical-replay evaluation. Consider adding a follow-up ticket for
+  tuning the buffer and fee-multiplier based on production P&L sensitivity.

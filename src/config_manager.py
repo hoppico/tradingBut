@@ -82,7 +82,11 @@ RECENT_TRADE_COOLDOWN_MINUTES = 3
 OVERTRADE_SAME_DIR_LIMIT = 5
 MIN_OPPOSING_LOSS_PCT_TO_CLOSE = 0.35
 MIN_PROFIT_PCT_TO_TAKE = 1.5
-MIN_NET_PROFIT_BUFFER_PCT = 0.08
+# Minimum gross-profit buffer (percent of entry price × qty) required
+# in addition to estimated regulatory fees before allowing discretionary
+# profit-taking. Increased from 0.08% to 0.25% to be more conservative
+# and ensure exits cover fees and slippage in typical USO microstructure.
+MIN_NET_PROFIT_BUFFER_PCT = 0.25
 MIN_NET_PROFIT_BUFFER_PER_SHARE = 0.05
 SEC_FEE_RATE = 0.0000278
 FINRA_TAF_PER_SHARE = 0.000166

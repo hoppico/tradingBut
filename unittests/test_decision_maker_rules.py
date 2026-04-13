@@ -1,6 +1,7 @@
 import pytest
 
 from src import decision_maker
+from datetime import datetime
 
 
 def test_build_weighted_confluence_reversal_buy_setup_triggers():
@@ -55,3 +56,47 @@ def test_build_signal_score_state_reflects_reversal_override():
     # is present and major alignment is satisfied.
     assert score_state.get("reversal_buy_setup") is True
     assert score_state.get("overall") in {"BUY", "STRONG BUY", "HOLD/NEUTRAL"}
+
+
+def test_discretionary_close_blocked_when_gross_profit_below_fee_multiplier(monkeypatch):
+    # Simulate a lot with a decent gross profit but artificially large
+    # estimated regulatory fees so gross_profit < 1.1 * fees while still
+    # clearing the nominal required buffer (fees + small pct buffer).
+    lot = {
+        "id": "bigfee",
+        "side": "BUY",
+        "qty": 1,
+        "entry": 100.0,
+        "entry_fill_price": 100.0,
+        "sl": 99.0,
+        "tp": 120.0,
+        "time": datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+    }
+
+    # Current price produces gross profit = $10.30
+    current_price = 110.30
+
+    rule_inputs = {
+        "atr": 0.5,
+        "adx": 12.0,
+        "di_plus": 2.0,
+        "di_minus": 1.0,
+        "ema_signal": "BULLISH",
+        "macd_signal": "BULLISH",
+        "macd_hist_slope": 0.1,
+        "rsi": 60.0,
+    }
+
+    # Force estimated regulatory fees to $10.00 so required buffer = 10.00 + pct_buffer
+    monkeypatch.setattr(decision_maker, 'estimate_exit_regulatory_fees', lambda l, p: 10.0)
+
+    snapshot = decision_maker.evaluate_lot_management_snapshot(
+        lot, current_price, rule_inputs, {"overall": "BUY"}
+    )
+
+    # Gross profit is 10.30, estimated fees 10.00, fee multiplier 1.1 => 11.0
+    # The fee-ratio check should block discretionary profit-taking despite
+    # the gross profit clearing the base required buffer (10.00 + pct buffer).
+    assert snapshot["pnl"] == pytest.approx(10.30, abs=0.001)
+    assert snapshot["required_profit_buffer"] >= 10.0
+    assert snapshot["recommended_action"] != "CLOSE"
