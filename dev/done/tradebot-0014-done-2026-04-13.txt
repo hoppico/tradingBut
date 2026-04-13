@@ -1,0 +1,34 @@
+tradebot-0014 — Replace Gemini news-sentiment with local Ollama
+
+Summary:
+- Implemented tradebot-0014: the legacy Gemini news-sentiment path in
+  `src/sentiment_analyzer.py` is now routed to a local Ollama model via
+  `ollama.chat`. The model is resolved from the `OLLAMA_MODEL` environment
+  variable (example: `gemma4:e4b`). The function name `get_gemini_news_llm_sentiment`
+  is preserved for compatibility with existing call sites.
+
+Changes made:
+- `src/sentiment_analyzer.py`: replaced remote Gemini client usage with
+  `ollama.chat` calls in `get_gemini_news_llm_sentiment`. Exceptions from
+  Ollama are logged and reported as "unavailable" to callers.
+- `unittests/test_mocked_apis.py`: updated Gemini-related tests to mock
+  `ollama.chat` and assert the new behaviour (error path and empty-headlines).
+- `unittests/test_sentiment.py`: replaced Gemini quota/backoff tests with
+  equivalent tests validating the Ollama-based error and empty-response
+  handling.
+- `docs/sentiment_analyzer.md`: updated documentation to state the news
+  sentiment provider uses local Ollama (`OLLAMA_MODEL`) and removed the
+  Gemini quota/backoff guidance.
+- `docs/CHANGELOG.md`: added changelog entry describing the change.
+
+Testing & verification:
+- Ran unit tests locally (pytest). New/updated tests pass on the current
+  test harness (see repo test runner for full results).
+
+Follow-ups:
+- If you want to reintroduce a remote/cloud LLM provider for news, create
+  a separate ticket to add an explicit `news_provider` toggle and robust
+  quota/backoff handling. tradebot-0014 intentionally routes news to local
+  Ollama to avoid remote quota issues.
+
+Done: 2026-04-13

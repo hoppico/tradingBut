@@ -11,13 +11,10 @@ Key functions
 - **get_sentiment_score**: score headlines via FinBERT pipeline.
 - **get_local_news_llm_sentiment**: query a local Ollama model for a 4-line
   sentiment summary.
-- **get_gemini_news_llm_sentiment**: optional Gemini provider path with
-- **get_gemini_news_llm_sentiment**: optional Gemini provider path with
-  quota/backoff handling. Non-positive retry delays reported by the
-  provider (for example `0s`) are normalised to the module's configured
-  fallback cooldown to avoid confusing "backing off for 0s" log messages.
-  The module also includes rate-limited warning logs to avoid noisy
-  repeated messages when Gemini is temporarily exhausted.
+- **get_gemini_news_llm_sentiment**: legacy-named provider path retained for
+  compatibility. Per tradebot-0014, this path now uses the local Ollama
+  client (model configured via the `OLLAMA_MODEL` environment variable)
+  instead of calling the remote Gemini service.
 - **analyze_news_sentiment_async**: orchestrate FinBERT + LLM calls
   concurrently and select best results.
 - **parse_sentiment_score**: merge FinBERT, LLM, and raw-headline keyword
@@ -26,9 +23,11 @@ Key functions
 Important notes
 - FinBERT is optional; the module falls back gracefully when `transformers`
   or local cache are unavailable.
-- Gemini quota exhaustion is handled with a cooldown window to avoid
-  repeated noisy logs and requests.
+- The news-LLM provider implemented in this module uses the local Ollama
+  client; Gemini is no longer used here. Configure the model via
+  `OLLAMA_MODEL` (for example `gemma4:e4b`).
 
 Testing tips
-- Mock `ollama.chat`, `gemini_client`, and `transformers` pipeline to
-  simulate provider outputs and errors.
+- Mock `ollama.chat` and `transformers` pipeline to simulate provider
+  outputs and errors. The legacy `get_gemini_news_llm_sentiment` path is
+  implemented on top of `ollama.chat` and should be tested accordingly.

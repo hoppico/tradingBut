@@ -240,71 +240,30 @@ def get_local_news_llm_sentiment(headlines):
 
 
 def get_gemini_news_llm_sentiment(headlines):
-    """Ask Gemini for a sentiment summary of *headlines* when configured.
+    """Legacy-named provider path (kept for compatibility).
 
-    This path is optional. The async orchestration layer fires it in parallel
-    with the local Ollama model and then chooses the most useful result.
+    Historically this routed to a remote Gemini provider. Per
+    tradebot-0014, the news-sentiment provider in this module is now
+    implemented via the local Ollama client. The function name is
+    intentionally preserved so existing call sites need no change.
     """
     if not headlines:
         return "Gemini News LLM Analysis: No news to analyze."
 
-    from src.llm_prompter import gemini_client
-
-    global gemini_quota_cooldown_until, gemini_quota_last_log_at
-
-    if gemini_client is None:
-        return "Gemini News LLM Analysis unavailable: GEMINI_API_KEY is not configured."
-
-    now = datetime.now()
-    if gemini_quota_cooldown_until and now < gemini_quota_cooldown_until:
-        return (
-            "Gemini News LLM Analysis unavailable: quota cooldown active "
-            f"for {_format_retry_seconds((gemini_quota_cooldown_until - now).total_seconds())}."
-        )
-
+    model = os.getenv('OLLAMA_MODEL', LOCAL_NEWS_LLM_MODEL)
     prompt = _build_news_sentiment_prompt(headlines)
+
     try:
-        response = gemini_client.models.generate_content(
-            model='gemini-2.5-flash-lite',
-            contents=prompt,
+        response = ollama.chat(
+            model=model,
+            messages=[{'role': 'user', 'content': prompt}],
         )
-        content = str(getattr(response, 'text', '') or '').strip()
-        gemini_quota_cooldown_until = None
-        gemini_quota_last_log_at = None
+        content = extract_ollama_content(response)
         if not content:
             return "Gemini News LLM Analysis unavailable: empty response from model."
         return content[:1500]
     except Exception as e:
-        error_text = str(e)
-        if _is_gemini_quota_error(error_text):
-            retry_seconds = _extract_gemini_retry_delay_seconds(error_text)
-            # Normalize non-positive delays to a sensible default so logs
-            # do not show confusing "0s" backoffs and the cooldown window
-            # remains effective.
-            if retry_seconds <= 0:
-                retry_seconds = DEFAULT_GEMINI_RETRY_SECONDS
-
-            gemini_quota_cooldown_until = now + timedelta(seconds=retry_seconds)
-            should_log = (
-                gemini_quota_last_log_at is None
-                or (now - gemini_quota_last_log_at).total_seconds() >= GEMINI_LOG_COOLDOWN_SECONDS
-            )
-            if should_log:
-                logger.warning(
-                    "Gemini news LLM quota exhausted; backing off for %s. Provider: %s",
-                    _format_retry_seconds(retry_seconds),
-                    _summarize_exception_message(e),
-                )
-                gemini_quota_last_log_at = now
-            return (
-                "Gemini News LLM Analysis unavailable: quota cooldown active "
-                f"for {_format_retry_seconds(retry_seconds)}."
-            )
-
-        logger.error(
-            "Gemini news LLM analysis failed: %s",
-            _summarize_exception_message(e),
-        )
+        logger.error("Ollama news LLM analysis failed: %s", _summarize_exception_message(e))
         return f"Gemini News LLM Analysis unavailable: {e}"
 
 

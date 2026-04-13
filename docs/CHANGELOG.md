@@ -35,3 +35,10 @@
      to avoid confusing "backing off for 0s" warnings.
    - Include a short provider exception summary in the warning log.
    - Add unit tests for Gemini quota/backoff behaviour: `unittests/test_sentiment.py`.
+ 
+- 2026-04-13: Replace Gemini news-sentiment provider with local Ollama model
+  - `src/sentiment_analyzer.get_gemini_news_llm_sentiment` now calls `ollama.chat`
+    using the model specified by `OLLAMA_MODEL` (for example `gemma4:e4b`).
+  - The module no longer invokes the Gemini/GenAI client for news sentiment
+    analysis; the legacy function name is preserved for compatibility.
+  - Updated unit tests and documentation to reflect the Ollama-based path.

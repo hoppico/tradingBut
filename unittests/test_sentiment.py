@@ -196,46 +196,24 @@ class TestParseSentimentRawNews:
 # Gemini quota/backoff behaviour tests
 # ------------------------------------------------------------------ #
 
-def test_gemini_quota_error_sets_cooldown(monkeypatch):
-    import src.llm_prompter as llm_prompter
+def test_ollama_error_returns_unavailable(monkeypatch):
     import src.sentiment_analyzer as sa
 
-    class DummyModels:
-        def generate_content(self, *a, **k):
-            raise Exception("RESOURCE_EXHAUSTED: retry in 47s due to quota limit")
-
-    dummy = type('C', (), {'models': DummyModels()})()
-    monkeypatch.setattr(llm_prompter, 'gemini_client', dummy)
-
-    # Reset module-level cooldown state
-    sa.gemini_quota_cooldown_until = None
-    sa.gemini_quota_last_log_at = None
+    # Simulate ollama.chat raising an exception
+    monkeypatch.setattr(sa.ollama, 'chat', lambda *a, **k: (_ for _ in ()).throw(Exception('connection refused')))
 
     result = sa.get_gemini_news_llm_sentiment(["headline"])
-    assert "quota cooldown active" in result
-    assert "47s" in result
+    assert "unavailable" in result.lower()
 
 
-def test_gemini_zero_retry_falls_back(monkeypatch):
-    import src.llm_prompter as llm_prompter
+def test_ollama_empty_response(monkeypatch):
     import src.sentiment_analyzer as sa
 
-    class DummyModels:
-        def generate_content(self, *a, **k):
-            # Include RESOURCE_EXHAUSTED so the quota-path is taken, but with 0s
-            # to verify the fallback to the default cooldown.
-            raise Exception("RESOURCE_EXHAUSTED: retryDelay': '0s'")
-
-    dummy = type('C', (), {'models': DummyModels()})()
-    monkeypatch.setattr(llm_prompter, 'gemini_client', dummy)
-
-    sa.gemini_quota_cooldown_until = None
-    sa.gemini_quota_last_log_at = None
+    # Simulate ollama.chat returning an empty message
+    monkeypatch.setattr(sa.ollama, 'chat', lambda *a, **k: {'message': {'content': ""}})
 
     result = sa.get_gemini_news_llm_sentiment(["headline"])
-    assert "quota cooldown active" in result
-    # fallback uses the module default when the provider reports a non-positive delay
-    assert sa._format_retry_seconds(sa.DEFAULT_GEMINI_RETRY_SECONDS) in result
+    assert "empty response" in result.lower()
 
 
 # ===================================================================

@@ -116,35 +116,20 @@ class TestGetLocalNewsLlmSentiment:
 
 
 class TestGetGeminiNewsLlmSentiment:
-    def test_quota_error_logs_short_warning_and_sets_cooldown(self, monkeypatch):
-        fake_client = MagicMock()
-        fake_client.models.generate_content.side_effect = Exception(
-            "429 RESOURCE_EXHAUSTED. Please retry in 36.645450173s. "
-            "{'details': [{'retryDelay': '36s'}]}"
-        )
-        monkeypatch.setattr(llm_prompter, "gemini_client", fake_client)
-        warning_spy = MagicMock()
-        monkeypatch.setattr(sentiment_analyzer.logger, "warning", warning_spy)
+    def test_ollama_error_logs_error_and_returns_unavailable(self, monkeypatch):
+        # Simulate ollama.chat failing and ensure we surface an "unavailable" result
+        monkeypatch.setattr(sentiment_analyzer.ollama, "chat", MagicMock(side_effect=Exception("connection refused")))
+        error_spy = MagicMock()
+        monkeypatch.setattr(sentiment_analyzer.logger, "error", error_spy)
 
         result = sentiment_analyzer.get_gemini_news_llm_sentiment(["Oil prices surge"])
 
-        assert "quota cooldown active" in result.lower()
-        assert fake_client.models.generate_content.call_count == 1
-        assert warning_spy.call_count == 1
-        assert sentiment_analyzer.gemini_quota_cooldown_until is not None
+        assert "unavailable" in result.lower()
+        assert error_spy.call_count == 1
 
-    def test_active_quota_cooldown_skips_provider_call_and_extra_logging(self, monkeypatch):
-        fake_client = MagicMock()
-        monkeypatch.setattr(llm_prompter, "gemini_client", fake_client)
-        warning_spy = MagicMock()
-        monkeypatch.setattr(sentiment_analyzer.logger, "warning", warning_spy)
-        sentiment_analyzer.gemini_quota_cooldown_until = datetime.now() + sentiment_analyzer.timedelta(seconds=30)
-
-        result = sentiment_analyzer.get_gemini_news_llm_sentiment(["Oil prices surge"])
-
-        assert "quota cooldown active" in result.lower()
-        assert fake_client.models.generate_content.call_count == 0
-        assert warning_spy.call_count == 0
+    def test_empty_headlines(self):
+        result = sentiment_analyzer.get_gemini_news_llm_sentiment([])
+        assert "no news" in result.lower()
 
 
 # ===================================================================
