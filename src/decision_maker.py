@@ -1560,7 +1560,11 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
         or entry_rule_snapshot.get("reversal_buy_setup", False)
     )
     buy_layering_blocked = bool(loss_zone_open_lots)
-    if buy_layering_blocked and (authoritative_buy_bias or payload.get("new_trade_decision") == "BUY"):
+    # Per tradebot-0009: allow opening fresh entries when the SIGNAL SCORECARD
+    # is STRONG BUY even if existing lots are currently in the loss zone.
+    # Hard entry locks (buy_hard_blocked) still apply and will be enforced
+    # further down in the authoritative_buy_bias branch.
+    if buy_layering_blocked and overall != "STRONG BUY" and (authoritative_buy_bias or payload.get("new_trade_decision") == "BUY"):
         payload["new_trade_decision"] = "HOLD"
         reason_notes.append(
             "BUY→HOLD: open loss-zone lots present ("
@@ -1819,7 +1823,8 @@ def _build_default_hold_actions(ledger):
 
 
 def execute_scalp_strategy(rule_inputs, entry_rule_snapshot, ledger=None,
-                           lot_management_snapshots=None, quote_snapshot=None):
+                           lot_management_snapshots=None, quote_snapshot=None,
+                           signal_score_state=None):
     """Return a deterministic fast-path payload for volatile scalp entries."""
     rule_inputs = normalize_directional_level_flags(rule_inputs or {})
     entry_rule_snapshot = dict(entry_rule_snapshot or {})
@@ -1859,7 +1864,11 @@ def execute_scalp_strategy(rule_inputs, entry_rule_snapshot, ledger=None,
         lot_id for lot_id, snapshot in lot_management_snapshots.items()
         if snapshot.get("loss_zone")
     ]
-    if loss_zone_open_lots:
+    # Allow an exception for the scalp fast-path when the scorecard is a
+    # STRONG BUY (per tradebot-0009) — otherwise block scalping while an
+    # existing lot remains underwater.
+    overall = (signal_score_state or {}).get("overall")
+    if loss_zone_open_lots and overall != "STRONG BUY":
         return hold_payload(
             "Scalp BUY blocked: an existing lot is still underwater.",
             "Volatility alone is not enough to add risk while an open lot remains in the loss zone. Holding existing lots: "

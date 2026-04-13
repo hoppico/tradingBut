@@ -298,6 +298,7 @@ async def route_trade_decision(app, lot_mark_price, tech, news_txt, news_raw,
             ledger,
             lot_management_snapshots,
             quote_snapshot=quote_snapshot,
+            signal_score_state=decision_context.get("signal_score_state"),
         )
 
     return await get_ai_decision(

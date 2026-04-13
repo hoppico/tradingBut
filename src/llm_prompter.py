@@ -577,7 +577,7 @@ async def get_ai_decision(app, price, tech, news_txt, news_raw,
 CRITICAL RULE HIERARCHY:
 1. Hard blocks are absolute: if buy_hard_blocked=true, new_trade_decision MUST be HOLD.
 2. Use ENTRY FILTER STATUS and SIGNAL SCORECARD together. The deterministic engine has already reconciled contradictions into weighted confluence, reversal flags, and lot snapshots.
-3. If reversal_buy_setup=true or weighted_buy_ready=true and buy_hard_blocked=false, you should only add a new BUY when there are NO open LOSS ZONE lots.
+3. If reversal_buy_setup=true or weighted_buy_ready=true and buy_hard_blocked=false, you should only add a new BUY when there are NO open LOSS ZONE lots, except when the SIGNAL SCORECARD is STRONG BUY — in that case, opening a new BUY is permitted.
 4. Do not invent a direction that conflicts with the authoritative pre-computed fields below.
 
 === MARKET CONTEXT ===
@@ -666,7 +666,7 @@ The SIGNAL SCORECARD and ENTRY FILTER STATUS together are authoritative.
                 → new_trade_decision = "HOLD".
                 → Keep existing lots open unless their individual snapshot says CLOSE.
 
-If ANY open lot is in the LOSS ZONE, default new_trade_decision to "HOLD" for additional entries unless a hard block is already active.
+If ANY open lot is in the LOSS ZONE, default new_trade_decision to "HOLD" for additional entries unless the SIGNAL SCORECARD is STRONG BUY or a hard block is already active.
 
 When flat and there are no LOSS ZONE lots, you should not output "HOLD" if weighted_buy_ready or reversal_buy_setup is true and buy_hard_blocked is false.
 YOU MUST FULLY EXIT LONGS WHEN SCORECARD SAYS STRONG SELL AND no bullish reversal override exists.

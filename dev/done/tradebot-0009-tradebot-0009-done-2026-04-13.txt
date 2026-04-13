@@ -1,0 +1,57 @@
+Ticket: tradebot-0009
+
+Original description:
+There are situations where a LOT is in loss zone, but the market is in STRONG BUY or STRONG SELL moments. In these situations, the bot is allowed to open new positions. And the positions in the loss zone will be kept until they become profitable, or then can be closed with the least loss, based on the LLM decision.
+Implement rules for these situations.
+
+---
+Done: 2026-04-13
+Summary:
+- Implemented tradebot-0009: allow opening new BUY positions when the
+  SIGNAL SCORECARD is `STRONG BUY`, even if existing lots are currently in
+  the LOSS ZONE. Losing lots remain subject to per-lot snapshots and may be
+  held until profitable or closed when an authoritative snapshot/LLM
+  recommends a least-loss exit.
+
+Files changed:
+- src/decision_maker.py
+  - `enforce_ai_trade_decision`: adjusted loss-zone layering block so that
+    `STRONG BUY` bypasses the loss-zone block for new BUY layering. Kept
+    hard entry locks and catastrophic close protections unchanged.
+  - `execute_scalp_strategy`: signature extended to accept
+    `signal_score_state`; scalp fast-path now respects `STRONG BUY` exception
+    when deciding whether to block a scalp entry due to loss-zone lots.
+- src/trading_engine.py
+  - Pass `signal_score_state` into `execute_scalp_strategy` so the scalp
+    fast-path can observe the scorecard.
+- src/llm_prompter.py
+  - Updated LLM prompt guidance to document the `STRONG BUY` exception and
+    clarify behavior when open lots are in the LOSS ZONE.
+- unittests/test_ledger_math.py
+  - Added `TestEnforceAiTradeDecision::test_open_loss_zone_allows_new_buy_on_strong_buy`.
+- docs/decision_maker.md
+  - Documented the new rule and links to implementation.
+- docs/CHANGELOG.md
+  - Added changelog entry for tradebot-0009.
+
+Changelog entry (also appended here):
+- 2026-04-13: Allow fresh BUY entries during STRONG BUY even with loss-zone lots
+  - `decision_maker.enforce_ai_trade_decision` no longer automatically blocks
+    new BUY layering when the SIGNAL SCORECARD equals `STRONG BUY` and an
+    existing lot is underwater (tradebot-0009).
+  - `execute_scalp_strategy` accepts `signal_score_state` and the scalp
+    fast-path respects the `STRONG BUY` exception when considering loss-zone
+    open lots.
+  - Updated prompt guidance in `src/llm_prompter.py` to document the
+    `STRONG BUY` exception for adding entries while loss-zone lots exist.
+  - Added unit test: `TestEnforceAiTradeDecision::test_open_loss_zone_allows_new_buy_on_strong_buy`.
+
+Notes / follow-ups:
+- This change intentionally does not override `buy_hard_blocked` locks or
+  other deterministic capacity/cooldown blocks. If you want STRONG BUY to
+  override hard locks, open a follow-up ticket describing the desired
+  precedence.
+- The current repository remains strategy-specific (USO long-only). If you
+  later want to allow SHORT entries on borrowable symbols during STRONG
+  SELL, we should add a symmetric rule and ensure Alpaca shortability checks
+  are in place.

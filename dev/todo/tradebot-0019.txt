@@ -1,0 +1,2 @@
+Make a README.md suitable for GitHub in the main directory of the project. 
+Add enough details to show what the bot is about, add also bot map, which is the relation between the blocks of the bot, and how they interact with each other.

@@ -42,3 +42,13 @@ Important notes
 Testing tips
 - Unit-test `evaluate_lot_management_snapshot` and `enforce_ai_trade_decision`
   using small synthetic ledgers and crafted signal snapshots.
+
+Recent tweaks (tradebot-0009)
+-----------------------------
+- 2026-04-13: Allow fresh entries during STRONG BUY moments even when
+  existing lots are in the LOSS ZONE. The deterministic enforcement layer
+  will permit opening a new BUY when the SIGNAL SCORECARD is `STRONG BUY`.
+  Losing lots continue to be evaluated per-lot and will be held until they
+  become profitable, or closed when an authoritative lot snapshot or the
+  LLM recommends a least-loss exit. See `enforce_ai_trade_decision` and
+  `execute_scalp_strategy` for implementation details.

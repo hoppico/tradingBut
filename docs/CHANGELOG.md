@@ -52,3 +52,14 @@
     SLs are never loosened by later automation or AI suggestions.
   - Added unit tests validating trailing SL application and ratcheting
     behaviour: `unittests/test_ledger_math.py`.
+
+- 2026-04-13: Allow fresh BUY entries during STRONG BUY even with loss-zone lots
+  - `decision_maker.enforce_ai_trade_decision` no longer automatically blocks
+    new BUY layering when the SIGNAL SCORECARD equals `STRONG BUY` and an
+    existing lot is underwater (tradebot-0009).
+  - `execute_scalp_strategy` accepts `signal_score_state` and the scalp
+    fast-path respects the `STRONG BUY` exception when considering loss-zone
+    open lots.
+  - Updated prompt guidance in `src/llm_prompter.py` to document the
+    `STRONG BUY` exception for adding entries while loss-zone lots exist.
+  - Added unit test: `TestEnforceAiTradeDecision::test_open_loss_zone_allows_new_buy_on_strong_buy`.

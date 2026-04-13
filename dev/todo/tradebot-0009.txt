@@ -1,2 +1,0 @@
-There are situations where a LOT is in loss zone, but the market is in STRONG BUY or STRONG SELL moments. In these situations, the bot is allowed to open new positions. And the positions in the loss zone will be kept until they become profitable, or then can be closed with the least loss, based on the LLM decision.
-Implement rules for these situations.
