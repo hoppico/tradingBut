@@ -891,6 +891,106 @@ class TestBuildEntryRuleSnapshot:
         assert entry_snapshot["recent_entry_hard_block"] is False
         assert entry_snapshot["recent_close_reentry_block"] is False
 
+    def test_sell_hard_blocked_when_short_entries_are_unavailable(self):
+        rule_inputs = {
+            "rsi": 72.0,
+            "stoch_k": 84.0,
+            "ema_signal": "BEARISH",
+            "macd_signal": "BEARISH",
+            "macd_hist": -0.18,
+            "macd_hist_slope": -0.22,
+            "macd_momentum_state": "STRENGTHENING",
+            "adx": 24.0,
+            "adx_slope": 0.3,
+            "di_plus": 12.0,
+            "di_minus": 28.0,
+            "price_vs_sma50": "BELOW",
+            "price_vs_vwap": "BELOW",
+            "obv_signal": "BEARISH",
+            "rsi_divergence_flag": False,
+            "rsi_divergence_direction": "NONE",
+            "trend_regime": "CONFIRMED_TREND",
+        }
+        sentiment_snapshot = {
+            "score": -2,
+            "bias": "BEARISH",
+            "macro_shock": False,
+            "roll_date_active": False,
+            "llm_bias": "BEARISH",
+            "llm_confidence": 87,
+        }
+
+        score_state = decision_maker.build_signal_score_state(rule_inputs, sentiment_snapshot)
+        entry_snapshot = decision_maker.build_entry_rule_snapshot(
+            rule_inputs,
+            sentiment_snapshot,
+            market_direction="FLAT",
+            history_stats=self._history_stats(),
+            signal_score_state=score_state,
+            at_or_over_capacity=False,
+            short_entry_status={
+                "config_enabled": True,
+                "broker_shortable": False,
+                "available": False,
+                "reason": "Broker reports the symbol is not borrowable for new short entries.",
+            },
+        )
+
+        assert entry_snapshot["weighted_sell_ready"] is True
+        assert entry_snapshot["sell_hard_blocked"] is True
+        assert entry_snapshot["sell_ready"] is False
+        assert "not borrowable" in " ".join(entry_snapshot["sell_hard_block_reasons"])
+
+    def test_sell_ready_when_short_entries_are_available(self):
+        rule_inputs = {
+            "rsi": 72.0,
+            "stoch_k": 84.0,
+            "ema_signal": "BEARISH",
+            "macd_signal": "BEARISH",
+            "macd_hist": -0.18,
+            "macd_hist_slope": -0.22,
+            "macd_momentum_state": "STRENGTHENING",
+            "adx": 24.0,
+            "adx_slope": 0.3,
+            "di_plus": 12.0,
+            "di_minus": 28.0,
+            "price_vs_sma50": "BELOW",
+            "price_vs_vwap": "BELOW",
+            "obv_signal": "BEARISH",
+            "rsi_divergence_flag": False,
+            "rsi_divergence_direction": "NONE",
+            "trend_regime": "CONFIRMED_TREND",
+        }
+        sentiment_snapshot = {
+            "score": -2,
+            "bias": "BEARISH",
+            "macro_shock": False,
+            "roll_date_active": False,
+            "llm_bias": "BEARISH",
+            "llm_confidence": 87,
+        }
+
+        score_state = decision_maker.build_signal_score_state(rule_inputs, sentiment_snapshot)
+        entry_snapshot = decision_maker.build_entry_rule_snapshot(
+            rule_inputs,
+            sentiment_snapshot,
+            market_direction="FLAT",
+            history_stats=self._history_stats(),
+            signal_score_state=score_state,
+            at_or_over_capacity=False,
+            short_entry_status={
+                "config_enabled": True,
+                "broker_shortable": True,
+                "available": True,
+                "reason": "Broker confirms the symbol is borrowable for new short entries.",
+            },
+        )
+
+        assert entry_snapshot["weighted_sell_ready"] is True
+        assert entry_snapshot["sell_hard_blocked"] is False
+        assert entry_snapshot["sell_ready"] is True
+        assert entry_snapshot["short_entries_available"] is True
+
 
 # ===================================================================
 # sanitize_ai_payload
@@ -1005,7 +1105,7 @@ class TestEnforceAiTradeDecision:
                 payload, self._entry_snapshot(), [], self._score_state()
             )
             assert result["new_trade_decision"] == "HOLD"
-            assert "long-only" in result["reason"] or "long-only" in result.get("reason", "")
+            assert "disabled by configuration" in result["reason"] or "disabled by configuration" in result.get("reason", "")
         finally:
             _cm.bot_state.clear()
             _cm.bot_state.update(_orig)
@@ -1023,7 +1123,7 @@ class TestEnforceAiTradeDecision:
             result = decision_maker.enforce_ai_trade_decision(
                 payload, self._entry_snapshot(), [], self._score_state('STRONG SELL')
             )
-            assert result["new_trade_decision"] in {"SELL", "HOLD"}  # allowed path should prefer SELL when conditions met
+            assert result["new_trade_decision"] == "SELL"
         finally:
             if orig_shortable is not None:
                 _alp.is_shortable_symbol = orig_shortable
@@ -1381,8 +1481,16 @@ class TestParseAiPayload:
             "new_trade_sl": 101, "new_trade_tp": 98,
             "manage_open_positions": {}, "reason": "test",
         })
-        result = llm_prompter.parse_ai_payload(raw, [], False)
-        assert result["new_trade_decision"] == "HOLD"
+        import src.config_manager as _cm
+
+        _orig = dict(_cm.bot_state)
+        try:
+            _cm.bot_state['enable_shorts'] = False
+            result = llm_prompter.parse_ai_payload(raw, [], False)
+            assert result["new_trade_decision"] == "HOLD"
+        finally:
+            _cm.bot_state.clear()
+            _cm.bot_state.update(_orig)
 
     def test_expression_sl_evaluated(self):
         raw = '{"new_trade_decision": "BUY", "new_trade_sl": 70 - 0.5, "new_trade_tp": 70 + 1.0, "manage_open_positions": {}, "reason": "math"}'

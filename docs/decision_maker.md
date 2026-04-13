@@ -20,19 +20,20 @@ Key functions
 - **execute_scalp_strategy**: deterministic fast-path for volatile regimes.
 - **build_cycle_decision_context** (async): gather history, snapshots and
   everything the LLM prompt requires.
-- **enforce_ai_trade_decision**: enforce the current `USO` long-only policy
-  and authoritative lot-level decisions on AI payloads.
+- **enforce_ai_trade_decision**: enforce authoritative lot-level decisions on
+  AI payloads and broker-gated short-entry rules.
 
 Important notes
 - This module implements many of the safety checks (loss-zone hold rules,
   strict SL ratchet, forced closes) that keep the bot deterministic even when
   the LLM output is noisy.
-- Shorting policy is configurable: the runtime `bot_state['enable_shorts']`
-  toggle and the static `ENABLE_SHORTS`/`ENABLE_SHORTS_ON_STRONG_SELL` flags
-  control whether new `SELL` entries are permitted. `enforce_ai_trade_decision`
-  will still perform a broker-level `alpaca_trader.is_shortable_symbol()` check
-  before allowing a short entry to proceed. By default the bot remains
-  conservative for `USO`, but deployments can opt in to short-enabled behavior.
+- Shorting policy is configurable and authoritative at the cycle level:
+  `build_cycle_decision_context` resolves short-entry availability once per
+  cycle and stores `short_entries_available`, `short_entries_status_reason`,
+  and related fields inside `entry_rule_snapshot`. New `SELL` entries are hard
+  blocked when configuration disables shorts or the broker reports the symbol
+  as non-borrowable. `enforce_ai_trade_decision` consumes that same snapshot so
+  the prompt, rulebook, and execution path stay aligned.
 - Public functions are designed to be called from the trading loop; many
   helpers expect ledger objects to conform to the internal lot shape.
  - Trailing profit protection: when a lot moves into the profit zone, the
@@ -59,10 +60,9 @@ Recent tweaks (tradebot-0009)
 Feature flags and symmetric SELL handling
 -----------------------------------------
 - `ENABLE_SHORTS_ON_STRONG_SELL` (default False): when enabled, the
-  enforcement layer will allow forced `SELL` entries when the SIGNAL
-  SCORECARD is `STRONG SELL`, but only after verifying the asset is
-  borrowable via the broker. SELL entries remain converted to `HOLD` by
-  default to preserve long-only behaviour for USO.
+  enforcement layer may force a fresh `SELL` entry when the SIGNAL SCORECARD
+  is `STRONG SELL`, but only after the cycle snapshot confirms the asset is
+  borrowable for new shorts.
 
 - `ALLOW_STRONG_BUY_OVERRIDE_HARD_BLOCKS` (default False): when enabled,
   a `STRONG BUY` scorecard can optionally override deterministic buy hard

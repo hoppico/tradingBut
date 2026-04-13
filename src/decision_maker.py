@@ -66,6 +66,72 @@ SCALP_MAX_SPREAD_ATR_FRACTION = 0.35
 class PnlSanityCheckError(RuntimeError):
     """Raised when lot-level unrealized P&L diverges from Alpaca's position P&L."""
 
+
+def short_entries_enabled_by_config():
+    """Return True when configuration allows opening new short positions."""
+    return bool(
+        getattr(config_manager, "ENABLE_SHORTS", False)
+        or config_manager.bot_state.get("enable_shorts", False)
+        or getattr(config_manager, "ENABLE_SHORTS_ON_STRONG_SELL", False)
+    )
+
+
+def get_short_entry_status(entry_rule_snapshot=None, check_broker=False):
+    """Return current short-entry availability and the authoritative reason."""
+    if isinstance(entry_rule_snapshot, dict) and "short_entries_available" in entry_rule_snapshot:
+        reason = str(
+            entry_rule_snapshot.get(
+                "short_entries_status_reason",
+                "Short-entry status unavailable.",
+            )
+        ).strip() or "Short-entry status unavailable."
+        return {
+            "config_enabled": bool(entry_rule_snapshot.get("short_entries_config_enabled", False)),
+            "broker_shortable": entry_rule_snapshot.get("short_entries_broker_shortable"),
+            "available": bool(entry_rule_snapshot.get("short_entries_available", False)),
+            "reason": reason,
+        }
+
+    config_enabled = short_entries_enabled_by_config()
+    if not config_enabled:
+        return {
+            "config_enabled": False,
+            "broker_shortable": None,
+            "available": False,
+            "reason": "Short entries are disabled by configuration.",
+        }
+
+    if not check_broker:
+        return {
+            "config_enabled": True,
+            "broker_shortable": None,
+            "available": True,
+            "reason": "Short entries are enabled by configuration.",
+        }
+
+    try:
+        from src import alpaca_trader as _alpaca
+
+        broker_shortable = bool(_alpaca.is_shortable_symbol())
+    except Exception:
+        return {
+            "config_enabled": True,
+            "broker_shortable": False,
+            "available": False,
+            "reason": "Broker shortability check failed for new short entries.",
+        }
+
+    if broker_shortable:
+        reason = "Broker confirms the symbol is borrowable for new short entries."
+    else:
+        reason = "Broker reports the symbol is not borrowable for new short entries."
+    return {
+        "config_enabled": True,
+        "broker_shortable": broker_shortable,
+        "available": broker_shortable,
+        "reason": reason,
+    }
+
 # ------------------------------------------------------------------ #
 #  Lot-level helpers
 # ------------------------------------------------------------------ #
@@ -1307,12 +1373,18 @@ def evaluate_lot_management_snapshot(lot, current_price, rule_inputs, signal_sco
 # ------------------------------------------------------------------ #
 
 def build_entry_rule_snapshot(rule_inputs, sentiment_snapshot, market_direction,
-                              history_stats, signal_score_state, at_or_over_capacity):
+                              history_stats, signal_score_state, at_or_over_capacity,
+                              short_entry_status=None):
     """Build a dict describing which entry gates are satisfied / blocked."""
     market_direction = market_direction or "FLAT"
     sentiment_score = int(sentiment_snapshot.get("score", 0))
     adx_value = coerce_float(rule_inputs.get("adx", 0.0), 0.0)
     rsi_value = coerce_float(rule_inputs.get("rsi", 50.0), 50.0)
+    short_entry_status = dict(short_entry_status or get_short_entry_status())
+    short_entries_available = bool(short_entry_status.get("available", False))
+    short_entries_status_reason = str(
+        short_entry_status.get("reason", "Short-entry status unavailable.")
+    ).strip() or "Short-entry status unavailable."
 
     # HTF override: when 15-min confirms a trend, lower the 1-min ADX bar
     htf = rule_inputs.get("htf")
@@ -1353,7 +1425,12 @@ def build_entry_rule_snapshot(rule_inputs, sentiment_snapshot, market_direction,
     if at_or_over_capacity:
         buy_hard_block_reasons.append("at/over max position capacity")
     buy_hard_blocked = len(buy_hard_block_reasons) > 0
-    sell_hard_blocked = at_or_over_capacity
+    sell_hard_block_reasons = []
+    if at_or_over_capacity:
+        sell_hard_block_reasons.append("at/over max position capacity")
+    if not short_entries_available:
+        sell_hard_block_reasons.append(short_entries_status_reason)
+    sell_hard_blocked = len(sell_hard_block_reasons) > 0
 
     # --- SOFT GATES: advisory signals ---
     buy_warnings = []
@@ -1417,12 +1494,17 @@ def build_entry_rule_snapshot(rule_inputs, sentiment_snapshot, market_direction,
         "buy_hard_blocked": buy_hard_blocked,
         "buy_hard_block_reasons": buy_hard_block_reasons,
         "sell_hard_blocked": sell_hard_blocked,
+        "sell_hard_block_reasons": sell_hard_block_reasons,
         "buy_warnings": buy_warnings,
         "sell_warnings": sell_warnings,
         "trend_entry_ready": trend_entry_ready,
         "effective_adx_threshold": effective_adx_threshold,
         "htf_confirms_buy": htf_confirms_buy,
         "htf_confirms_sell": htf_confirms_sell,
+        "short_entries_config_enabled": bool(short_entry_status.get("config_enabled", False)),
+        "short_entries_broker_shortable": short_entry_status.get("broker_shortable"),
+        "short_entries_available": short_entries_available,
+        "short_entries_status_reason": short_entries_status_reason,
         "signal_tie": signal_tie,
         "news_contradiction": news_contradiction,
         "recent_trade_block": recent_trade_block,
@@ -1437,15 +1519,12 @@ def build_entry_rule_snapshot(rule_inputs, sentiment_snapshot, market_direction,
 
 
 # ------------------------------------------------------------------ #
-#  Deterministic AI-decision enforcement (current USO strategy: long-only)
+#  Deterministic AI-decision enforcement
 # ------------------------------------------------------------------ #
 
 def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
                                signal_score_state=None, lot_management_snapshots=None):
-    """Current strategy enforcement: deterministic lot closure and optional
-    short-entry support. Shorts are gated by runtime `bot_state['enable_shorts']`
-    and static feature flags for backward compatibility.
-    """
+    """Deterministically enforce authoritative entry and lot-management rules."""
     payload = dict(ai_payload or {})
     decision = str(payload.get("new_trade_decision", "HOLD")).upper().strip()
     original_reason = str(payload.get("reason", "")).strip()
@@ -1468,39 +1547,17 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
     overall = signal_score_state.get("overall", "HOLD/NEUTRAL") if signal_score_state else "HOLD/NEUTRAL"
     managed = dict(payload.get("manage_open_positions", {}))
     loss_zone_open_lots = []
+    short_entry_status = get_short_entry_status(entry_rule_snapshot, check_broker=True)
 
-    # Compute whether short entries are enabled (runtime toggle or static flags).
-    allow_shorts_global = bool(
-        getattr(config_manager, 'ENABLE_SHORTS', False)
-        or config_manager.bot_state.get('enable_shorts', False)
-        or getattr(config_manager, 'ENABLE_SHORTS_ON_STRONG_SELL', False)
-    )
-
-    # SELL handling: respect the computed `allow_shorts_global` toggle and the
-    # broker-level shortability check before permitting new short entries.
+    # SELL handling: respect the authoritative short-entry gate before
+    # permitting a fresh short recommendation to survive enforcement.
     if decision == "SELL":
-        allow_shorts = allow_shorts_global
-        if allow_shorts:
-            try:
-                # Lazy import to avoid circular module import at import-time.
-                from src import alpaca_trader as _alpaca
-
-                if not _alpaca.is_shortable_symbol():
-                    allow_shorts = False
-                    reason_notes.append(
-                        "SELL→HOLD: asset not borrowable for new shorts (Alpaca check)."
-                    )
-            except Exception:
-                allow_shorts = False
-                reason_notes.append("SELL→HOLD: shortability check failed; defaulting to long-only.")
-
-        if not allow_shorts:
+        if not short_entry_status.get("available", False):
             payload["new_trade_decision"] = "HOLD"
             decision = "HOLD"
-            if not reason_notes:
-                reason_notes.append(
-                    "SELL→HOLD: this strategy remains long-only for this deployment; enable shorts in config to allow new short entries."
-                )
+            reason_notes.append(
+                f"SELL→HOLD: {short_entry_status.get('reason', 'Short entries are unavailable.')}"
+            )
 
     # LOT SNAPSHOTS ARE AUTHORITATIVE
     if signal_score_state and ledger:
@@ -1661,28 +1718,17 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
                 else:
                     reason_notes.append("SELL blocked: hard entry lockout active.")
             else:
-                # Before forcing a SELL, ensure short entries are enabled and the
-                # symbol is borrowable at the broker.
-                allow_shorts = allow_shorts_global
-                if allow_shorts:
-                    try:
-                        from src import alpaca_trader as _alpaca
-
-                        if _alpaca.is_shortable_symbol():
-                            if payload.get("new_trade_decision") != "SELL":
-                                payload["new_trade_decision"] = "SELL"
-                                reason_notes.append(
-                                    f"FORCED SELL: scorecard/weighted confluence={overall} and shorting is available."
-                                )
-                        else:
-                            payload["new_trade_decision"] = "HOLD"
-                            reason_notes.append("SELL→HOLD: asset not borrowable for new shorts.")
-                    except Exception:
-                        payload["new_trade_decision"] = "HOLD"
-                        reason_notes.append("SELL→HOLD: shortability check failed; defaulting to hold.")
+                if short_entry_status.get("available", False):
+                    if payload.get("new_trade_decision") != "SELL":
+                        payload["new_trade_decision"] = "SELL"
+                        reason_notes.append(
+                            f"FORCED SELL: scorecard/weighted confluence={overall} and shorting is available."
+                        )
                 else:
                     payload["new_trade_decision"] = "HOLD"
-                    reason_notes.append("SELL→HOLD: short entries disabled by configuration.")
+                    reason_notes.append(
+                        f"SELL→HOLD: {short_entry_status.get('reason', 'Short entries are unavailable.')}"
+                    )
 
     # DETERMINISTIC LOT CLOSURE
     if signal_score_state and ledger:
@@ -2038,9 +2084,11 @@ async def build_cycle_decision_context(ledger, price, rule_inputs, sentiment_sna
     signal_scorecard = compute_signal_scorecard(rule_inputs=rule_inputs, sentiment_snapshot=sentiment_snapshot)
     market_direction = get_position_side(ledger) or "FLAT"
     at_or_over_capacity = len(ledger) >= config_manager.bot_state['max_positions']
+    short_entry_status = await asyncio.to_thread(get_short_entry_status, None, True)
     entry_rule_snapshot = build_entry_rule_snapshot(
         rule_inputs, sentiment_snapshot, market_direction,
         history_stats, signal_score_state, at_or_over_capacity,
+        short_entry_status=short_entry_status,
     )
     pnl_sanity = validate_position_pnl_alignment(
         ledger,

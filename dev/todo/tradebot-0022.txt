@@ -1,4 +1,0 @@
-Make sure the current rules allow both short and long LOTs. 
-MAke shure the Rules are not contradicting each other. They both should be supported, and the main LLM prompt can suggest both of them. Make sure it is reflected in the main LLM prompt.
-Update tests in this regards.
-Update docs if you change anything.

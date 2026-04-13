@@ -1,0 +1,78 @@
+Done: 2026-04-13
+
+Ticket: tradebot-0022 — Align long/short lot rules, prompt, execution, tests, and docs
+
+Original ticket
+---------------
+Make sure the current rules allow both short and long LOTs.
+Make sure the Rules are not contradicting each other. They both should be supported, and the main LLM prompt can suggest both of them. Make sure it is reflected in the main LLM prompt.
+Update tests in this regards.
+Update docs if you change anything.
+
+What I changed
+--------------
+- `src/decision_maker.py`
+  - Added shared short-entry status helpers so rule evaluation, enforcement,
+    and prompt generation can use one source of truth.
+  - `build_entry_rule_snapshot` now carries `short_entries_available`,
+    `short_entries_status_reason`, and `sell_hard_block_reasons`.
+  - `enforce_ai_trade_decision` now consumes the authoritative short-entry
+    snapshot instead of mixing separate long-only and short-enabled logic.
+
+- `src/llm_prompter.py`
+  - Updated the main LLM prompt from contradictory long-only wording to a
+    side-aware, bidirectional prompt that supports both BUY and SELL lots.
+  - SELL recommendations now key off `sell_hard_blocked` and
+    `short_entries_available` in the prompt instructions.
+  - `sanitize_ai_payload` now uses the shared config-level shorting helper.
+
+- `src/trading_engine.py`
+  - Added a reusable `_submit_new_entry_order` helper.
+  - Implemented the missing SELL entry submission path so enforced short
+    signals can actually reach Alpaca when the cycle snapshot permits them.
+
+- Tests
+  - Updated prompt-string assertions in `unittests/test_prompt_rules.py`.
+  - Added entry-rule snapshot coverage and adjusted shorting expectations in
+    `unittests/test_ledger_math.py`.
+  - Added focused regression tests for the new SELL entry helper in
+    `unittests/test_tradebot_0022.py`.
+
+- Docs
+  - Updated `docs/bot_map.md`, `docs/decision_maker.md`,
+    `docs/llm_prompter.md`, `docs/trading_engine.md`, and
+    `docs/alpaca_trader.md` to describe the cycle-level short-entry gate and
+    symmetric BUY/SELL handling.
+
+Validation
+----------
+- Compiled with: `/home/hoppico/micromamba/envs/tradebot/bin/python -m compileall bot.py src unittests`
+- Ran full test suite: `267 passed`
+
+Changelog excerpt
+-----------------
+2026-04-13: Align long/short lot handling across rules, prompt, and execution (tradebot-0022).
+  - Add a shared short-entry status helper so the entry snapshot, prompt,
+    deterministic enforcement, and execution branch all agree on when a new
+    SELL is allowed.
+  - Extend `build_entry_rule_snapshot` with authoritative short-entry fields
+    and SELL hard-block reasons.
+  - Rewrite the main LLM prompt to support both BUY and SELL lots while tying
+    fresh SELL entries to `sell_hard_blocked=false` and
+    `short_entries_available=true`.
+  - Add the missing SELL entry submission path in `trading_engine` so broker-
+    approved short signals can actually be executed.
+  - Update regression tests and module docs to match the new bidirectional
+    entry behavior.
+
+Suggested follow-up ticket (optional)
+-------------------------------------
+tradebot-0023 — Add bearish scalp fast-path symmetry
+
+Suggested content:
+- Extend `decision_maker.execute_scalp_strategy` to support bearish scalp SELL
+  entries when the symbol is shortable and the cycle snapshot clears the SELL
+  hard block.
+- Add tests for bearish volatile-regime triggers, short-side risk levels, and
+  spread guards.
+- Update prompt/docs to clarify that the fast path is fully bidirectional.

@@ -12,13 +12,14 @@ def test_llm_prompt_contains_trailing_stop_guidance():
 
 def test_llm_prompt_contains_loss_zone_close_rule():
     src = inspect.getsource(llm_prompter.get_ai_decision)
-    assert "If a lot is in the LOSS ZONE, do not blindly hold if the thesis is invalidated" in src
-    assert "If the Scorecard shifts to STRONG SELL or the Higher Timeframe (HTF) trend breaks, CLOSE the losing position to preserve capital" in src
+    assert "If a BUY lot is in the LOSS ZONE, do not blindly hold if the thesis is invalidated" in src
+    assert "If a SELL lot is in the LOSS ZONE, do not blindly hold if the thesis is invalidated" in src
 
 
 def test_llm_prompt_contains_atr_tp_sentence():
     src = inspect.getsource(llm_prompter.get_ai_decision)
     assert "Strictly respect the calculated ATR-based TP for new entries" in src
+    assert "For new SELL: sl = price +" in src
 
 
 def test_llm_prompt_contains_htf_filtering():
@@ -28,5 +29,11 @@ def test_llm_prompt_contains_htf_filtering():
 
 def test_llm_prompt_contains_scorecard_close_instruction():
     src = inspect.getsource(llm_prompter.get_ai_decision)
-    assert "primary signal to cut losses or take profits early" in src
-    assert "Use 'CLOSE' on open lots" in src
+    assert "primary signal to cut losses or take profits early on BUY lots" in src
+    assert "bidirectional lot book" in src
+
+
+def test_llm_prompt_contains_sell_gate_instruction():
+    src = inspect.getsource(llm_prompter.get_ai_decision)
+    assert 'new_trade_decision can ONLY be "BUY", "SELL", or "HOLD"' in src
+    assert 'Output "SELL" only when sell_hard_blocked is false.' in src

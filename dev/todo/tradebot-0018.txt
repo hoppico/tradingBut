@@ -1,4 +1,4 @@
-For admin commands, provide telegram buttins for these options:
+For admin commands, provide telegram buttons for these options:
 /help
 /verbose
 /superverbose

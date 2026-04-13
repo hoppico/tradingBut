@@ -17,15 +17,17 @@ Key functions & concepts
   - run SL/TP rule-based closes
   - apply trailing-risk updates
   - call LLM or scalp router for decision payload
-  - submit close/entry orders via `safe_submit_order`
+  - submit close/BUY/SELL orders via `safe_submit_order`
   - save ledger and log reports
 
 Important notes
 - The loop respects `config_manager.bot_state` flags (is_paused, is_trading,
   max_positions, frequency, research_frequency).
   - **Shorting toggle:** runtime `bot_state['enable_shorts']` (default True) controls
-    whether the engine will allow new short entries. The deterministic enforcement
-    layer also double-checks broker shortability before permitting a SELL.
+    whether the engine will allow new short entries. `build_cycle_decision_context`
+    now resolves broker borrowability once per cycle and stores the result in
+    `entry_rule_snapshot`; the prompt, enforcement layer, and the execution
+    branch that submits SELL entries all consume that same snapshot.
 - Multiple resyncs with Alpaca occur in-cycle after submissions to re-evaluate
   state before further actions.
 

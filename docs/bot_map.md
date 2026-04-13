@@ -64,7 +64,8 @@ Core orchestration
   - Collect market data and sentiment (`_fetch_technical_market_data`,
     `_fetch_sentiment_market_data`).
   - Build the cycle `decision_context` and invoke `route_trade_decision`.
-  - Enforce deterministic rules and submit orders via `alpaca_trader.safe_submit_order`.
+  - Enforce deterministic rules and submit BUY/SELL/CLOSE orders via
+    `alpaca_trader.safe_submit_order`.
   - Persist reports and schedule super-verbose diagnostics.
 
 - `technical_analysis.py`: compute indicators and assemble `rule_inputs` used
@@ -92,10 +93,12 @@ Decision & execution flow (high level)
 4. `route_trade_decision` chooses between the scalp fast-path (deterministic)
    when the market is volatile and the normal LLM path otherwise.
 5. The AI payload is sanitised and then passed to
-   `decision_maker.enforce_ai_trade_decision` which enforces ledger-authoritative
-   snapshots, SL/TP ratchets, and optional short-entry policies.
+  `decision_maker.enforce_ai_trade_decision` which enforces ledger-authoritative
+  snapshots, SL/TP ratchets, and the cycle's short-entry gate.
 6. Orders are submitted through `alpaca_trader.safe_submit_order`; the
-   local ledger is re-synced with Alpaca after fills or rejections.
+  trading loop can now submit both BUY and SELL entries when the cycle's
+  authoritative entry snapshot clears the corresponding hard block, and the
+  local ledger is re-synced with Alpaca after fills or rejections.
 
 Key runtime features and safety guards
 - Market-data resiliency: `trading_engine` caches the last successful
@@ -105,8 +108,10 @@ Key runtime features and safety guards
   market price so the loop never stalls.
 - Shorting gates: configuration includes a runtime toggle `enable_shorts`
   (in `config_manager.bot_state`) and static flags (`ENABLE_SHORTS`,
-  `ENABLE_SHORTS_ON_STRONG_SELL`). `decision_maker` checks these flags and
-  calls `alpaca_trader.is_shortable_symbol()` before allowing new short entries.
+  `ENABLE_SHORTS_ON_STRONG_SELL`). `decision_maker` resolves broker
+  borrowability into `short_entries_available` and
+  `short_entries_status_reason` before allowing new short entries. Both the
+  LLM prompt and the execution branch consume those same fields.
 - LLM resilience: `llm_prompter` includes robust json extraction and numeric
   expression evaluation, plus a fallback field-extraction parser when JSON
   parsing fails.

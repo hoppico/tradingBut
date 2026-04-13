@@ -33,6 +33,7 @@ from src.decision_maker import (
     compact_technical_summary,
     compact_sentiment_summary,
     enforce_ai_trade_decision,
+    short_entries_enabled_by_config,
 )
 from src.logger import logger, schedule_super_verbose
 
@@ -318,15 +319,11 @@ def sanitize_ai_payload(payload, ledger, at_or_over_capacity):
     ledger_side = get_position_side(ledger)
 
     new_trade_decision = str(payload.get('new_trade_decision', 'HOLD')).upper().strip()
-    # SELL handling: allow SELL if the runtime config permits shorts or the
-    # repository static feature flags enable shorting. Otherwise coerce to HOLD.
+    # SELL handling: allow SELL through the parser when configuration enables
+    # shorting. Broker eligibility is enforced later by the authoritative
+    # entry snapshot and deterministic enforcement layer.
     if new_trade_decision == 'SELL':
-        allow_shorts = bool(
-            getattr(config_manager, 'ENABLE_SHORTS', False)
-            or config_manager.bot_state.get('enable_shorts', False)
-            or getattr(config_manager, 'ENABLE_SHORTS_ON_STRONG_SELL', False)
-        )
-        if not allow_shorts:
+        if not short_entries_enabled_by_config():
             new_trade_decision = 'HOLD'
     if new_trade_decision not in allowed_trade_actions:
         new_trade_decision = 'HOLD'
@@ -538,6 +535,11 @@ async def get_ai_decision(app, price, tech, news_txt, news_raw,
     entry_rule_json = json.dumps(entry_rule_snapshot, indent=2)
     lot_snapshot_json = format_lot_management_snapshots(lot_management_snapshots)
     history_summary = json.dumps(history_stats, indent=2)
+    short_entries_status_reason = entry_rule_snapshot.get(
+        "short_entries_status_reason",
+        "Short-entry status unavailable.",
+    )
+    short_entry_mode = "ENABLED" if entry_rule_snapshot.get("short_entries_available", False) else "BLOCKED"
 
     # Format higher timeframe context
     htf_data = rule_inputs.get("htf") if rule_inputs else None
@@ -578,19 +580,21 @@ async def get_ai_decision(app, price, tech, news_txt, news_raw,
     # Base LLM prompt updated per ticket tardebot-0005: refine profit/ loss
     # handling and remove ambiguous/emotional language so the model follows
     # deterministic, mechanical rules. See dev/todo/tardebot-0005.txt.
-    base_prompt = f"""You are a LONG-ONLY oil ETF ({TARGET_SYMBOL}) trader. Alpaca supports short selling in general, but this bot's current USO setup must stay long-only because new USO short entries are not supported for the active broker/instrument combination. You can BUY to open long positions, or HOLD. When bearish, you CLOSE existing long lots (via manage_open_positions), you do NOT open new positions.
+    base_prompt = f"""You are an oil ETF ({TARGET_SYMBOL}) trader operating a bidirectional lot book. This strategy can manage both long BUY lots and short SELL lots. New BUY entries are only allowed when buy_hard_blocked=false. New SELL entries are only allowed when sell_hard_blocked=false and short_entries_available=true. When a hard block is active, HOLD on new entries and only manage existing lots.
 
 CRITICAL RULE HIERARCHY:
-1. Hard blocks are absolute: if buy_hard_blocked=true, new_trade_decision MUST be HOLD.
+1. Hard blocks are absolute: if buy_hard_blocked=true then BUY is forbidden; if sell_hard_blocked=true then SELL is forbidden.
 2. Use ENTRY FILTER STATUS and SIGNAL SCORECARD together. The deterministic engine has already reconciled contradictions into weighted confluence, reversal flags, and lot snapshots.
-3. If reversal_buy_setup=true or weighted_buy_ready=true and buy_hard_blocked=false, you should only add a new BUY when there are NO open LOSS ZONE lots, except when the SIGNAL SCORECARD is STRONG BUY — in that case, opening a new BUY is permitted.
-4. Do not invent a direction that conflicts with the authoritative pre-computed fields below.
+3. If reversal_buy_setup=true or weighted_buy_ready=true and buy_hard_blocked=false, you should only add a new BUY when there are NO open LOSS ZONE lots, except when the SIGNAL SCORECARD is STRONG BUY.
+4. If reversal_sell_setup=true or weighted_sell_ready=true and sell_hard_blocked=false, you should only add a new SELL when there are NO open LOSS ZONE lots, except when the SIGNAL SCORECARD is STRONG SELL.
+5. Do not invent a direction that conflicts with the authoritative pre-computed fields below.
 
 === MARKET CONTEXT ===
 TIME: {t_now.strftime('%Y-%m-%d %H:%M:%S')} | MARKET: {status} | SYMBOL: {TARGET_SYMBOL}
 PRICE: ${prompt_price if prompt_price else 'N/A'}
 CAPACITY: {capacity_warning}
 BOOK DIRECTION: {market_direction}
+SHORT ENTRY STATUS: {short_entry_mode} | {short_entries_status_reason}
 
 === OPEN POSITIONS ===
 {ledger_str}
@@ -610,11 +614,14 @@ BOOK DIRECTION: {market_direction}
 
 === ENTRY FILTER STATUS ===
 {entry_rule_json}
-    NOTE: buy_hard_blocked = CANNOT be overridden (capacity or cooldown lockout) unless the bot configuration explicitly enables a STRONG BUY override.
+    NOTE: buy_hard_blocked / sell_hard_blocked are absolute new-entry vetoes unless the bot configuration explicitly enables a documented override.
 weighted_buy_ready / weighted_sell_ready = deterministic weighted majority result.
 reversal_buy_setup / reversal_sell_setup = strong sentiment + 3-of-3 major reversal confirmations.
 buy_warnings / sell_warnings = advisory context, not automatic vetoes, unless they restate a hard block.
+short_entries_available = runtime short toggle plus broker borrowability gate for new SELL entries.
+short_entries_status_reason = authoritative explanation of whether a new SELL is currently allowed.
 If buy_ready is true, the deterministic engine already approves a BUY.
+If sell_ready is true, the deterministic engine already approves a SELL.
 
 === PRE-CALCULATED LOT MANAGEMENT SNAPSHOTS (AUTHORITATIVE) ===
 {lot_snapshot_json}
@@ -641,69 +648,75 @@ ATR-based Stop Loss buffer: ${atr_sl:.4f} (2x ATR from entry)
 ATR-based Take Profit buffer: ${atr_tp:.4f} (3x ATR from entry, 1.5:1 reward-to-risk)
 
 ========================================
-DECISION RULES (LONG-ONLY MODE)
+DECISION RULES
 ========================================
 
 --- RULE 0: PROFIT-PRIORITY CLOSE ---
-When a lot is in the PROFIT ZONE, prioritize using the 'UPDATE' action to trail the Stop Loss (SL) up to lock in gains, rather than closing prematurely. Only output 'CLOSE' for a profitable lot if the technical momentum is actively breaking down or the scorecard flips to SELL.
+When a lot is in the PROFIT ZONE, prioritize using the 'UPDATE' action to trail the Stop Loss (SL) up to lock in gains, rather than closing prematurely. Only output 'CLOSE' for a profitable lot if the technical momentum is actively breaking down or the scorecard flips against that lot's side.
 
 If any lot in LOT MANAGEMENT SNAPSHOTS has recommended_action = CLOSE, set that lot to CLOSE in manage_open_positions immediately.
 
-If a lot is in the LOSS ZONE, do not blindly hold if the thesis is invalidated. If the Scorecard shifts to STRONG SELL or the Higher Timeframe (HTF) trend breaks, CLOSE the losing position to preserve capital. Otherwise, HOLD and let the ATR-based Stop Loss protect you.
+If a BUY lot is in the LOSS ZONE, do not blindly hold if the thesis is invalidated. If the Scorecard shifts to STRONG SELL or the Higher Timeframe (HTF) trend breaks bearish, CLOSE the losing BUY lot to preserve capital. Otherwise, HOLD and let the ATR-based Stop Loss protect you.
+If a SELL lot is in the LOSS ZONE, do not blindly hold if the thesis is invalidated. If the Scorecard shifts to STRONG BUY or the Higher Timeframe (HTF) trend turns bullish, CLOSE the losing SELL lot to preserve capital. Otherwise, HOLD and let the ATR-based Stop Loss protect you.
 
 --- RULE 1: FOLLOW THE SCORECARD (MANDATORY) ---
 The SIGNAL SCORECARD and ENTRY FILTER STATUS together are authoritative.
 
-        If buy_hard_blocked is true:
+        If buy_hard_blocked is true AND sell_hard_blocked is true:
                 → new_trade_decision = "HOLD".
 
         If reversal_buy_setup is true OR weighted_buy_ready is true:
-                → new_trade_decision = "BUY" only when there are NO open LOSS ZONE lots.
+                → new_trade_decision = "BUY" only when buy_hard_blocked is false and there are NO open LOSS ZONE lots.
+
+        Else if reversal_sell_setup is true OR weighted_sell_ready is true:
+                → new_trade_decision = "SELL" only when sell_hard_blocked is false and there are NO open LOSS ZONE lots.
 
         Else if SCORECARD says STRONG BUY or BUY:
-                → new_trade_decision = "BUY".
+                → new_trade_decision = "BUY" when buy_hard_blocked is false, otherwise "HOLD".
 
         Else if SCORECARD says SELL or STRONG SELL:
-                → new_trade_decision = "HOLD" (long-only: cannot short).
-                → If SCORECARD says STRONG SELL and no bullish reversal override exists: this is the primary signal to cut losses or take profits early. Use 'CLOSE' on open lots if the deterministic scorecard confirms a reversal against your position.
-                → If SCORECARD says SELL: CLOSE only the BUY lots whose authoritative snapshot says CLOSE.
+                → new_trade_decision = "SELL" when sell_hard_blocked is false, otherwise "HOLD".
+                → If SCORECARD says STRONG SELL and no bullish reversal override exists: this is the primary signal to cut losses or take profits early on BUY lots. Use 'CLOSE' on open BUY lots if the authoritative snapshot confirms a reversal against that long.
+                → If SCORECARD says SELL and sell_hard_blocked is true: HOLD on new entries and only CLOSE the lots whose authoritative snapshot says CLOSE.
 
         Else:
                 → new_trade_decision = "HOLD".
                 → Keep existing lots open unless their individual snapshot says CLOSE.
 
-If ANY open lot is in the LOSS ZONE, default new_trade_decision to "HOLD" for additional entries unless the SIGNAL SCORECARD is STRONG BUY — or, for borrowable symbols when short entries are enabled, STRONG SELL — or a hard block is already active.
+If ANY open lot is in the LOSS ZONE, default new_trade_decision to "HOLD" for additional entries unless the SIGNAL SCORECARD is STRONG BUY or STRONG SELL, or a hard block is already active.
 
-When flat and there are no LOSS ZONE lots, you should not output "HOLD" if weighted_buy_ready or reversal_buy_setup is true and buy_hard_blocked is false.
-YOU MUST FULLY EXIT LONGS WHEN SCORECARD SAYS STRONG SELL AND no bullish reversal override exists.
+When flat and there are no LOSS ZONE lots, you should not output "HOLD" if weighted_buy_ready or reversal_buy_setup is true and buy_hard_blocked is false, or if weighted_sell_ready or reversal_sell_setup is true and sell_hard_blocked is false.
+YOU MUST FULLY EXIT any lot whose authoritative snapshot says CLOSE, especially BUY lots during STRONG SELL and SELL lots during STRONG BUY.
 
 --- RULE 2: RESOLVING TECHNICALS vs NEWS ---
     - Technicals (EMA, MACD, ADX, VWAP, OBV) = what price is DOING right now.
     - News/sentiment = may lag, may be priced in.
         - The deterministic fields have already weighed sentiment. Trust weighted_bias, reversal_buy_setup, reversal_sell_setup, and the lot snapshots.
         - macro_shock=true can matter a lot when it aligns with price acceptance and momentum improvement.
-    - Use Higher Timeframe (15m) context to filter out 1-minute noise. Do not close a winning trade based on a 1-minute dip if the 15-minute trend remains strongly bullish.
+    - Use Higher Timeframe (15m) context to filter out 1-minute noise. Do not close a winning trade based on a 1-minute dip if the 15-minute trend remains strongly aligned with that lot's side.
 
 --- RULE 3: MANAGING OPEN LOTS (PROFIT-PRIORITY) ---
 Every open lot MUST be re-evaluated on every cycle. ``manage_open_positions`` MUST contain every open lot id exactly once.
 Use action="CLOSE" to exit, action="HOLD" to keep the lot unchanged, and action="UPDATE" to keep the lot open while changing SL and/or TP.
 Follow LOT MANAGEMENT SNAPSHOTS. If recommended_action = CLOSE → close it. If HOLD → hold it or update risk.
-Do not close lots on BUY/STRONG BUY unless that lot snapshot explicitly says CLOSE.
+Do not close lots that remain aligned with the scorecard unless that lot snapshot explicitly says CLOSE.
 
 PROFIT ZONE lots (PnL > 0):
     - PRIORITIZE using 'UPDATE' to trail SL and secure gains while allowing the trade to reach its TP when momentum persists.
-    - HOLD only if: scorecard is BUY/STRONG BUY AND trend is strongly in favor AND momentum is not weakening.
-    - If momentum is weakening or scorecard is neutral/bearish → CLOSE to secure profit.
+    - HOLD only if: the scorecard remains in favor of that lot's side AND trend is strongly in favor AND momentum is not weakening.
+    - If momentum is weakening or the scorecard turns against that lot's side → CLOSE to secure profit.
 
 LOSS ZONE lots (PnL < 0):
-    - If a lot is in the LOSS ZONE, do not blindly hold if the thesis is invalidated. If the Scorecard shifts to STRONG SELL or the Higher Timeframe (HTF) trend breaks, CLOSE the losing position to preserve capital. Otherwise, HOLD and let the ATR-based Stop Loss protect you.
+    - BUY lot: if the Scorecard shifts to STRONG SELL or the Higher Timeframe (HTF) trend breaks bearish, CLOSE the losing long to preserve capital. Otherwise, HOLD and let the ATR-based Stop Loss protect you.
+    - SELL lot: if the Scorecard shifts to STRONG BUY or the Higher Timeframe (HTF) trend turns bullish, CLOSE the losing short to preserve capital. Otherwise, HOLD and let the ATR-based Stop Loss protect you.
 
 BREAKEVEN lots:
-    - Treat like HOLD unless scorecard is clearly against the position.
+    - Treat like HOLD unless the scorecard is clearly against that lot's side.
 
---- RULE 4: SL / TP (BUY only) ---
+--- RULE 4: SL / TP (SIDE-AWARE) ---
 For new BUY: sl = price - ${atr_sl:.4f}, tp = price + ${atr_tp:.4f}
-NEVER set sl or tp to 0.0. Always provide ATR-based levels.
+For new SELL: sl = price + ${atr_sl:.4f}, tp = price - ${atr_tp:.4f}
+NEVER set sl or tp to 0.0. Always provide ATR-based levels in the correct direction for the chosen side.
 Strictly respect the calculated ATR-based TP for new entries. For held profitable lots, update the SL to trail behind the current price to secure guaranteed profit while allowing the trade to reach the TP.
 
 --- RULE 5: OIL FACTORS ---
@@ -714,20 +727,20 @@ Above VWAP = bullish bias. Below = bearish. OBV confirms volume conviction.
 Return STRICTLY one JSON object. No markdown, no code fences, no commentary.
 All numeric fields must be decimal numbers. NO formulas.
 If NO open positions, "manage_open_positions" MUST be exactly {{}}.
-new_trade_decision can ONLY be "BUY" or "HOLD". Never "SELL".
+new_trade_decision can ONLY be "BUY", "SELL", or "HOLD". Output "SELL" only when sell_hard_blocked is false.
 If there ARE open positions, ``manage_open_positions`` MUST include every open lot id.
 Set "reason" to one concise sentence.
 Set "detailed_reasoning" to 3-4 specific sentences that cite the decisive scorecard / weighted confluence / reversal flags, the most important confirming or conflicting indicators, and why each lot is being held, updated, or closed.
 
 {{
-    "new_trade_decision": "BUY" or "HOLD",
+    "new_trade_decision": "BUY" or "SELL" or "HOLD",
     "new_trade_sl": <float>,
     "new_trade_tp": <float>,
     "manage_open_positions": {{
                 "<lot_id>": {{"action": "CLOSE" or "HOLD" or "UPDATE", "sl": <float>, "tp": <float>}}
     }},
         "reason": "<One-sentence summary>",
-        "detailed_reasoning": "<3-4 sentences with the actual trade logic and lot-management explanation>"
+        "detailed_reasoning": "<2-3 sentences with the actual trade logic and lot-management explanation>"
 }}"""
 
     model_env, _ = resolve_llm_target()

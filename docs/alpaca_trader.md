@@ -28,9 +28,10 @@ Important notes
 - Uses module-level `trading_client` and `data_client` initialised from env
   vars at import time.
 - Alpaca supports short selling generally, but a new short still requires a
-  margin-enabled/short-enabled account and a borrowable symbol. The current
-  bot remains long-only for `USO`, so this helper is primarily a guardrail and
-  diagnostic for symbol eligibility.
+  margin-enabled/short-enabled account and a borrowable symbol. This helper is
+  the broker-facing gate used by the cycle snapshot before the bot allows a
+  fresh SELL entry, so prompt guidance and execution should agree on whether a
+  short is currently permitted.
 - Maintains local per-entry ledger (lots) because Alpaca aggregates positions
   by symbol. Ledger ↔ broker reconciliation is non-trivial and uses fill hints.
 - `safe_submit_order` lazily imports `telegram_interface.send_telegram_error`

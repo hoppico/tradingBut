@@ -106,6 +106,113 @@ def _apply_pnl_sanity_guard(decision_context, action_logs, report_reasons):
         action_logs.append(decorated_warning)
     return False
 
+
+async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
+                                  overall_reason, entry_rule_snapshot,
+                                  submitted_close_count, max_positions,
+                                  fast_path_trade=False):
+    """Submit one new BUY or SELL entry when the current book can support it."""
+    result = {
+        "submitted_buy_count": 0,
+        "submitted_short_count": 0,
+        "action_logs": [],
+        "report_reasons": [],
+        "submission_blocked": False,
+        "order": None,
+    }
+    if new_trade_action not in {"BUY", "SELL"}:
+        return result
+
+    if submitted_close_count > 0:
+        result["action_logs"].append(
+            f"⏭ {new_trade_action} skipped: a close was already submitted this cycle; wait for the next bar before re-entry."
+        )
+        return result
+
+    if len(ledger) >= max_positions:
+        return result
+
+    current_side = get_position_side(ledger)
+    if new_trade_action == "BUY":
+        if current_side not in {None, "BUY"}:
+            result["action_logs"].append(
+                "⏭ BUY skipped: close opposite-side lots first."
+            )
+            return result
+
+        entry_context = "Scalp Entry" if fast_path_trade else "New Entry"
+        order = await safe_submit_order(
+            app,
+            MarketOrderRequest(
+                symbol=config_manager.TARGET_SYMBOL,
+                qty=1,
+                side=OrderSide.BUY,
+                time_in_force=TimeInForce.GTC,
+            ),
+            config_manager.TARGET_SYMBOL,
+            lot_mark_price,
+            context=entry_context,
+        )
+        if order:
+            result["submitted_buy_count"] = 1
+            result["order"] = order
+            if fast_path_trade:
+                result["action_logs"].append("⚡ SCALP LONG ORDER SUBMITTED")
+                result["report_reasons"].append(
+                    f"SCALP BUY entry submitted | {overall_reason}"
+                )
+            else:
+                result["action_logs"].append("✅ NEW LONG ORDER SUBMITTED")
+                result["report_reasons"].append(
+                    f"BUY entry submitted | {overall_reason}"
+                )
+        else:
+            result["action_logs"].append(
+                "⚠️ New BUY order rejected; broker state reloaded from Alpaca."
+            )
+            result["submission_blocked"] = True
+        return result
+
+    if not entry_rule_snapshot.get("short_entries_available", False):
+        short_reason = entry_rule_snapshot.get(
+            "short_entries_status_reason",
+            "short entries are unavailable.",
+        )
+        result["action_logs"].append(f"⏭ SELL skipped: {short_reason}")
+        return result
+
+    if current_side not in {None, "SELL"}:
+        result["action_logs"].append(
+            "⏭ SELL skipped: close opposite-side lots first."
+        )
+        return result
+
+    order = await safe_submit_order(
+        app,
+        MarketOrderRequest(
+            symbol=config_manager.TARGET_SYMBOL,
+            qty=1,
+            side=OrderSide.SELL,
+            time_in_force=TimeInForce.GTC,
+        ),
+        config_manager.TARGET_SYMBOL,
+        lot_mark_price,
+        context="New Short Entry",
+    )
+    if order:
+        result["submitted_short_count"] = 1
+        result["order"] = order
+        result["action_logs"].append("✅ NEW SHORT ORDER SUBMITTED")
+        result["report_reasons"].append(
+            f"SELL entry submitted | {overall_reason}"
+        )
+    else:
+        result["action_logs"].append(
+            "⚠️ New SELL order rejected; broker state reloaded from Alpaca."
+        )
+        result["submission_blocked"] = True
+    return result
+
 # ------------------------------------------------------------------ #
 #  Market data fetching
 # ------------------------------------------------------------------ #
@@ -903,59 +1010,35 @@ async def trading_loop(app):
                     has_open_orders = len(open_orders) > 0
                     open_orders_summary = summarize_open_orders(open_orders)
 
-                # -- New entry (BUY) --
-                current_side = get_position_side(ledger)
+                # -- New entry (BUY / SELL) --
                 if (not has_open_orders and not submission_blocked and not pnl_sanity_blocked
-                        and new_trade_action == "BUY"):
-                    if submitted_close_count > 0:
-                        action_logs.append(
-                            "⏭ BUY skipped: a close was already submitted this "
-                            "cycle; wait for the next bar before re-entry."
-                        )
-                    elif (len(ledger) < bot_state["max_positions"]
-                          and current_side in {None, "BUY"}):
-                        entry_context = "Scalp Entry" if fast_path_trade else "New Entry"
-                        order = await safe_submit_order(
-                            app,
-                            MarketOrderRequest(
-                                symbol=TARGET_SYMBOL,
-                                qty=1,
-                                side=OrderSide.BUY,
-                                time_in_force=TimeInForce.GTC,
-                            ),
-                            TARGET_SYMBOL, lot_mark_price,
-                            context=entry_context,
-                        )
-                        if order:
-                            submitted_buy_count += 1
-                            if fast_path_trade:
-                                action_logs.append("⚡ SCALP LONG ORDER SUBMITTED")
-                                report_reasons.append(
-                                    f"SCALP BUY entry submitted | {overall_reason}"
-                                )
-                                asyncio.create_task(
-                                    _notify_scalp_execution(
-                                        app,
-                                        order,
-                                        lot_mark_price,
-                                        ai_payload,
-                                        atr_value,
-                                    )
-                                )
-                            else:
-                                action_logs.append("✅ NEW LONG ORDER SUBMITTED")
-                                report_reasons.append(
-                                    f"BUY entry submitted | {overall_reason}"
-                                )
-                        else:
-                            action_logs.append(
-                                "⚠️ New BUY order rejected; broker state "
-                                "reloaded from Alpaca."
+                        and new_trade_action in {"BUY", "SELL"}):
+                    entry_result = await _submit_new_entry_order(
+                        app,
+                        new_trade_action,
+                        ledger,
+                        lot_mark_price,
+                        overall_reason,
+                        decision_context.get("entry_rule_snapshot", {}),
+                        submitted_close_count,
+                        bot_state["max_positions"],
+                        fast_path_trade=fast_path_trade,
+                    )
+                    submitted_buy_count += entry_result["submitted_buy_count"]
+                    submitted_short_count += entry_result["submitted_short_count"]
+                    action_logs.extend(entry_result["action_logs"])
+                    report_reasons.extend(entry_result["report_reasons"])
+                    submission_blocked = submission_blocked or entry_result["submission_blocked"]
+
+                    if submitted_buy_count > 0 and fast_path_trade:
+                        asyncio.create_task(
+                            _notify_scalp_execution(
+                                app,
+                                entry_result["order"],
+                                lot_mark_price,
+                                ai_payload,
+                                atr_value,
                             )
-                            submission_blocked = True
-                    elif current_side not in {None, "BUY"}:
-                        action_logs.append(
-                            "⏭ BUY skipped: close opposite-side lots first."
                         )
 
                 if (submitted_buy_count > 0 or submitted_short_count > 0

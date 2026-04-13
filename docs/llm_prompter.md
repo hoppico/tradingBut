@@ -28,8 +28,9 @@ Parsing helpers
 - **parse_ai_payload / fallback_parse_ai_payload**: primary and fallback
   parsing paths, returning a sanitized dict.
 - **sanitize_ai_payload / ensure_all_open_lots_are_evaluated**: normalise
-  actions, enforce the current `USO` long-only conversions, and guarantee
-  every open lot is present in `manage_open_positions`.
+  actions, keep SELL recommendations only when shorting is enabled by config,
+  and guarantee every open lot is present in `manage_open_positions`. Final
+  broker gating happens later in deterministic enforcement.
 
 get_ai_decision (async)
 - Builds the large prompt (market context, ledger, scorecard, LOT snapshots),
@@ -44,12 +45,12 @@ Important notes
   `call_llm`.
 - `OLLAMA_MODEL` is the canonical local-model setting; `LLM_MODEL=local` is
   retained only as a backwards-compatible alias.
-- The AI decision schema now accepts `SELL` as a valid `new_trade_decision`.
-  Parsed SELL recommendations are sanitised by `sanitize_ai_payload` and may
-  be coerced to `HOLD` depending on runtime configuration and broker
-  shortability. By default the repository maintains a conservative long-only
-  stance for `USO`, but short entries can be enabled via
-  `config_manager.bot_state['enable_shorts']` or static feature flags.
+- The AI decision schema accepts `SELL` as a valid `new_trade_decision`.
+  The base prompt is now side-aware for both long and short lots, but it ties
+  fresh SELL recommendations to the authoritative `sell_hard_blocked` and
+  `short_entries_available` fields from the cycle snapshot. Parsed SELL
+  recommendations are still downgraded to `HOLD` when shorting is disabled by
+  configuration before enforcement runs.
 
 Testing tips
 - Mock `ollama.chat` and `genai.Client.models.generate_content` to verify
