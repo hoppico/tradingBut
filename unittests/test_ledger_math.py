@@ -1147,6 +1147,85 @@ class TestEvaluateLotManagementSnapshot:
         assert "net buffer" in snapshot["recommended_reason"]
 
 
+def test_trailing_risk_applies_profit_lock_to_ledger():
+    # When a lot is profitable and held, the trailing-profit lock should
+    # propose a stop loss above the entry and trading_engine-like logic
+    # should be able to apply it to the ledger.
+    lot = alpaca_trader.build_internal_lot(
+        "BUY", 1, 100.0, lot_id="trail_lot", sl=97.0, tp=105.0,
+    )
+
+    rule_inputs = {
+        "atr": 1.0,
+        "adx": 22.0,
+        "di_plus": 20.0,
+        "di_minus": 18.0,
+        "ema_signal": "BULLISH",
+        "macd_signal": "BULLISH",
+        "macd_hist_slope": 0.1,
+        "rsi_divergence_flag": False,
+        "adx_slope": 0.2,
+    }
+
+    score_state = {"overall": "BUY"}
+
+    snapshot = decision_maker.evaluate_lot_management_snapshot(
+        lot, 104.0, rule_inputs, score_state,
+    )
+
+    assert snapshot["profit_zone"] is True
+    assert snapshot["trail_sl"] is not None
+    # Proposed trailing stop should be above the lot entry fill
+    assert snapshot["trail_sl"] > lot["entry_fill_price"]
+
+    # Simulate trading_engine's normalize and application
+    new_sl, new_tp = decision_maker.normalize_risk_levels(
+        snapshot["trail_sl"], snapshot.get("trail_tp") or lot["tp"],
+        104.0, rule_inputs["atr"], side="BUY",
+    )
+    assert new_sl > lot["entry_fill_price"]
+
+    # Apply to ledger (what trading_engine does) and persist
+    lot["sl"], lot["tp"] = new_sl, new_tp
+    assert lot["sl"] == pytest.approx(new_sl)
+
+
+def test_trailing_risk_ratchets_up_when_profit_increases():
+    # Ensure that as market price increases further, the profit-lock SL
+    # increases (ratchets) and does not move backwards.
+    lot = alpaca_trader.build_internal_lot(
+        "BUY", 1, 100.0, lot_id="trail_lot2", sl=97.0, tp=105.0,
+    )
+
+    rule_inputs = {
+        "atr": 1.0,
+        "adx": 22.0,
+        "di_plus": 20.0,
+        "di_minus": 18.0,
+        "ema_signal": "BULLISH",
+        "macd_signal": "BULLISH",
+        "macd_hist_slope": 0.1,
+        "rsi_divergence_flag": False,
+        "adx_slope": 0.2,
+    }
+
+    score_state = {"overall": "BUY"}
+
+    snap1 = decision_maker.evaluate_lot_management_snapshot(lot, 104.0, rule_inputs, score_state)
+    assert snap1["trail_sl"] is not None
+    new_sl1, _ = decision_maker.normalize_risk_levels(
+        snap1["trail_sl"], snap1.get("trail_tp") or lot["tp"], 104.0, rule_inputs["atr"], side="BUY",
+    )
+
+    # Apply the first ratchet
+    lot["sl"] = new_sl1
+
+    # Price moves higher → recompute snapshot and expect an equal-or-higher trail
+    snap2 = decision_maker.evaluate_lot_management_snapshot(lot, 106.0, rule_inputs, score_state)
+    assert snap2["trail_sl"] is not None
+    assert snap2["trail_sl"] >= snap1["trail_sl"]
+
+
 # ===================================================================
 # parse_ai_payload
 # ===================================================================

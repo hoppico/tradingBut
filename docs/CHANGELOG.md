@@ -42,3 +42,13 @@
   - The module no longer invokes the Gemini/GenAI client for news sentiment
     analysis; the legacy function name is preserved for compatibility.
   - Updated unit tests and documentation to reflect the Ollama-based path.
+
+- 2026-04-13: Trailing profit-lock and SL ratchet behaviour
+  - `decision_maker.get_profit_lock_stop_loss` computes an elevated stop
+    that sits above a lot's entry once the lot is profitable; this protects
+    winners by guaranteeing a breakeven-plus exit on sudden reversals.
+  - `trading_engine` applies `trail_sl` returned in the lot snapshot each
+    cycle, and `apply_lot_risk_levels` enforces a strict ratchet so raised
+    SLs are never loosened by later automation or AI suggestions.
+  - Added unit tests validating trailing SL application and ratcheting
+    behaviour: `unittests/test_ledger_math.py`.

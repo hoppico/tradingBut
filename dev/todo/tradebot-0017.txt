@@ -1,1 +1,0 @@
-In this ticket, I ask you please to read all the python files in src/ directory. Then read all the documentations in docs/. Then rewrite/modify all the documentations based on the python files.

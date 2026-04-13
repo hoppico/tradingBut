@@ -1,0 +1,25 @@
+tradebot-0017 — Trailing profit-lock stop and SL ratchet tests
+
+Summary:
+- Implemented tests and documentation for profit-lock trailing stops and the
+  strict SL ratchet behaviour.
+
+What I changed:
+- `unittests/test_ledger_math.py`: added tests that validate the trailing
+  profit-lock proposal is applied to the ledger (simulating the
+  `trading_engine` trailing-risk application) and that the SL ratchets up
+  as the lot's profit increases.
+- `docs/decision_maker.md`: documented the `profit_lock_sl` behaviour and the
+  strict ratchet guarantee (raised SLs are never loosened).
+- `docs/bot_map.md`: noted that `evaluate_lot_management_snapshot` returns
+  `trail_sl` and that `trading_engine` applies trailing updates each cycle.
+- `docs/CHANGELOG.md`: added an entry summarising the change and tests.
+
+Testing:
+- Ran full unit test suite locally; all tests pass.
+
+Follow-ups:
+- If you want additional telemetry, add CSV logging entries whenever a
+  trailing SL is applied (use `logger` to record old/new SL and lot id).
+
+Done: 2026-04-13

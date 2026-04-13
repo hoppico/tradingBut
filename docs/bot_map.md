@@ -29,6 +29,10 @@ Decision & execution flow
    - Else → `llm_prompter.get_ai_decision` (LLM path)
 5. The resulting payload is enforced by `decision_maker.enforce_ai_trade_decision`.
 6. Orders are submitted through `alpaca_trader.safe_submit_order`.
+ - Trailing-stop application: `evaluate_lot_management_snapshot` returns
+   `trail_sl`/`trail_tp` values for profitable lots; `trading_engine` applies
+   those trailing updates to the ledger each cycle to lock gains (strict
+   ratchet: once raised, SLs are never loosened).
 
 LLM provider selection
 - Centralised in `llm_prompter.call_llm`.

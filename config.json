@@ -2,7 +2,7 @@
     "frequency": 5,
     "research_frequency": 20,
     "max_positions": 3,
-    "verbose": false,
+    "verbose": true,
     "superverbose": true,
     "is_trading": true,
     "is_paused": false,

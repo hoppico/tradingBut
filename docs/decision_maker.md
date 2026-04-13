@@ -32,6 +32,12 @@ Important notes
   this repo currently treats new `SELL` trade decisions as invalid entries.
 - Public functions are designed to be called from the trading loop; many
   helpers expect ledger objects to conform to the internal lot shape.
+ - Trailing profit protection: when a lot moves into the profit zone, the
+   module computes a `profit_lock_sl` that sits above the original entry
+   price (a breakeven-plus buffer). The trading engine applies the
+   snapshot's `trail_sl` to the local ledger each cycle so winners are
+   protected. Once a profitable stop is raised, the ratchet is strict — the
+   stop will never be loosened by subsequent automation or AI suggestions.
 
 Testing tips
 - Unit-test `evaluate_lot_management_snapshot` and `enforce_ai_trade_decision`
