@@ -108,7 +108,9 @@ Feature flags and symmetric SELL handling
 - `ENABLE_SHORTS_ON_STRONG_SELL` (default False): when enabled, the
   enforcement layer may force a fresh `SELL` entry when the SIGNAL SCORECARD
   is `STRONG SELL`, but only after the cycle snapshot confirms the asset is
-  borrowable for new shorts.
+  borrowable for new shorts. Note: by default the bot is long-only and
+  short entries are disabled in the runtime configuration unless explicitly
+  enabled in `config.json`.
 
 - `ALLOW_STRONG_BUY_OVERRIDE_HARD_BLOCKS` (default False): when enabled,
   a `STRONG BUY` scorecard can optionally override deterministic buy hard

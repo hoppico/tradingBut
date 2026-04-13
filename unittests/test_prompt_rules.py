@@ -19,7 +19,7 @@ def test_llm_prompt_contains_loss_zone_close_rule():
 def test_llm_prompt_contains_atr_tp_sentence():
     src = inspect.getsource(llm_prompter.get_ai_decision)
     assert "Strictly respect the calculated ATR-based TP for new entries" in src
-    assert "For new SELL: sl = price +" in src
+    assert "For new BUY: sl = price -" in src
 
 
 def test_llm_prompt_contains_htf_filtering():
@@ -29,11 +29,11 @@ def test_llm_prompt_contains_htf_filtering():
 
 def test_llm_prompt_contains_scorecard_close_instruction():
     src = inspect.getsource(llm_prompter.get_ai_decision)
-    assert "primary signal to cut losses or take profits early on BUY lots" in src
-    assert "bidirectional lot book" in src
+    assert "LONG-ONLY" in src
+    assert "focus on managing existing BUY lots" in src
 
 
 def test_llm_prompt_contains_sell_gate_instruction():
     src = inspect.getsource(llm_prompter.get_ai_decision)
-    assert 'new_trade_decision can ONLY be "BUY", "SELL", or "HOLD"' in src
-    assert 'Output "SELL" only when sell_hard_blocked is false.' in src
+    assert 'new_trade_decision can ONLY be "BUY" or "HOLD"' in src
+    assert 'Output "SELL" is forbidden' in src

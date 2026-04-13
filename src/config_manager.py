@@ -64,7 +64,11 @@ DEFAULT_CONFIG = {
     # Runtime toggle: allow the bot to open new short entries when True.
     # Default True to permit short-capable strategies; individual
     # deployments may flip this to False in config.json.
-    "enable_shorts": True,
+    # Runtime toggle: allow the bot to open new short entries when True.
+    # Default: False because some deployments and brokers do not support
+    # shorting the target instrument (USO). Change this to True in
+    # `config.json` only if your broker and strategy explicitly support shorts.
+    "enable_shorts": False,
     "llm_engine": "local"
 }
 

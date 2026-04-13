@@ -108,10 +108,13 @@ Key runtime features and safety guards
   market price so the loop never stalls.
 - Shorting gates: configuration includes a runtime toggle `enable_shorts`
   (in `config_manager.bot_state`) and static flags (`ENABLE_SHORTS`,
-  `ENABLE_SHORTS_ON_STRONG_SELL`). `decision_maker` resolves broker
-  borrowability into `short_entries_available` and
-  `short_entries_status_reason` before allowing new short entries. Both the
-  LLM prompt and the execution branch consume those same fields.
+  `ENABLE_SHORTS_ON_STRONG_SELL`). By default the bot runs long-only
+  (`enable_shorts` defaults to False); to enable short entries set
+  `enable_shorts: true` in `config.json` and ensure your broker permits
+  shorting. `decision_maker` resolves broker borrowability into
+  `short_entries_available` and `short_entries_status_reason` before
+  allowing new short entries. Both the LLM prompt and the execution branch
+  consume those same fields.
 - LLM resilience: `llm_prompter` includes robust json extraction and numeric
   expression evaluation, plus a fallback field-extraction parser when JSON
   parsing fails.

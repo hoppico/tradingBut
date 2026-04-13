@@ -1,0 +1,24 @@
+tradebot-0004 - tradebot-0004
+
+Description:
+Since Short position is not available, make sure the rules are set in the way that the main LLM will not order shorting positions. Rewrite the rules in this regards.
+Then Update tests, run all the tests and make sure all of them are passed.
+Update documentations, all.
+
+Changelog:
+- 2026-04-13: Modified `src/llm_prompter.py` — updated the main LLM prompt to LONG-ONLY mode.
+  - The prompt now explicitly forbids new short SELL entries and instructs the model to only return `BUY` or `HOLD` for new entries.
+  - Added a LONG-ONLY override block and adjusted RULES and OUTPUT FORMAT accordingly.
+
+- 2026-04-13: Restored and ensured module-level helpers and schema in `src/llm_prompter.py` are present (gemini client init, `DECISION_RESPONSE_SCHEMA`, `resolve_llm_target`, helpers used by LLM calls).
+
+- 2026-04-13: Updated tests:
+  - `unittests/test_prompt_rules.py` updated to reflect LONG-ONLY prompt expectations.
+
+- 2026-04-13: Updated docs:
+  - `docs/bot_map.md` updated to state that `enable_shorts` defaults to False and shorts must be explicitly enabled in `config.json`.
+
+- 2026-04-13: Ran full test suite: `pytest` → 270 passed.
+
+Notes:
+- This ticket enforces long-only behavior at the LLM prompt layer; the deterministic enforcement layer in `decision_maker` also maps SELL outputs to HOLD when short entries are disabled.
