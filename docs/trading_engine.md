@@ -23,7 +23,7 @@ Key functions & concepts
 Important notes
 - The loop respects `config_manager.bot_state` flags (is_paused, is_trading,
   max_positions, frequency, research_frequency).
-  - **Shorting toggle:** runtime `bot_state['enable_shorts']` (default True) controls
+  - **Shorting toggle:** runtime `bot_state['enable_shorts']` (default False) controls
     whether the engine will allow new short entries. `build_cycle_decision_context`
     now resolves broker borrowability once per cycle and stores the result in
     `entry_rule_snapshot`; the prompt, enforcement layer, and the execution

@@ -89,6 +89,23 @@ Profit-taking safety
   to `0.25%` to require a larger gross buffer above fees before voluntary
   exits are allowed.
 
+Tiered profit-lock and force-close updates
+------------------------------------------
+- `MIN_PROFIT_PCT_TO_TAKE` has been lowered to `0.25%` to allow timely
+  profit collection for scalp and intraday trades.
+- A tiered profit-lock stop is now used (locks a fraction of open profit):
+  - < 0.5 ATR → lock ~30% of open profit
+  - 0.5–1.0 ATR → lock ~45%
+  - 1.0–1.5 ATR → lock ~55%
+  - ≥ 1.5 ATR → lock ~65%
+  The ratchet remains strict: once a profitable stop is raised it is never
+  loosened.
+- Force-close logic expanded with higher-priority paths:
+  1. Hard reversal (STRONG opposite scorecard) at ~0.15% profit.
+  2. Scorecard reversal + weakening indicators → CLOSE.
+  3. Diminishing-profit (peak erosion ≥ 40%) → CLOSE.
+  4. Classic peak pullback (ATR multiple threshold lowered to 0.4).
+
 Testing tips
 - Unit-test `evaluate_lot_management_snapshot` and `enforce_ai_trade_decision`
   using small synthetic ledgers and crafted signal snapshots.

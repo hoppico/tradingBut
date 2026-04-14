@@ -20,12 +20,12 @@ Important notes
   to other modules.
 - `bot_state` is eagerly loaded from disk which simplifies runtime access but
   means tests should isolate or patch the file paths when needed.
- - **Shorting toggle**: `DEFAULT_CONFIG` now contains `"enable_shorts": True`.
+ - **Shorting toggle**: `DEFAULT_CONFIG` contains `"enable_shorts": False` by default.
    This runtime flag (`bot_state['enable_shorts']`) lets deployments opt into
-   opening new short entries; tests and operators can flip it without
-   changing module-level constants. The repository also exposes static
-   feature flags (`ENABLE_SHORTS`, `ENABLE_SHORTS_ON_STRONG_SELL`) for
-   backwards-compatible gating.
+   opening new short entries when explicitly enabled; tests and operators can
+   flip it without changing module-level constants. The repository also
+   exposes static feature flags (`ENABLE_SHORTS`, `ENABLE_SHORTS_ON_STRONG_SELL`)
+   for backwards-compatible gating.
 
 Usage
 ```

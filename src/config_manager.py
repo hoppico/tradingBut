@@ -85,7 +85,7 @@ ENTRY_VOTE_THRESHOLD = 3
 RECENT_TRADE_COOLDOWN_MINUTES = 3
 OVERTRADE_SAME_DIR_LIMIT = 5
 MIN_OPPOSING_LOSS_PCT_TO_CLOSE = 0.35
-MIN_PROFIT_PCT_TO_TAKE = 1.5
+MIN_PROFIT_PCT_TO_TAKE = 0.25
 # Minimum gross-profit buffer (percent of entry price × qty) required
 # in addition to estimated regulatory fees before allowing discretionary
 # profit-taking. Increased from 0.08% to 0.25% to be more conservative

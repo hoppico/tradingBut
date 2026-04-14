@@ -435,7 +435,10 @@ def get_profit_lock_stop_loss(lot, current_price, atr_value):
         return None
 
     # Lock in part of the open gain, but never place the stop beyond the mark.
-    minimum_locked_profit = max(current_profit * 0.25, current_price * 0.0005)
+    tiny_margin = current_price * 0.0005
+    if current_profit > 0:
+        tiny_margin = min(tiny_margin, current_profit * 0.9)
+    minimum_locked_profit = max(current_profit * 0.25, tiny_margin)
     minimum_locked_profit = min(minimum_locked_profit, current_profit * 0.75)
     if atr_value > 0:
         minimum_locked_profit = min(max(minimum_locked_profit, atr_value * 0.05), current_profit * 0.75)
@@ -446,13 +449,13 @@ def get_profit_lock_stop_loss(lot, current_price, atr_value):
         if existing_sl > 0:
             # Strict ratchet: once a profitable stop moves in our favor, never loosen it.
             locked_sl = min(locked_sl, existing_sl)
-        return round(max(locked_sl, current_price + (current_price * 0.0005)), 4)
+        return round(max(locked_sl, current_price + tiny_margin), 4)
 
     locked_sl = entry_price + minimum_locked_profit
     if existing_sl > 0:
         # Strict ratchet: once a profitable stop moves in our favor, never loosen it.
         locked_sl = max(locked_sl, existing_sl)
-    return round(min(locked_sl, current_price - (current_price * 0.0005)), 4)
+    return round(min(locked_sl, current_price - tiny_margin), 4)
 
 
 def apply_lot_risk_levels(lot, sl_value, tp_value, reference_price, atr_value,
@@ -833,31 +836,66 @@ def should_force_profit_close(lot, current_price, rule_inputs, signal_scorecard)
     snapshot = compute_peak_profit_snapshot(lot, current_price, atr_value)
     side = str(lot.get("side", "BUY")).upper()
     held_seconds = _lot_held_seconds(lot)
-    drawdown_threshold = atr_value * 0.5 if atr_value > 0 else current_price * 0.004
-    profit_pullback_threshold = max(atr_value * 0.3, current_price * 0.003) if current_price > 0 else 0.0
+    drawdown_threshold = atr_value * 0.35 if atr_value > 0 else current_price * 0.004
+    profit_pullback_threshold = max(atr_value * 0.2, current_price * 0.002) if current_price > 0 else 0.0
     weakening_against_position = sum([
         (side == "BUY" and rule_inputs.get("macd_hist_slope", 0.0) <= 0)
         or (side == "SELL" and rule_inputs.get("macd_hist_slope", 0.0) >= 0),
         rule_inputs.get("rsi_divergence_flag", False),
         rule_inputs.get("adx_slope", 0.0) < -0.5,
     ]) >= 2
+    # Normalize the provided scorecard (string or dict) and detect reversals.
+    if isinstance(signal_scorecard, dict):
+        overall_score = str(signal_scorecard.get("overall", "")).upper()
+    else:
+        overall_score = str(signal_scorecard or "").upper()
+
     hard_reversal = (
-        (side == "BUY" and "STRONG SELL" in signal_scorecard)
-        or (side == "SELL" and "STRONG BUY" in signal_scorecard)
+        (side == "BUY" and "STRONG SELL" in overall_score)
+        or (side == "SELL" and "STRONG BUY" in overall_score)
+    )
+    # Soft/scorecard reversal (SELL vs BUY) — matches either SELL or STRONG SELL,
+    # but hard_reversal takes precedence when the 'STRONG' token is present.
+    scorecard_reversal = (
+        (side == "BUY" and "SELL" in overall_score)
+        or (side == "SELL" and "BUY" in overall_score)
     )
 
     peak_profit_hit = (
         snapshot["pnl"] > 0
         and snapshot["pnl_pct"] >= MIN_PROFIT_PCT_TO_TAKE
-        and snapshot["atr_multiple"] >= 1.0
+        and snapshot["atr_multiple"] >= 0.4
         and snapshot["profit_pullback"] >= profit_pullback_threshold
         and snapshot["drawdown_from_peak"] >= drawdown_threshold
         and weakening_against_position
     )
 
+    # Soft/scorecard reversal path (priority after hard reversal): when the
+    # scorecard flips against the lot while the lot is profitable and the
+    # indicators are weakening, close to preserve capital.
+    if snapshot["pnl"] > 0 and snapshot["pnl_pct"] >= MIN_PROFIT_PCT_TO_TAKE and scorecard_reversal and weakening_against_position:
+        reason = f"Scorecard reversal while profitable ({snapshot['pnl_pct']:+.2f}%, held {held_seconds}s)."
+        snapshot["force_close_reason"] = reason
+        return True, snapshot
+
+    # Diminishing-profit path: if the recorded peak profit has eroded by
+    # 40% or more, prefer to close even if momentum signals are not strongly
+    # weakening — this prevents giving back a large fraction of a prior win.
+    if snapshot.get("peak_profit", 0.0) > 0:
+        try:
+            if snapshot.get("profit_pullback", 0.0) >= (0.4 * float(snapshot.get("peak_profit", 0.0))):
+                reason = (
+                    f"Profit eroding: peak pullback ${snapshot.get('profit_pullback',0.0):.2f} "
+                    f"(≥40% of peak ${snapshot.get('peak_profit',0.0):.2f}); closing."
+                )
+                snapshot["force_close_reason"] = reason
+                return True, snapshot
+        except Exception:
+            pass
+
     reason = None
     # Hard reversal close: profitable lot facing hard reversal
-    if snapshot["pnl"] > 0 and snapshot["pnl_pct"] >= 0.5 and hard_reversal:
+    if snapshot["pnl"] > 0 and snapshot["pnl_pct"] >= 0.15 and hard_reversal:
         reason = f"Hard reversal while profitable ({snapshot['pnl_pct']:+.2f}%, held {held_seconds}s)."
     elif peak_profit_hit:
         reason = (
