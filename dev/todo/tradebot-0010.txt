@@ -1,1 +1,0 @@
-Per each open lot which is decided to hold, after you report in Telegram, just add some phrases about the expectation of the market. You can request in the main prompt to do it for every lot which is being decided. Then show that for each open lot in the Telegram message.

@@ -481,6 +481,7 @@ async def route_trade_decision(app, lot_mark_price, tech, news_txt, news_raw,
                     "action": "HOLD",
                     "sl": coerce_float(lot.get("sl", 0.0), 0.0),
                     "tp": coerce_float(lot.get("tp", 0.0), 0.0),
+                    "expectation": "",
                 }
                 for lot in ledger or []
             }
@@ -1104,6 +1105,13 @@ async def trading_loop(app):
                         lot_pnl_snapshot = get_unrealized_pnl_snapshot(
                             lot, latest_summary_price, broker_position_snapshot,
                         )
+                        # Pull the AI-provided expectation string for this lot
+                        managed_entry = managed_lots.get(lot.get('id')) or managed_lots.get(str(lot.get('id')))
+                        rec_action = (managed_entry.get('action') if isinstance(managed_entry, dict) else None)
+                        expectation_text = None
+                        if rec_action and str(rec_action).upper() == 'HOLD':
+                            expectation_text = (managed_entry.get('expectation') if isinstance(managed_entry, dict) else None)
+
                         lot_status_lines.append(format_lot_action_message(
                             lot,
                             action_label=action_label,
@@ -1117,6 +1125,7 @@ async def trading_loop(app):
                             note=(
                                 f"EntryFill: ${coerce_float(lot_pnl_snapshot.get('entry_price', 0.0), 0.0):.2f}"
                             ),
+                            expectation=expectation_text,
                         ))
 
                     actions_str = (

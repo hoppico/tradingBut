@@ -1,0 +1,35 @@
+tradebot-0010 - Add per-lot market expectation phrases in Telegram cycle messages
+
+Summary:
+Add a short, advisory one-line "expectation" for each open lot that the AI returns when the lot is recommended to HOLD, and display that expectation in the Telegram cycle summary next to the lot line.
+
+Rewritten ticket content:
+- Goal: Improve per-lot communication in Telegram cycle reports by including a concise market expectation for each open lot that the AI recommends to HOLD.
+- Requirements:
+  1. Update the LLM prompt to request an optional one-line "expectation" string for every open lot in `manage_open_positions` when appropriate (e.g., when action = "HOLD").
+  2. Extend the decision JSON schema to accept an optional `expectation` string per-lot and make parsing/sanitisation tolerant (trim long strings, fallback to empty string when absent).
+  3. Ensure `parse_ai_payload`, `fallback_parse_ai_payload`, and `sanitize_ai_payload` extract and preserve the `expectation` string.
+  4. Keep expectations advisory only — they must not be used to control execution logic; the deterministic enforcement layer should preserve them when it rewrites lot instructions but not rely on them.
+  5. Add plumbing to carry the per-lot expectation through enforcement → trading loop → Telegram formatter.
+  6. Modify Telegram formatting to display the expectation on the same lot line (e.g., `| Expectation: ...`) for held lots. If the AI omits the field, show nothing and behave as before.
+  7. Add a unit test to verify the Telegram formatter includes the expectation when provided.
+
+Changelog (what I implemented):
+- src/llm_prompter.py:
+  - Added `expectation` to `DECISION_RESPONSE_SCHEMA` and updated the prompt instructions to request a one-line market expectation per open lot.
+  - Extended `fallback_parse_ai_payload` to extract `expectation` and `sanitize_ai_payload` to include/trim a per-lot `expectation` string when present.
+  - Backfilled `expectation` when ensuring all open lots are evaluated.
+- src/decision_maker.py:
+  - When enforcement rewrites or forces lot instructions (CLOSE/HOLD/UPDATE), preserve any AI-provided `expectation` string so it propagates to the Telegram message.
+- src/trading_engine.py:
+  - Pulled AI-provided `expectation` for each lot when building the Telegram summary and passed it to the formatter when the lot's recommended action is HOLD.
+  - Ensured the volatile fast-path fallback includes an empty `expectation` field for schema consistency.
+- src/telegram_interface.py:
+  - `format_lot_action_message()` gained an optional `expectation` parameter and appends `| Expectation: ...` when provided.
+- unittests/test_telegram_interface.py:
+  - Added a test `test_format_lot_action_includes_expectation` asserting the formatter shows the expectation text when given.
+
+Tests:
+- Ran the full pytest suite locally: all tests passed (272 passed).
+
+Done: 2026-04-14

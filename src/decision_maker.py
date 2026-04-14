@@ -1621,6 +1621,7 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
                     "action": "HOLD",
                     "sl": managed.get(lot_id, {}).get("sl", lot.get("sl", 0.0)),
                     "tp": managed.get(lot_id, {}).get("tp", lot.get("tp", 0.0)),
+                    "expectation": managed.get(lot_id, {}).get("expectation", ""),
                 }
                 rejected_ai_closes.append(lot_id)
                 managed_action = "HOLD"
@@ -1631,6 +1632,7 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
                     "action": "HOLD",
                     "sl": managed.get(lot_id, {}).get("sl", lot.get("sl", 0.0)),
                     "tp": managed.get(lot_id, {}).get("tp", lot.get("tp", 0.0)),
+                    "expectation": managed.get(lot_id, {}).get("expectation", ""),
                 }
                 rejected_loss_closes.append(lot_id)
                 managed_action = "HOLD"
@@ -1789,7 +1791,12 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
             if snapshot.get("recommended_action") != "CLOSE":
                 continue
             if lot_id not in managed or managed[lot_id].get("action") != "CLOSE":
-                managed[lot_id] = {"action": "CLOSE", "sl": lot.get("sl", 0), "tp": lot.get("tp", 0)}
+                managed[lot_id] = {
+                    "action": "CLOSE",
+                    "sl": lot.get("sl", 0),
+                    "tp": lot.get("tp", 0),
+                    "expectation": managed.get(lot_id, {}).get("expectation", ""),
+                }
                 forced_any = True
         if forced_any:
             payload["manage_open_positions"] = managed

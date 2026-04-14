@@ -105,6 +105,7 @@ async def send_scalp_execution_alert(app, side, fill_price, sl, tp,
 def format_lot_action_message(lot, action_label, pnl_value, pnl_pct,
                               market_price=None, sl=None, tp=None,
                               fill_price=None, realized=False, note=None,
+                              expectation=None,
                               price_label=None, pnl_label=None):
     """Return a plain-text Telegram line describing one lot decision.
 
@@ -133,6 +134,10 @@ def format_lot_action_message(lot, action_label, pnl_value, pnl_pct,
         )
     if note:
         line += f" | {note}"
+    if expectation:
+        exp_str = str(expectation).strip()
+        if exp_str:
+            line += f" | Expectation: {exp_str}"
     return line
 
 

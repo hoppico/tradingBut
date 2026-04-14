@@ -54,6 +54,7 @@ DECISION_RESPONSE_SCHEMA = {
                     "action": {"type": "string", "enum": ["CLOSE", "HOLD", "UPDATE"]},
                     "sl": {"type": "number"},
                     "tp": {"type": "number"},
+                    "expectation": {"type": "string"},
                 },
                 "required": ["action", "sl", "tp"],
             },
@@ -351,10 +352,20 @@ def sanitize_ai_payload(payload, ledger, at_or_over_capacity):
             if action == 'UPDATE' and round(target_sl, 4) == round(current_sl, 4) and round(target_tp, 4) == round(current_tp, 4):
                 action = 'HOLD'
 
+            # Expectation: an advisory one-line market-expectation string
+            raw_expectation = action_data.get('expectation')
+            if raw_expectation is None:
+                expectation_str = ''
+            else:
+                expectation_str = str(raw_expectation).strip()
+                if len(expectation_str) > 400:
+                    expectation_str = expectation_str[:400]
+
             sanitized_positions[lot_id] = {
                 'action': action,
                 'sl': target_sl,
                 'tp': target_tp,
+                'expectation': expectation_str,
             }
 
     detailed_reasoning = normalize_reasoning_text(
@@ -385,6 +396,7 @@ def ensure_all_open_lots_are_evaluated(payload, ledger):
             'action': 'HOLD',
             'sl': coerce_float(lot.get('sl', 0.0), 0.0),
             'tp': coerce_float(lot.get('tp', 0.0), 0.0),
+            'expectation': '',
         })
     normalized_payload['manage_open_positions'] = managed_positions
     return normalized_payload
@@ -420,6 +432,7 @@ def fallback_parse_ai_payload(raw_text, ledger, at_or_over_capacity):
                 'action': extract_string_field(entry_body, 'action') or 'HOLD',
                 'sl': extract_numeric_field(entry_body, 'sl'),
                 'tp': extract_numeric_field(entry_body, 'tp'),
+                'expectation': extract_string_field(entry_body, 'expectation') or '',
             }
 
     return sanitize_ai_payload(payload, ledger, at_or_over_capacity)
@@ -727,8 +740,11 @@ Set "detailed_reasoning" to 3-4 specific sentences that cite the decisive scorec
     "new_trade_decision": "BUY" or "HOLD",
     "new_trade_sl": <float>,
     "new_trade_tp": <float>,
+    # For any open lot that you choose to HOLD, include an optional one-line
+    # advisory phrase in the field "expectation" describing the short-term
+    # market expectation (e.g. "Expectation: likely retest VWAP; watching for momentum").
     "manage_open_positions": {{
-                "<lot_id>": {{"action": "CLOSE" or "HOLD" or "UPDATE", "sl": <float>, "tp": <float>}}
+                "<lot_id>": {{"action": "CLOSE" or "HOLD" or "UPDATE", "sl": <float>, "tp": <float>, "expectation": "<one-line expectation>"}}
     }},
         "reason": "<One-sentence summary>",
         "detailed_reasoning": "<2-3 sentences with the actual trade logic and lot-management explanation>"
