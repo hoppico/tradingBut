@@ -1,3 +1,0 @@
-In the sentiment analysis, we have several sentiment models.
-Please remove the one which is based on Gemma. It is slow, and I think it doesn't give use what we expect. Update the code accordingly.
-Update the unit tests as well.

@@ -1,14 +1,16 @@
 """
-sentiment_analyzer — FinBERT, local-news LLM, and sentiment-score parsing.
+sentiment_analyzer — FinBERT headline scoring and sentiment parsing.
 
 Responsibilities
 ~~~~~~~~~~~~~~~~
-* Initialise the FinBERT (ProsusAI/finbert) pipeline on first use.
-* Score a list of headlines via FinBERT (``get_sentiment_score``).
-* Analyse headlines via a local Ollama LLM (``get_local_news_llm_sentiment``).
-* Parse combined FinBERT + LLM + raw-headline signals into a structured
-  sentiment snapshot dict (``parse_sentiment_score``).
-* Detect USO contract-roll windows.
+- Initialise the FinBERT (ProsusAI/finbert) pipeline on first use.
+- Score a list of headlines via FinBERT (``get_sentiment_score``).
+- Parse FinBERT and raw-headline signals into a structured
+    sentiment snapshot dict (``parse_sentiment_score``).
+- Detect USO contract-roll windows.
+
+Only FinBERT is used for news sentiment in this module; legacy LLM
+providers (Gemma/local/Ollama) have been removed per tradebot-0026.
 
 Dependencies: ``config_manager``, ``utilities``, ``logger``.
 """
@@ -17,8 +19,6 @@ import os
 import re
 import asyncio
 from datetime import datetime, timedelta
-
-import ollama
 
 from src.config_manager import TARGET_SYMBOL
 from src.logger import logger
@@ -38,50 +38,7 @@ except ImportError:
 # ------------------------------------------------------------------ #
 
 FINBERT_MODEL_NAME = "ProsusAI/finbert"
-LOCAL_NEWS_LLM_MODEL = os.getenv('LOCAL_NEWS_LLM_MODEL', 'martain7r/finance-llama-8b:q4_k_m')
-GEMINI_LOG_COOLDOWN_SECONDS = 300
-# If the provider reports a non-positive retry delay (e.g. 0s), fall back
-# to this default cooldown so logging and behaviour remain meaningful.
-DEFAULT_GEMINI_RETRY_SECONDS = 10
 
-
-def _format_retry_seconds(seconds):
-    """Return a compact human-readable duration string."""
-    seconds = max(int(round(float(seconds))), 0)
-    minutes, remaining_seconds = divmod(seconds, 60)
-    if minutes <= 0:
-        return f"{remaining_seconds}s"
-    return f"{minutes}m {remaining_seconds}s"
-
-
-def _extract_gemini_retry_delay_seconds(error_text):
-    """Extract a Gemini retry delay in seconds from a provider error string."""
-    text = str(error_text or "")
-    retry_info_match = re.search(r"retryDelay'?:\s*'?(\d+)s", text, re.IGNORECASE)
-    if retry_info_match:
-        return max(int(retry_info_match.group(1)), 0)
-
-    retry_message_match = re.search(r"retry in\s+([0-9]+(?:\.[0-9]+)?)s", text, re.IGNORECASE)
-    if retry_message_match:
-        return max(int(round(float(retry_message_match.group(1)))), 0)
-
-    return 60
-
-
-def _is_gemini_quota_error(error_text):
-    """Return True when the Gemini error text represents quota exhaustion."""
-    text = str(error_text or "").upper()
-    return (
-        "RESOURCE_EXHAUSTED" in text
-        or "QUOTA EXCEEDED" in text
-        or "429" in text and "GENERATE_CONTENT" in text
-    )
-
-
-def _summarize_exception_message(error):
-    """Return a short single-line exception summary."""
-    first_line = str(error or "").strip().splitlines()[0] if str(error or "").strip() else "unknown error"
-    return first_line[:220]
 
 
 def _build_news_sentiment_prompt(headlines):
@@ -121,8 +78,6 @@ def _is_usable_llm_sentiment(sentiment_text):
 sentiment_pipe = None
 finbert_init_attempted = False
 finbert_error = None
-gemini_quota_cooldown_until = None
-gemini_quota_last_log_at = None
 
 
 # ------------------------------------------------------------------ #
@@ -200,166 +155,27 @@ def get_sentiment_score(headlines):
 #  Ollama content extraction
 # ------------------------------------------------------------------ #
 
-def extract_ollama_content(response):
-    """Extract the text content from various Ollama response shapes."""
-    if isinstance(response, dict):
-        return str(response.get('message', {}).get('content', '')).strip()
-
-    message = getattr(response, 'message', None)
-    if isinstance(message, dict):
-        return str(message.get('content', '')).strip()
-    if message is not None and hasattr(message, 'content'):
-        return str(message.content).strip()
-
-    return str(response).strip()
-
-
-# ------------------------------------------------------------------ #
-#  Local-news LLM sentiment (Ollama)
-# ------------------------------------------------------------------ #
-
-def get_local_news_llm_sentiment(headlines):
-    """Ask the local Ollama model for a sentiment summary of *headlines*."""
-    if not headlines:
-        return "Local News LLM Analysis: No news to analyze."
-
-    prompt = _build_news_sentiment_prompt(headlines)
-
-    try:
-        response = ollama.chat(
-            model=LOCAL_NEWS_LLM_MODEL,
-            messages=[{'role': 'user', 'content': prompt}],
-        )
-        content = extract_ollama_content(response)
-        if not content:
-            return "Local News LLM Analysis unavailable: empty response from model."
-        return content[:1500]
-    except Exception as e:
-        logger.error(f"Local news LLM analysis failed: {e}")
-        return f"Local News LLM Analysis unavailable: {e}"
-
-
-def get_gemini_news_llm_sentiment(headlines):
-    """Legacy-named provider path (kept for compatibility).
-
-    Historically this routed to a remote Gemini provider. Per
-    tradebot-0014, the news-sentiment provider in this module is now
-    implemented via the local Ollama client. The function name is
-    intentionally preserved so existing call sites need no change.
-    """
-    if not headlines:
-        return "Gemini News LLM Analysis: No news to analyze."
-
-    model = os.getenv('OLLAMA_MODEL', 'gemma4:e4b')
-    prompt = _build_news_sentiment_prompt(headlines)
-
-    try:
-        response = ollama.chat(
-            model=model,
-            messages=[{'role': 'user', 'content': prompt}],
-        )
-        content = extract_ollama_content(response)
-        if not content:
-            return "Gemma News LLM Analysis unavailable: empty response from model."
-        return content[:1500]
-    except Exception as e:
-        logger.error("Gemma news LLM analysis failed: %s", _summarize_exception_message(e))
-        return f"Gemma News LLM Analysis unavailable: {e}"
-
-
-def combine_news_llm_sentiments(provider_outputs):
-    """Select the strongest LLM sentiment result from concurrent providers.
-
-    The chosen payload remains parseable by ``parse_sentiment_score`` because we
-    keep the canonical 4-line sentiment format at the top of the returned text.
-    Supplemental provider notes are appended below those lines.
-    """
-    usable_outputs = [
-        (provider_name, output_text)
-        for provider_name, output_text in (provider_outputs or {}).items()
-        if not isinstance(output_text, Exception)
-        if _is_usable_llm_sentiment(output_text)
-    ]
-    if not usable_outputs:
-        return "Local News LLM Analysis unavailable: no sentiment LLM produced a usable result."
-
-    usable_outputs.sort(
-        key=lambda item: _extract_sentiment_confidence(item[1]),
-        reverse=True,
-    )
-    primary_provider, primary_output = usable_outputs[0]
-    if len(usable_outputs) == 1:
-        return primary_output
-
-    secondary_notes = [
-        f"Secondary {provider_name}: {output_text.splitlines()[0][:160]}"
-        for provider_name, output_text in usable_outputs[1:]
-    ]
-    return primary_output + "\n" + "\n".join(secondary_notes)
-
-
-async def get_news_llm_sentiments_async(headlines):
-    """Run all configured news-sentiment LLMs concurrently.
-
-    Each provider call runs in a worker thread so the event loop can keep doing
-    market-data work. ``asyncio.gather`` is coordinated via the helper in
-    ``llm_prompter`` to keep the fan-out reusable for other LLM workloads.
-    """
-    if not headlines:
-        return {
-            'local': "Local News LLM Analysis: No news to analyze.",
-            'gemini': "Gemma News LLM Analysis: No news to analyze.",
-        }
-
-    from src.llm_prompter import gather_llm_requests
-
-    provider_tasks = {
-        'local': asyncio.wait_for(
-            asyncio.to_thread(get_local_news_llm_sentiment, headlines),
-            timeout=90,
-        ),
-        'gemini': asyncio.wait_for(
-            asyncio.to_thread(get_gemini_news_llm_sentiment, headlines),
-            timeout=60,
-        ),
-    }
-    return await gather_llm_requests(provider_tasks)
-
-
 async def analyze_news_sentiment_async(headlines):
-    """Compute FinBERT and multi-LLM news sentiment concurrently.
+    """Compute FinBERT news sentiment only.
 
-    FinBERT and the LLMs are independent consumers of the same headline list,
-    so ``asyncio.gather`` lets them execute in parallel without shared-state
-    races. Each heavy call is isolated in its own worker thread.
+    The bot no longer uses the Gemma/local LLM provider for news sentiment
+    (see tradebot-0026). This helper runs FinBERT in a worker thread and
+    returns a placeholder LLM string so callers that expect a two-tuple
+    remain compatible.
     """
     if not headlines:
         return (
             "Sentiment Analysis: No news to analyze.",
-            "Local News LLM Analysis: No news to analyze.",
+            "Local News LLM Analysis: removed (FinBERT-only)",
         )
 
-    finbert_task = asyncio.create_task(asyncio.to_thread(get_sentiment_score, headlines))
-    llm_task = asyncio.create_task(get_news_llm_sentiments_async(headlines))
-    finbert_result, llm_results = await asyncio.gather(
-        finbert_task,
-        llm_task,
-        return_exceptions=True,
-    )
+    try:
+        finbert_result = await asyncio.to_thread(get_sentiment_score, headlines)
+    except Exception as e:
+        logger.error(f"FinBERT sentiment task failed: {e}")
+        finbert_result = f"Sentiment Analysis unavailable: {e}"
 
-    if isinstance(finbert_result, Exception):
-        logger.error(f"FinBERT sentiment task failed: {finbert_result}")
-        news_sentiment = f"Sentiment Analysis unavailable: {finbert_result}"
-    else:
-        news_sentiment = finbert_result
-
-    if isinstance(llm_results, Exception):
-        logger.error(f"News sentiment LLM fan-out failed: {llm_results}")
-        news_llm_sentiment = f"Local News LLM Analysis unavailable: {llm_results}"
-    else:
-        news_llm_sentiment = combine_news_llm_sentiments(llm_results)
-
-    return news_sentiment, news_llm_sentiment
+    return finbert_result, "Local News LLM Analysis: removed (FinBERT-only)"
 
 
 # ------------------------------------------------------------------ #

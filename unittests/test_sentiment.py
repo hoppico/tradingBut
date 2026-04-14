@@ -192,28 +192,8 @@ class TestParseSentimentRawNews:
         assert result["macro_shock"] is False
 
 
-# ------------------------------------------------------------------ #
-# Gemini quota/backoff behaviour tests
-# ------------------------------------------------------------------ #
-
-def test_ollama_error_returns_unavailable(monkeypatch):
-    import src.sentiment_analyzer as sa
-
-    # Simulate ollama.chat raising an exception
-    monkeypatch.setattr(sa.ollama, 'chat', lambda *a, **k: (_ for _ in ()).throw(Exception('connection refused')))
-
-    result = sa.get_gemini_news_llm_sentiment(["headline"])
-    assert "unavailable" in result.lower()
-
-
-def test_ollama_empty_response(monkeypatch):
-    import src.sentiment_analyzer as sa
-
-    # Simulate ollama.chat returning an empty message
-    monkeypatch.setattr(sa.ollama, 'chat', lambda *a, **k: {'message': {'content': ""}})
-
-    result = sa.get_gemini_news_llm_sentiment(["headline"])
-    assert "empty response" in result.lower()
+# Note: Gemma/local Ollama sentiment provider removed in tradebot-0026; tests
+# that exercised the prior Ollama/Gemma paths were removed accordingly.
 
 
 # ===================================================================

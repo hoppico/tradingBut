@@ -34,11 +34,8 @@ def _lot(lot_id="test_lot", side="BUY", entry=70.0, qty=1, sl=69.0, tp=72.0):
 
 @pytest.fixture(autouse=True)
 def _reset_gemini_quota_backoff():
-    sentiment_analyzer.gemini_quota_cooldown_until = None
-    sentiment_analyzer.gemini_quota_last_log_at = None
+    # Gemma/local quota backoff state removed in tradebot-0026; no-op fixture
     yield
-    sentiment_analyzer.gemini_quota_cooldown_until = None
-    sentiment_analyzer.gemini_quota_last_log_at = None
 
 
 # ===================================================================
@@ -90,70 +87,9 @@ class TestGetSentimentScoreMocked:
         assert "unavailable" in result.lower()
 
 
-# ===================================================================
-# get_local_news_llm_sentiment  —  Ollama mocked
-# ===================================================================
-
-class TestGetLocalNewsLlmSentiment:
-    def test_returns_content(self, monkeypatch):
-        fake_response = {
-            "message": {
-                "content": "Overall Sentiment: Bullish\nConfidence: 75\nKey Drivers: supply cut\nTrading Impact: positive"
-            }
-        }
-        monkeypatch.setattr(sentiment_analyzer.ollama, "chat", MagicMock(return_value=fake_response))
-        result = sentiment_analyzer.get_local_news_llm_sentiment(["Oil prices surge"])
-        assert "Bullish" in result
-
-    def test_empty_headlines(self):
-        result = sentiment_analyzer.get_local_news_llm_sentiment([])
-        assert "No news" in result
-
-    def test_ollama_failure(self, monkeypatch):
-        monkeypatch.setattr(sentiment_analyzer.ollama, "chat", MagicMock(side_effect=Exception("connection refused")))
-        result = sentiment_analyzer.get_local_news_llm_sentiment(["headline"])
-        assert "unavailable" in result.lower()
-
-
-class TestGetGeminiNewsLlmSentiment:
-    def test_ollama_error_logs_error_and_returns_unavailable(self, monkeypatch):
-        # Simulate ollama.chat failing and ensure we surface an "unavailable" result
-        monkeypatch.setattr(sentiment_analyzer.ollama, "chat", MagicMock(side_effect=Exception("connection refused")))
-        error_spy = MagicMock()
-        monkeypatch.setattr(sentiment_analyzer.logger, "error", error_spy)
-
-        result = sentiment_analyzer.get_gemini_news_llm_sentiment(["Oil prices surge"])
-
-        assert "unavailable" in result.lower()
-        assert error_spy.call_count == 1
-
-    def test_empty_headlines(self):
-        result = sentiment_analyzer.get_gemini_news_llm_sentiment([])
-        assert "no news" in result.lower()
-
-
-# ===================================================================
-# extract_ollama_content
-# ===================================================================
-
-class TestExtractOllamaContent:
-    def test_dict_response(self):
-        resp = {"message": {"content": "hello world"}}
-        assert sentiment_analyzer.extract_ollama_content(resp) == "hello world"
-
-    def test_object_response(self):
-        msg = MagicMock()
-        msg.content = "test content"
-        resp = MagicMock()
-        resp.message = msg
-        assert sentiment_analyzer.extract_ollama_content(resp) == "test content"
-
-    def test_plain_string(self):
-        assert sentiment_analyzer.extract_ollama_content("raw text") == "raw text"
-
-    def test_empty_content(self):
-        resp = {"message": {"content": ""}}
-        assert sentiment_analyzer.extract_ollama_content(resp) == ""
+# The legacy Ollama/Gemma-based sentiment providers were removed in
+# tradebot-0026. FinBERT remains the single news-sentiment provider and
+# the related Ollama helper tests have been removed accordingly.
 
 
 # ===================================================================

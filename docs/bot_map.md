@@ -24,8 +24,8 @@ Core orchestration
 - `technical_analysis.py`: compute indicators and assemble `rule_inputs` used
   by decision logic (RSI, MACD, ATR, Bollinger bands, VWAP, etc.).
 
-- `sentiment_analyzer.py`: fetch headlines and run FinBERT + local/remote
-  LLM-based sentiment analysis (now typically using an Ollama-based local LLM).
+ - `sentiment_analyzer.py`: fetch headlines and run FinBERT-only
+   sentiment analysis (legacy LLM providers removed in tradebot-0026).
 
 - `decision_maker.py`: deterministic rulebook. Computes the scorecard,
   per-lot snapshots, risk levels, scalp fast-path, and enforces AI

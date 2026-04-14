@@ -1,0 +1,36 @@
+tradebot-0026 - Remove Gemma/local news LLM from sentiment analysis
+
+In the sentiment analysis, we have several sentiment models.
+Please remove the one which is based on Gemma (whch was also called local or Gemini).
+Only we keep finbert. You may need later to update the main LLM prompt, because we will have only one sentiment analyzer.
+Update the unit tests as well accordingly.
+You may need to update the docs accordingly.
+
+--- Changelog (tradebot-0026)
+
+- Removed Gemma/local Ollama-based news-sentiment paths from
+  `src/sentiment_analyzer.py` (tradebot-0026):
+  - Deleted `get_local_news_llm_sentiment`, `get_gemini_news_llm_sentiment`,
+    helper extraction and multi-provider fan-out helpers.
+  - Removed Ollama import and Gemma-specific backoff/quoting helpers.
+  - Implemented a simplified `analyze_news_sentiment_async(headlines)` which
+    runs FinBERT (in a worker thread) and returns a placeholder LLM string
+    so existing callers remain compatible.
+
+- Tests updated:
+  - Removed unit tests that referenced the removed Ollama/Gemma helpers
+    (unittests/test_mocked_apis.py and unittests/test_sentiment.py).
+  - Replaced the gemini backoff fixture with a no-op to preserve autouse
+    behaviour during test collection.
+
+- Documentation:
+  - Updated `docs/sentiment_analyzer.md` to reflect FinBERT-only sentiment.
+  - Updated `docs/bot_map.md` to note removal of legacy LLM sentiment paths.
+
+- Validation:
+  - Ran full test-suite: `pytest` — all tests passed (290 passed).
+
+If further work is desired:
+- Follow-up ticket: re-introduce a single, well-defined LLM sentiment
+  provider (explicitly documented) and surface a runtime toggle (config)
+  to enable/disable it; include deterministic unit tests.
