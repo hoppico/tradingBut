@@ -1,1 +1,0 @@
-when an existing lot is underwater (in loss zone), but the market shows STRONG BUY, or Sculp buy, allow the bot to open positions. Make sure you have it in LLM Rules, as well as you have mechanisms in decision maker to apply it.

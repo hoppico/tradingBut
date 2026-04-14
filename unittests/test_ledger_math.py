@@ -1302,6 +1302,39 @@ class TestEnforceAiTradeDecision:
         assert result["new_trade_decision"] == "BUY"
         assert "loss-zone lots present" not in result["reason"]
 
+    def test_open_loss_zone_allows_new_buy_on_scalp(self):
+        # When the scalp fast-path signals a BUY (volatile fast-path), allow
+        # adding a fresh BUY even if an existing lot is currently in the
+        # loss zone. This mirrors the STRONG BUY override but is triggered by
+        # deterministic scalp execution (execution_mode = 'SCALP_FAST_PATH').
+        lot = _lot(lot_id="lot1", side="BUY")
+        payload = {
+            "new_trade_decision": "BUY",
+            "manage_open_positions": {
+                "lot1": {"action": "HOLD", "sl": lot["sl"], "tp": lot["tp"]},
+            },
+            "reason": "Scalp fast-path triggered.",
+            "execution_mode": "SCALP_FAST_PATH",
+            "llm_bypassed": True,
+        }
+
+        result = decision_maker.enforce_ai_trade_decision(
+            payload,
+            self._entry_snapshot(weighted_buy_ready=True, reversal_buy_setup=True),
+            [lot],
+            self._score_state("BUY"),
+            lot_management_snapshots={
+                "lot1": {
+                    "recommended_action": "HOLD",
+                    "loss_zone": True,
+                    "catastrophic_loss_close_allowed": False,
+                },
+            },
+        )
+
+        assert result["new_trade_decision"] == "BUY"
+        assert "loss-zone" not in result["reason"]
+
     def test_profit_lock_ratchet_rejects_lower_stop_from_ai(self):
         lot = _lot(lot_id="lot1", side="BUY", entry=100.0, sl=101.4, tp=104.0)
         payload = {

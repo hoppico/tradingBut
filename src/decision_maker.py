@@ -1694,7 +1694,11 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
     # Hard entry locks (buy_hard_blocked) still apply and will be enforced
     # further down in the authoritative_buy_bias branch.
     buy_blocked_by_loss_zone = False
-    if buy_layering_blocked and overall != "STRONG BUY" and (authoritative_buy_bias or payload.get("new_trade_decision") == "BUY"):
+    # Allow exceptions to the loss-zone buy-block when either the overall
+    # SIGNAL SCORECARD is STRONG BUY (existing behaviour) OR the scalp
+    # fast-path explicitly signals a BUY (execution_mode == 'SCALP_FAST_PATH').
+    scalp_override = str(payload.get("execution_mode", "")).upper() == "SCALP_FAST_PATH"
+    if buy_layering_blocked and not (overall == "STRONG BUY" or scalp_override) and (authoritative_buy_bias or payload.get("new_trade_decision") == "BUY"):
         payload["new_trade_decision"] = "HOLD"
         reason_notes.append(
             "BUY→HOLD: open loss-zone lots present ("

@@ -51,6 +51,11 @@ Recent changes
     strengthened the profit-lock SL ratchet: profitable lots receive a breakeven-plus
     stop that ratchets higher as profits increase and is never loosened while in
     the profit zone.
+  - tradebot-0008: Allow the bot to open new BUY entries even when an existing
+    lot is in the LOSS ZONE when either the SIGNAL SCORECARD is `STRONG BUY`
+    or when the volatile scalp fast-path actively signals a BUY (`execution_mode = SCALP_FAST_PATH`).
+    This adds a deterministic scalp override to the loss-zone layering guard
+    and documents the behaviour in LLM prompt rules.
 # Bot Map — Module relationships and data flow
 
 Overview

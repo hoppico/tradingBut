@@ -1,1 +1,36 @@
-[]
+[
+    {
+        "id": "manual_20cd85",
+        "side": "BUY",
+        "qty": 1,
+        "entry": 125.14,
+        "entry_fill_price": 125.14,
+        "entry_order_id": null,
+        "entry_price_source": "POSITION_AVG_RECONSTRUCTED",
+        "sl": 125.1373,
+        "tp": 128.8465,
+        "peak_price": 125.3,
+        "peak_profit": 0.1599999999999966,
+        "time": "2026-04-14 15:02:36",
+        "current_price": 124.6,
+        "current_price_source": "ALPACA_POSITION_CURRENT_PRICE",
+        "last_price_sync_at": "2026-04-14 15:05:02"
+    },
+    {
+        "id": "manual_90897d",
+        "side": "BUY",
+        "qty": 1,
+        "entry": 125.21,
+        "entry_fill_price": 125.21,
+        "entry_order_id": null,
+        "entry_price_source": "POSITION_AVG_RECONSTRUCTED",
+        "sl": 127.819,
+        "tp": 128.8465,
+        "peak_price": 125.1999,
+        "peak_profit": 0.0,
+        "time": "2026-04-14 15:02:49",
+        "current_price": 124.6,
+        "current_price_source": "ALPACA_POSITION_CURRENT_PRICE",
+        "last_price_sync_at": "2026-04-14 15:05:02"
+    }
+]

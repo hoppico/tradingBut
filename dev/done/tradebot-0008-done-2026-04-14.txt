@@ -1,0 +1,27 @@
+tradebot-0008 - Allow scalp/strong-buy overrides to loss-zone buy blocks
+
+Original ticket:
+when an existing lot is underwater (in loss zone), but the market shows STRONG BUY, or Sculp buy, allow the bot to open positions. Make sure you have it in LLM Rules, as well as you have mechanisms in decision maker to apply it.
+
+Changelog / Actions taken (2026-04-14):
+- Implemented deterministic scalp override in `src/decision_maker.py`:
+  - When open lots exist in the LOSS ZONE, the engine normally prevents
+    opening fresh BUYs. This now allows an exception when the payload
+    explicitly indicates a scalp fast-path BUY (`execution_mode = SCALP_FAST_PATH`),
+    in addition to the existing STRONG BUY override.
+- Updated LLM prompt guidance in `src/llm_prompter.py` to document the
+  scalp fast-path exception so model outputs and operators understand
+  when fresh entries can be allowed despite underwater lots.
+- Added a unit test in `unittests/test_ledger_math.py` to validate that a
+  `SCALP_FAST_PATH` BUY is permitted even with an open loss-zone lot.
+- Documented the change in `docs/bot_map.md`.
+
+Notes:
+- Behaviour is intentionally conservative: hard-entry locks (`buy_hard_blocked`)
+  still veto entries unless config allows STRONG BUY overrides. The scalp
+  override only bypasses the "do not layer over loss-zone lots" guard, and
+  otherwise scalp risk checks (spread, ATR, RSI, band-touch) still apply.
+- Suggested follow-up: consider making the scalp override configurable via
+  `config.json` so operators can enable/disable this layering exception.
+
+Done by: automated change (applied 2026-04-14)
