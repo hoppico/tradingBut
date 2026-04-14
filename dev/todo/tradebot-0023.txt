@@ -1,3 +1,0 @@
-Investigate and implement set of rules, as well as indicators, to make the bot profitable both in long, and sculping. Rewrite, re-order the rules, reviews the indicators, and mathematical technical analysis. Make sure they are not contradicting each other. Make sure profits are taken in a correct time, immediately because the profit taking is in priority.
-Make sure stop loss increases above the open price, as soon as the profit zone grows, and it is not decreasing afterwards.
-The aim is to collect profit or lock it if achievable.

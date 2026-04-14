@@ -1,0 +1,67 @@
+tradebot-0023 - Profit-taking priority overhaul and indicator alignment
+
+== Original Ticket ==
+Investigate and implement set of rules, as well as indicators, to make the bot profitable both in long, and sculping. Rewrite, re-order the rules, reviews the indicators, and mathematical technical analysis. Make sure they are not contradicting each other. Make sure profits are taken in a correct time, immediately because the profit taking is in priority.
+Make sure stop loss increases above the open price, as soon as the profit zone grows, and it is not decreasing afterwards.
+The aim is to collect profit or lock it if achievable.
+
+== Changelog ==
+
+### config_manager.py
+- `MIN_PROFIT_PCT_TO_TAKE` lowered from 1.5% to 0.25%.
+	The old 1.5% target equated to 12–22 ATR on USO 1-minute bars — effectively
+	unreachable for intraday and scalp trades. The new 0.25% aligns with the
+	scalp TP multiplier (1.5 ATR ≈ 0.06–0.17%) and permits timely profit
+	collection, resolving the main contradiction between the scalp engine and
+	the profit-taking threshold.
+
+### decision_maker.py — get_profit_lock_stop_loss
+- Replaced the flat 25% lock with a tiered profit-lock scheme that scales
+	with the profit measured in ATR-multiples:
+		< 0.5 ATR → 30% locked
+		0.5–1.0 ATR → 45% locked
+		1.0–1.5 ATR → 55% locked
+		≥ 1.5 ATR → 65% locked
+- Capped maximum lock at 80% of profit (leaves 20% buffer from price).
+- Removed the aggressive noise-cap (`current_price * 0.0005`) that was pushing
+	the stop below entry for small winners — directly violating the ticket
+	requirement that the SL must always sit above the open price once in profit.
+- Strict ratchet preserved: once a profitable stop is raised, it is never
+	loosened.
+
+### decision_maker.py — should_force_profit_close
+- Added four priority paths (in descending urgency):
+	1. Hard reversal (STRONG SELL for longs, STRONG BUY for shorts) at 0.15%\
+		 profit (lowered from 0.5%).
+	2. Soft reversal + weakening momentum: opposing scorecard with
+		 deteriorating MACD/RSI/ADX indicators.
+	3. Diminishing profit: peak has eroded by ≥ 40%, closing before the
+		 remaining gain vanishes.
+	4. Classic peak pullback (atr_multiple threshold lowered from 1.0 to 0.4).
+- Tightened drawdown/pullback thresholds for faster detection.
+
+### decision_maker.py — evaluate_lot_management_snapshot
+- Re-ordered profit-priority lot management:
+	- Scorecard reversal while profitable: CLOSE immediately (priority).
+	- Weakening momentum while profitable: CLOSE (was gated behind
+		trend_in_favor check).
+	- Opposing scorecard while profitable: CLOSE when buffer cleared.
+	- No strong trend support while profitable: CLOSE (new catch-all).
+	- Strong trend in favor: only case that still HOLDs profitable lots.
+- Lowered the profit threshold for reversal/weakening closes from 0.25%\
+	to 0.15% (even tiny profits should be secured during hard reversals).
+- Trail TP expansion threshold lowered from 1.0 ATR to 0.4 ATR.
+
+### Tests
+- Added `unittests/test_tradebot_0023.py` with 20 tests covering:
+	- MIN_PROFIT_PCT_TO_TAKE value verification
+	- Tiered profit-lock: all tiers, ratchet enforcement, short lots
+	- Force-close: all four paths, non-profitable guard
+	- Lot management priority: scorecard reversal, weakening, trend hold,
+		hard reversal at small profit, trail SL at lower ATR
+	- Ratchet integration for both long and short via apply_lot_risk_levels
+
+### Documentation
+- Updated docs/decision_maker.md with tiered trailing stop, force-close
+	paths, and lowered MIN_PROFIT_PCT_TO_TAKE documentation.
+- Updated docs/bot_map.md Recent changes section.
