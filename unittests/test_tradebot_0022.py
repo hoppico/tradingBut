@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -11,6 +12,21 @@ class DummyOrderRequest:
             setattr(self, key, value)
 
 
+def _patch_trading_engine_alpaca_helpers(monkeypatch):
+    request_module = SimpleNamespace(
+        MarketOrderRequest=DummyOrderRequest,
+        TakeProfitRequest=DummyOrderRequest,
+        StopLossRequest=DummyOrderRequest,
+    )
+    enum_module = SimpleNamespace(
+        OrderSide=SimpleNamespace(BUY='BUY', SELL='SELL'),
+        TimeInForce=SimpleNamespace(GTC='GTC'),
+        OrderClass=SimpleNamespace(BRACKET='BRACKET'),
+    )
+    monkeypatch.setattr(trading_engine, '_get_trading_requests_module', lambda: request_module)
+    monkeypatch.setattr(trading_engine, '_get_trading_enums_module', lambda: enum_module)
+
+
 @pytest.mark.asyncio
 async def test_submit_new_entry_order_submits_short_when_available(monkeypatch):
     submitted = {}
@@ -22,7 +38,7 @@ async def test_submit_new_entry_order_submits_short_when_available(monkeypatch):
         submitted["context"] = context
         return MagicMock(id="short-order")
 
-    monkeypatch.setattr(trading_engine, "MarketOrderRequest", DummyOrderRequest)
+    _patch_trading_engine_alpaca_helpers(monkeypatch)
     monkeypatch.setattr(trading_engine, "safe_submit_order", fake_submit)
 
     result = await trading_engine._submit_new_entry_order(
@@ -41,16 +57,16 @@ async def test_submit_new_entry_order_submits_short_when_available(monkeypatch):
 
     assert result["submitted_short_count"] == 1
     assert result["submitted_buy_count"] == 0
-    assert submitted["side"] == trading_engine.OrderSide.SELL
+    assert submitted["side"] == "SELL"
     assert submitted["context"] == "New Short Entry"
-    assert "NEW SHORT ORDER SUBMITTED" in result["action_logs"][0]
+    assert "NEW SHORT BRACKET ORDER SUBMITTED" in result["action_logs"][0]
 
 
 @pytest.mark.asyncio
 async def test_submit_new_entry_order_skips_short_when_unavailable(monkeypatch):
     fake_submit = AsyncMock()
 
-    monkeypatch.setattr(trading_engine, "MarketOrderRequest", DummyOrderRequest)
+    _patch_trading_engine_alpaca_helpers(monkeypatch)
     monkeypatch.setattr(trading_engine, "safe_submit_order", fake_submit)
 
     result = await trading_engine._submit_new_entry_order(

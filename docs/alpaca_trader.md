@@ -3,9 +3,9 @@
 Purpose
 -------
 Lightweight wrappers around the Alpaca Trading and Data SDKs. Handles order
-submission, position/ledger reconciliation, and price/quote lookups while
-providing helpers to convert broker objects into the bot's internal ledger
-model.
+submission, position/ledger reconciliation, broker-managed per-lot protection,
+and price/quote lookups while providing helpers to convert broker objects into
+the bot's internal ledger model.
 
 Key functions
 - **is_shortable_symbol**: Check whether the target symbol can open a new
@@ -13,6 +13,11 @@ Key functions
   asset's `shortable` flag, and `easy_to_borrow` when Alpaca exposes it.
 - **get_open_orders_for_symbol**: Return a list of open orders for a symbol.
 - **summarize_open_orders**: One-line summary for Telegram messages.
+- **normalize_stock_order_price / prepare_broker_protective_prices**: Round
+  stock prices to Alpaca-safe increments and enforce the stop-gap rules needed
+  for bracket/OCO protective legs.
+- **split_open_orders_by_role**: Separate true blocking orders from standing
+  protective bracket/OCO exit legs so the trading loop can keep running.
 - **get_position_qty / get_position_entry_price**: Broker position helpers.
 - **get_position_current_price**: Derive a broker-consistent mark price.
 - **get_position_pnl_snapshot**: Aggregate P&L snapshot from Alpaca position.
@@ -22,6 +27,11 @@ Key functions
 - **get_order_fill_price** (async): Poll for an order's filled average price.
 - **sync_ledger_with_alpaca_position**: Reconcile local ledger with Alpaca.
 - **refresh_broker_state** (async): Fetch positions + open orders and reconcile.
+- **sync_lot_broker_protection / sync_ledger_broker_protection** (async):
+  ensure every lot has broker-side bracket/OCO protection that matches the
+  local SL/TP values.
+- **cancel_lot_broker_protection** (async): Cancel a lot's broker-side exit
+  group before a discretionary/manual close.
 - **safe_submit_order** (async): Submit order with robust error handling & resync.
 
 Important notes
@@ -32,8 +42,13 @@ Important notes
   the broker-facing gate used by the cycle snapshot before the bot allows a
   fresh SELL entry, so prompt guidance and execution should agree on whether a
   short is currently permitted.
-- Maintains local per-entry ledger (lots) because Alpaca aggregates positions
-  by symbol. Ledger ↔ broker reconciliation is non-trivial and uses fill hints.
+- Maintains a local per-entry ledger (lots) because Alpaca aggregates positions
+  by symbol. Each lot now stores broker-linked protective-order metadata
+  (`risk_order_group_id`, `tp_order_id`, `sl_order_id`, etc.) so the bot can
+  keep local risk, broker risk, and position reconciliation aligned.
+- New entries are submitted as Alpaca **bracket** orders when the bot opens a
+  fresh lot. Legacy or manually reconstructed lots receive broker-side **OCO**
+  protection on the next sync cycle.
 - `safe_submit_order` lazily imports `telegram_interface.send_telegram_error`
   to avoid circular imports.
 
@@ -49,6 +64,10 @@ TODO
 
 Recent Fixes
 ------------
+- 2026-04-14: Added broker-managed per-lot Alpaca protection.
+  - Fresh entries now use bracket orders with TP/SL legs.
+  - Existing lots are synchronized to broker-side OCO protection each cycle.
+  - Protective bracket/OCO legs are now treated as non-blocking open orders.
 - 2026-04-12: Made `get_open_orders_for_symbol` resilient to Alpaca SDK
   signature changes. The function now falls back from a `GetOrdersRequest`
   construction to calling `trading_client.get_orders` with kwargs, and as a
@@ -64,3 +83,9 @@ Tests added
   - `get_orders(status=..., symbols=...)` fallback
   - `get_all_orders()` fallback returning list
   - `get_all_orders()` returning dict mapping symbol->orders
+- Unit tests added to `unittests/test_tradebot_0025.py` to cover broker-managed
+  per-lot protection:
+  - stock price normalization and stop-gap enforcement
+  - bracket-leg hydration from a filled entry order
+  - OCO replacement for an already-protected lot
+  - OCO creation for a legacy/unprotected lot

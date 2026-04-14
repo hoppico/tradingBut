@@ -35,7 +35,8 @@ Core orchestration
   parse and sanitise JSON responses (robust repair heuristics included).
 
 - `alpaca_trader.py`: Alpaca SDK wrappers — submit orders, fetch bars/quotes,
-  sync the local ledger with broker positions, and check symbol shortability.
+  sync the local ledger with broker positions, keep per-lot bracket/OCO
+  protection aligned with the ledger, and check symbol shortability.
 
 - `telegram_interface.py`: Telegram handlers, reporting, and error notices.
 
@@ -48,10 +49,12 @@ Decision & execution flow (high level)
 5. The AI payload is sanitised and then passed to
   `decision_maker.enforce_ai_trade_decision` which enforces ledger-authoritative
   snapshots, SL/TP ratchets, and the cycle's short-entry gate.
-6. Orders are submitted through `alpaca_trader.safe_submit_order`; the
-  trading loop can now submit both BUY and SELL entries when the cycle's
-  authoritative entry snapshot clears the corresponding hard block, and the
-  local ledger is re-synced with Alpaca after fills or rejections.
+6. Orders are submitted through `alpaca_trader.safe_submit_order`; fresh
+  entries now use Alpaca bracket orders, while existing lots are synchronized
+  to broker-side OCO/bracket protection each cycle.
+7. The trading loop treats standing protective exit legs as non-blocking,
+  cancels them before discretionary closes, and re-syncs the local ledger with
+  Alpaca after fills, replacements, or rejections.
 
 Key runtime features and safety guards
 - Market-data resiliency: `trading_engine` caches the last successful
@@ -71,6 +74,9 @@ Key runtime features and safety guards
 - LLM resilience: `llm_prompter` includes robust json extraction and numeric
   expression evaluation, plus a fallback field-extraction parser when JSON
   parsing fails.
+- Broker protection sync: each lot now carries broker-order metadata so the
+  engine can replace TP/SL legs in place without confusing them for pending
+  manual orders.
 - Logging & test isolation: `src/logger.configure_file_logging` lets tests
   rebind file handlers so test-generated errors do not pollute workspace logs.
 

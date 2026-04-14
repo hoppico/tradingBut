@@ -13,15 +13,30 @@ top-level orchestrator).
 """
 
 import asyncio
+import sys
 import requests
 import pandas as pd
 from datetime import datetime, timedelta, timezone
 
-from alpaca.trading.requests import MarketOrderRequest
-from alpaca.trading.enums import OrderSide, TimeInForce
 from alpaca.data.requests import StockBarsRequest
 from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
 from alpaca.data.enums import DataFeed
+
+
+def _get_trading_requests_module():
+    """Return Alpaca's trading requests module via a runtime import."""
+    cached_module = sys.modules.get("alpaca.trading.requests")
+    if cached_module is not None:
+        return cached_module
+    return __import__("alpaca.trading.requests", fromlist=["dummy"])
+
+
+def _get_trading_enums_module():
+    """Return Alpaca's trading enums module via a runtime import."""
+    cached_module = sys.modules.get("alpaca.trading.enums")
+    if cached_module is not None:
+        return cached_module
+    return __import__("alpaca.trading.enums", fromlist=["dummy"])
 
 from src import config_manager
 from src.utilities import coerce_float, escape_telegram_html
@@ -54,9 +69,14 @@ from src.llm_prompter import get_ai_decision
 from src.alpaca_trader import (
     trading_client,
     data_client,
+    cancel_lot_broker_protection,
+    lot_has_broker_protection,
+    prepare_broker_protective_prices,
     refresh_broker_state,
     safe_submit_order,
+    split_open_orders_by_role,
     summarize_open_orders,
+    sync_ledger_broker_protection,
     get_latest_market_price,
     get_order_fill_price,
     get_latest_quote_snapshot,
@@ -107,11 +127,40 @@ def _apply_pnl_sanity_guard(decision_context, action_logs, report_reasons):
     return False
 
 
+def _classify_open_orders(open_orders, ledger):
+    """Return blocking/protective order buckets plus the blocking summary."""
+    blocking_orders, protective_orders = split_open_orders_by_role(open_orders, ledger)
+    return {
+        "blocking_orders": blocking_orders,
+        "protective_orders": protective_orders,
+        "has_blocking_orders": len(blocking_orders) > 0,
+        "blocking_summary": summarize_open_orders(blocking_orders),
+    }
+
+
 async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
                                   overall_reason, entry_rule_snapshot,
                                   submitted_close_count, max_positions,
-                                  fast_path_trade=False):
+                                  fast_path_trade=False, entry_sl=0.0,
+                                  entry_tp=0.0, atr_value=0.0,
+                                  roll_date_active=False):
     """Submit one new BUY or SELL entry when the current book can support it."""
+    normalized_entry_sl, normalized_entry_tp = normalize_risk_levels(
+        entry_sl,
+        entry_tp,
+        lot_mark_price,
+        atr_value,
+        new_trade_action,
+        roll_date_active,
+    )
+    broker_prices = prepare_broker_protective_prices(
+        new_trade_action,
+        lot_mark_price,
+        normalized_entry_sl,
+        normalized_entry_tp,
+    )
+    normalized_entry_sl = broker_prices["sl"]
+    normalized_entry_tp = broker_prices["tp"]
     result = {
         "submitted_buy_count": 0,
         "submitted_short_count": 0,
@@ -119,6 +168,8 @@ async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
         "report_reasons": [],
         "submission_blocked": False,
         "order": None,
+        "normalized_entry_sl": normalized_entry_sl,
+        "normalized_entry_tp": normalized_entry_tp,
     }
     if new_trade_action not in {"BUY", "SELL"}:
         return result
@@ -143,11 +194,14 @@ async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
         entry_context = "Scalp Entry" if fast_path_trade else "New Entry"
         order = await safe_submit_order(
             app,
-            MarketOrderRequest(
+            _get_trading_requests_module().MarketOrderRequest(
                 symbol=config_manager.TARGET_SYMBOL,
                 qty=1,
-                side=OrderSide.BUY,
-                time_in_force=TimeInForce.GTC,
+                side=_get_trading_enums_module().OrderSide.BUY,
+                time_in_force=_get_trading_enums_module().TimeInForce.GTC,
+                order_class=_get_trading_enums_module().OrderClass.BRACKET,
+                take_profit=_get_trading_requests_module().TakeProfitRequest(limit_price=normalized_entry_tp),
+                stop_loss=_get_trading_requests_module().StopLossRequest(stop_price=normalized_entry_sl),
             ),
             config_manager.TARGET_SYMBOL,
             lot_mark_price,
@@ -157,12 +211,12 @@ async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
             result["submitted_buy_count"] = 1
             result["order"] = order
             if fast_path_trade:
-                result["action_logs"].append("⚡ SCALP LONG ORDER SUBMITTED")
+                result["action_logs"].append("⚡ SCALP LONG BRACKET ORDER SUBMITTED")
                 result["report_reasons"].append(
                     f"SCALP BUY entry submitted | {overall_reason}"
                 )
             else:
-                result["action_logs"].append("✅ NEW LONG ORDER SUBMITTED")
+                result["action_logs"].append("✅ NEW LONG BRACKET ORDER SUBMITTED")
                 result["report_reasons"].append(
                     f"BUY entry submitted | {overall_reason}"
                 )
@@ -189,11 +243,14 @@ async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
 
     order = await safe_submit_order(
         app,
-        MarketOrderRequest(
+        _get_trading_requests_module().MarketOrderRequest(
             symbol=config_manager.TARGET_SYMBOL,
             qty=1,
-            side=OrderSide.SELL,
-            time_in_force=TimeInForce.GTC,
+            side=_get_trading_enums_module().OrderSide.SELL,
+            time_in_force=_get_trading_enums_module().TimeInForce.GTC,
+            order_class=_get_trading_enums_module().OrderClass.BRACKET,
+            take_profit=_get_trading_requests_module().TakeProfitRequest(limit_price=normalized_entry_tp),
+            stop_loss=_get_trading_requests_module().StopLossRequest(stop_price=normalized_entry_sl),
         ),
         config_manager.TARGET_SYMBOL,
         lot_mark_price,
@@ -202,7 +259,7 @@ async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
     if order:
         result["submitted_short_count"] = 1
         result["order"] = order
-        result["action_logs"].append("✅ NEW SHORT ORDER SUBMITTED")
+        result["action_logs"].append("✅ NEW SHORT BRACKET ORDER SUBMITTED")
         result["report_reasons"].append(
             f"SELL entry submitted | {overall_reason}"
         )
@@ -599,8 +656,9 @@ async def trading_loop(app):
                 TARGET_SYMBOL, price,
             )
             lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, price)
-            has_open_orders = len(open_orders) > 0
-            open_orders_summary = summarize_open_orders(open_orders)
+            order_state = _classify_open_orders(open_orders, ledger)
+            has_open_orders = order_state["has_blocking_orders"]
+            open_orders_summary = order_state["blocking_summary"]
             initial_lot_levels = {
                 lot['id']: {
                     'sl': round(coerce_float(lot.get('sl', 0.0), 0.0), 4),
@@ -647,6 +705,25 @@ async def trading_loop(app):
             if ledger_risk_updated:
                 await config_manager.save_ledger(ledger)
 
+            if not has_open_orders and ledger:
+                broker_protection_result = await sync_ledger_broker_protection(
+                    ledger,
+                    lot_mark_price,
+                )
+                if broker_protection_result["action_logs"]:
+                    action_logs.extend(broker_protection_result["action_logs"])
+                if broker_protection_result["ledger_changed"]:
+                    await config_manager.save_ledger(ledger)
+                if broker_protection_result["broker_changed"]:
+                    _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                        TARGET_SYMBOL,
+                        lot_mark_price,
+                    )
+                    lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
+                order_state = _classify_open_orders(open_orders, ledger)
+                has_open_orders = order_state["has_blocking_orders"]
+                open_orders_summary = order_state["blocking_summary"]
+
             # -- Pending-order guard --
             if has_open_orders:
                 action_logs.append(
@@ -657,15 +734,17 @@ async def trading_loop(app):
             elif is_open and bot_state["is_trading"] and not pnl_sanity_blocked:
                 # --- SL / TP execution ---
                 for lot in ledger:
+                    if lot_has_broker_protection(lot):
+                        continue
                     sl_hit, tp_hit = evaluate_exit_levels(lot, lot_mark_price)
                     if sl_hit or tp_hit:
                         order = await safe_submit_order(
                             app,
-                            MarketOrderRequest(
+                            _get_trading_requests_module().MarketOrderRequest(
                                 symbol=TARGET_SYMBOL,
                                 qty=get_lot_qty(lot),
                                 side=get_exit_order_side(lot),
-                                time_in_force=TimeInForce.GTC,
+                                time_in_force=_get_trading_enums_module().TimeInForce.GTC,
                             ),
                             TARGET_SYMBOL, lot_mark_price,
                             context="SL/TP Execution",
@@ -716,8 +795,9 @@ async def trading_loop(app):
                         TARGET_SYMBOL, lot_mark_price,
                     )
                     lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
-                    has_open_orders = len(open_orders) > 0
-                    open_orders_summary = summarize_open_orders(open_orders)
+                    order_state = _classify_open_orders(open_orders, ledger)
+                    has_open_orders = order_state["has_blocking_orders"]
+                    open_orders_summary = order_state["blocking_summary"]
                     decision_context = await build_cycle_decision_context(
                         ledger, lot_mark_price, rule_inputs, sentiment_snapshot, broker_position_snapshot,
                     )
@@ -746,6 +826,13 @@ async def trading_loop(app):
                             lot['id'], {},
                         )
                         if lot_snapshot.get("recommended_action") == "CLOSE":
+                            cancel_result = await cancel_lot_broker_protection(lot)
+                            if cancel_result["ledger_changed"]:
+                                await config_manager.save_ledger(ledger)
+                            if cancel_result.get("error") and not cancel_result["broker_changed"]:
+                                action_logs.append(
+                                    f"⚠️ Broker protection cancel failed for lot {lot['id']}: {cancel_result['error']}"
+                                )
                             reason = lot_snapshot.get("recommended_reason", "Rule-based close")
                             is_profit_lock = lot_snapshot.get("pnl", 0.0) > 0 and (
                                 "profit" in reason.lower()
@@ -755,11 +842,11 @@ async def trading_loop(app):
                             context_label = "Profit Lock" if is_profit_lock else "Rule Close"
                             order = await safe_submit_order(
                                 app,
-                                MarketOrderRequest(
+                                _get_trading_requests_module().MarketOrderRequest(
                                     symbol=TARGET_SYMBOL,
                                     qty=get_lot_qty(lot),
                                     side=get_exit_order_side(lot),
-                                    time_in_force=TimeInForce.GTC,
+                                    time_in_force=_get_trading_enums_module().TimeInForce.GTC,
                                 ),
                                 TARGET_SYMBOL, lot_mark_price,
                                 context=context_label,
@@ -810,8 +897,9 @@ async def trading_loop(app):
                             TARGET_SYMBOL, lot_mark_price,
                         )
                         lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
-                        has_open_orders = len(open_orders) > 0
-                        open_orders_summary = summarize_open_orders(open_orders)
+                        order_state = _classify_open_orders(open_orders, ledger)
+                        has_open_orders = order_state["has_blocking_orders"]
+                        open_orders_summary = order_state["blocking_summary"]
                         decision_context = await build_cycle_decision_context(
                             ledger, lot_mark_price, rule_inputs, sentiment_snapshot, broker_position_snapshot,
                         )
@@ -826,6 +914,7 @@ async def trading_loop(app):
 
                 # --- Trailing risk ---
                 if not has_open_orders and not submission_blocked and not pnl_sanity_blocked:
+                    trailing_risk_updated = False
                     decision_context = await build_cycle_decision_context(
                         ledger, lot_mark_price, rule_inputs, sentiment_snapshot, broker_position_snapshot,
                     )
@@ -849,14 +938,32 @@ async def trading_loop(app):
                             if new_sl != lot['sl'] or new_tp != lot['tp']:
                                 lot['sl'], lot['tp'] = new_sl, new_tp
                                 ledger_risk_updated = True
+                                trailing_risk_updated = True
                                 has_management_actions = True
                                 action_logs.append(
                                     f"🔒 Trailing Risk Lot {lot['id']} -> "
                                     f"SL: ${new_sl:.2f} | TP: ${new_tp:.2f}"
                                 )
 
-                    if ledger_risk_updated:
+                    if trailing_risk_updated:
                         await config_manager.save_ledger(ledger)
+                        broker_protection_result = await sync_ledger_broker_protection(
+                            ledger,
+                            lot_mark_price,
+                        )
+                        if broker_protection_result["action_logs"]:
+                            action_logs.extend(broker_protection_result["action_logs"])
+                        if broker_protection_result["ledger_changed"]:
+                            await config_manager.save_ledger(ledger)
+                        if broker_protection_result["broker_changed"]:
+                            _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                                TARGET_SYMBOL,
+                                lot_mark_price,
+                            )
+                            lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
+                            order_state = _classify_open_orders(open_orders, ledger)
+                            has_open_orders = order_state["has_blocking_orders"]
+                            open_orders_summary = order_state["blocking_summary"]
 
             # -- Refresh context once more before AI call --
             if not has_open_orders and not submission_blocked and not pnl_sanity_blocked:
@@ -927,23 +1034,35 @@ async def trading_loop(app):
             new_trade_action = ai_payload.get('new_trade_decision', 'HOLD').upper()
             managed_lots = ai_payload.get('manage_open_positions', {})
             fast_path_trade = ai_payload.get('execution_mode') == 'SCALP_FAST_PATH'
+            entry_result = {
+                "normalized_entry_sl": ai_payload.get('new_trade_sl', 0.0),
+                "normalized_entry_tp": ai_payload.get('new_trade_tp', 0.0),
+            }
 
             # -- Execute AI-managed lot actions + new entries --
             if (not has_open_orders and not submission_blocked and not pnl_sanity_blocked
                     and is_open and bot_state["is_trading"]):
+                ai_risk_updated = False
                 for lot_id, action_data in managed_lots.items():
                     lot = next((l for l in ledger if l['id'] == lot_id), None)
                     if lot:
                         has_management_actions = True
                         act = action_data.get('action', 'HOLD').upper()
                         if act == "CLOSE":
+                            cancel_result = await cancel_lot_broker_protection(lot)
+                            if cancel_result["ledger_changed"]:
+                                await config_manager.save_ledger(ledger)
+                            if cancel_result.get("error") and not cancel_result["broker_changed"]:
+                                action_logs.append(
+                                    f"⚠️ Broker protection cancel failed for lot {lot_id}: {cancel_result['error']}"
+                                )
                             order = await safe_submit_order(
                                 app,
-                                MarketOrderRequest(
+                                _get_trading_requests_module().MarketOrderRequest(
                                     symbol=TARGET_SYMBOL,
                                     qty=get_lot_qty(lot),
                                     side=get_exit_order_side(lot),
-                                    time_in_force=TimeInForce.GTC,
+                                    time_in_force=_get_trading_enums_module().TimeInForce.GTC,
                                 ),
                                 TARGET_SYMBOL, lot_mark_price,
                                 context="AI Close",
@@ -998,18 +1117,42 @@ async def trading_loop(app):
                             )
                             if new_sl != lot['sl'] or new_tp != lot['tp']:
                                 lot['sl'], lot['tp'] = new_sl, new_tp
+                                ai_risk_updated = True
+                                ledger_risk_updated = True
                                 action_logs.append(
                                     f"🔄 Risk Adjusted Lot {lot_id} -> "
                                     f"SL: ${new_sl:.2f} | TP: ${new_tp:.2f}"
                                 )
+
+                if ai_risk_updated:
+                    await config_manager.save_ledger(ledger)
 
                 if submitted_close_count > 0 or submission_blocked:
                     _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
                         TARGET_SYMBOL, lot_mark_price,
                     )
                     lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
-                    has_open_orders = len(open_orders) > 0
-                    open_orders_summary = summarize_open_orders(open_orders)
+                    order_state = _classify_open_orders(open_orders, ledger)
+                    has_open_orders = order_state["has_blocking_orders"]
+                    open_orders_summary = order_state["blocking_summary"]
+                elif ai_risk_updated:
+                    broker_protection_result = await sync_ledger_broker_protection(
+                        ledger,
+                        lot_mark_price,
+                    )
+                    if broker_protection_result["action_logs"]:
+                        action_logs.extend(broker_protection_result["action_logs"])
+                    if broker_protection_result["ledger_changed"]:
+                        await config_manager.save_ledger(ledger)
+                    if broker_protection_result["broker_changed"]:
+                        _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                            TARGET_SYMBOL,
+                            lot_mark_price,
+                        )
+                        lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
+                        order_state = _classify_open_orders(open_orders, ledger)
+                        has_open_orders = order_state["has_blocking_orders"]
+                        open_orders_summary = order_state["blocking_summary"]
 
                 # -- New entry (BUY / SELL) --
                 if (not has_open_orders and not submission_blocked and not pnl_sanity_blocked
@@ -1024,6 +1167,10 @@ async def trading_loop(app):
                         submitted_close_count,
                         bot_state["max_positions"],
                         fast_path_trade=fast_path_trade,
+                        entry_sl=ai_payload.get('new_trade_sl', 0.0),
+                        entry_tp=ai_payload.get('new_trade_tp', 0.0),
+                        atr_value=atr_value,
+                        roll_date_active=roll_date_active,
                     )
                     submitted_buy_count += entry_result["submitted_buy_count"]
                     submitted_short_count += entry_result["submitted_short_count"]
@@ -1048,9 +1195,11 @@ async def trading_loop(app):
                         TARGET_SYMBOL, lot_mark_price,
                     )
                     lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
-                    has_open_orders = len(open_orders) > 0
-                    open_orders_summary = summarize_open_orders(open_orders)
+                    order_state = _classify_open_orders(open_orders, ledger)
+                    has_open_orders = order_state["has_blocking_orders"]
+                    open_orders_summary = order_state["blocking_summary"]
 
+                    entry_risk_updated = False
                     if (not submission_blocked and not pnl_sanity_blocked
                             and (submitted_buy_count > 0 or submitted_short_count > 0)):
                         for lot in ledger:
@@ -1063,20 +1212,38 @@ async def trading_loop(app):
 
                             entry_sl, entry_tp = apply_lot_risk_levels(
                                 lot,
-                                ai_payload.get('new_trade_sl', 0.0),
-                                ai_payload.get('new_trade_tp', 0.0),
+                                entry_result.get('normalized_entry_sl', ai_payload.get('new_trade_sl', 0.0)),
+                                entry_result.get('normalized_entry_tp', ai_payload.get('new_trade_tp', 0.0)),
                                 lot_mark_price, atr_value, roll_date_active,
                             )
                             lot['sl'], lot['tp'] = entry_sl, entry_tp
                             ledger_risk_updated = True
+                            entry_risk_updated = True
                             has_management_actions = True
                             action_logs.append(
                                 f"🛡 Entry Risk Applied Lot {lot['id']} -> "
                                 f"SL: ${entry_sl:.2f} | TP: ${entry_tp:.2f}"
                             )
 
-                    if ledger_risk_updated:
+                    if entry_risk_updated:
                         await config_manager.save_ledger(ledger)
+                        broker_protection_result = await sync_ledger_broker_protection(
+                            ledger,
+                            lot_mark_price,
+                        )
+                        if broker_protection_result["action_logs"]:
+                            action_logs.extend(broker_protection_result["action_logs"])
+                        if broker_protection_result["ledger_changed"]:
+                            await config_manager.save_ledger(ledger)
+                        if broker_protection_result["broker_changed"]:
+                            _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                                TARGET_SYMBOL,
+                                lot_mark_price,
+                            )
+                            lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
+                            order_state = _classify_open_orders(open_orders, ledger)
+                            has_open_orders = order_state["has_blocking_orders"]
+                            open_orders_summary = order_state["blocking_summary"]
 
                 await config_manager.save_ledger(ledger)
 

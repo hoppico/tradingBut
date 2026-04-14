@@ -229,6 +229,11 @@ def load_ledger():
             lot.setdefault("current_price", 0.0)
             lot.setdefault("current_price_source", "UNAVAILABLE")
             lot.setdefault("last_price_sync_at", None)
+            lot.setdefault("risk_order_group_id", None)
+            lot.setdefault("risk_order_class", None)
+            lot.setdefault("risk_client_order_id", None)
+            lot.setdefault("tp_order_id", None)
+            lot.setdefault("sl_order_id", None)
             lot.setdefault("peak_price", entry_price)
             lot.setdefault("peak_profit", 0.0)
         return ledger

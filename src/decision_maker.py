@@ -462,9 +462,10 @@ def apply_lot_risk_levels(lot, sl_value, tp_value, reference_price, atr_value,
                           roll_date_active=False):
     """Assign per-lot SL/TP while enforcing the profit-zone ratchet.
 
-    The bot keeps SL/TP in the internal ledger per lot because Alpaca's live
-    position object is aggregate by symbol and broker brackets are not a good
-    fit for repeatedly ratcheted, independently managed lots.
+    The bot still mirrors SL/TP in the local ledger per lot because Alpaca's
+    live position object is aggregate by symbol, but those prices are now also
+    synchronized to Alpaca bracket/OCO orders whenever broker-side protection
+    is available.
     """
     # Notes:
     # - If the lot is already profitable and a stop exists, this helper will

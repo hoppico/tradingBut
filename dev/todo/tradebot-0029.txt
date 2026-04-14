@@ -1,0 +1,7 @@
+Implement atomic bracket entry protection and live broker order reconciliation.
+
+- When opening a new lot, submit the entry with Alpaca bracket protection so TP/SL is attached atomically at the broker.
+- Reconcile bracket/OCO child-leg ids in real time from Alpaca order updates instead of relying only on polling during the main loop.
+- Remove the remaining post-fill protection gap between entry fill and the next protective-order sync.
+- Add unit tests for bracket-entry submission, child-leg capture, and broker update reconciliation.
+- Update docs and ticket changelog.

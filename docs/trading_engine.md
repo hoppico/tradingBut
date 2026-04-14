@@ -4,8 +4,8 @@ Purpose
 -------
 Top-level orchestrator that gathers market data, computes technicals and
 sentiment, runs deterministic rule checks and SL/TP logic, queries the LLM
-(or scalp fast-path), submits orders via `alpaca_trader`, and posts Telegram
-reports.
+(or scalp fast-path), synchronises broker-side lot protection, submits orders
+via `alpaca_trader`, and posts Telegram reports.
 
 Key functions & concepts
 - **get_market_data** (async): collect 1-min / 15-min technicals and news
@@ -14,15 +14,20 @@ Key functions & concepts
   and the normal LLM decision path.
 - **trading_loop** (async): the main loop that executes every cycle:
   - fetch data, refresh broker state
-  - run SL/TP rule-based closes
+  - sync broker-side bracket/OCO protection for every lot
+  - run local SL/TP closes only when broker protection is unavailable
   - apply trailing-risk updates
   - call LLM or scalp router for decision payload
-  - submit close/BUY/SELL orders via `safe_submit_order`
+  - submit close orders and bracket BUY/SELL entries via `safe_submit_order`
   - save ledger and log reports
 
 Important notes
 - The loop respects `config_manager.bot_state` flags (is_paused, is_trading,
   max_positions, frequency, research_frequency).
+  - **Broker-managed lot protection:** new entries open with Alpaca bracket
+    orders, and existing lots are synchronised to broker-side OCO/bracket exit
+    legs every cycle. Protective exit groups are treated as non-blocking open
+    orders, while true pending entries/closes still block further submissions.
   - **Shorting toggle:** runtime `bot_state['enable_shorts']` (default False) controls
     whether the engine will allow new short entries. `build_cycle_decision_context`
     now resolves broker borrowability once per cycle and stores the result in
@@ -34,6 +39,8 @@ Important notes
 Testing tips
 - Unit-test smaller pieces (e.g., route_trade_decision, _fetch_technical_market_data)
   with mocked Alpaca clients and deterministic price frames.
+- `unittests/test_tradebot_0025.py` covers the broker-protection sync path and
+  the bracket entry request construction used by `_submit_new_entry_order`.
 
 Resiliency note
 - **Minute-bar fallback:** `_fetch_technical_market_data` caches the last-successful

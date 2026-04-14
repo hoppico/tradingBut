@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 from src import alpaca_trader
@@ -10,7 +12,16 @@ def test_get_open_orders_request_filter(monkeypatch):
             self.args = args
             self.kwargs = kwargs
 
-    monkeypatch.setattr(alpaca_trader, 'GetOrdersRequest', DummyFilter)
+    monkeypatch.setattr(
+        alpaca_trader,
+        '_get_trading_requests_module',
+        lambda: SimpleNamespace(GetOrdersRequest=DummyFilter),
+    )
+    monkeypatch.setattr(
+        alpaca_trader,
+        '_get_trading_enums_module',
+        lambda: SimpleNamespace(QueryOrderStatus=SimpleNamespace(OPEN='OPEN')),
+    )
 
     class DummyClient:
         def get_orders(self, filter=None, **kwargs):
@@ -34,7 +45,16 @@ def test_get_open_orders_kwarg_fallback(monkeypatch):
 
     client = type('C', (), {'get_orders': staticmethod(get_orders)})()
     monkeypatch.setattr(alpaca_trader, 'trading_client', client)
-    monkeypatch.setattr(alpaca_trader, 'GetOrdersRequest', lambda **kw: 'REQ')
+    monkeypatch.setattr(
+        alpaca_trader,
+        '_get_trading_requests_module',
+        lambda: SimpleNamespace(GetOrdersRequest=lambda **kw: 'REQ'),
+    )
+    monkeypatch.setattr(
+        alpaca_trader,
+        '_get_trading_enums_module',
+        lambda: SimpleNamespace(QueryOrderStatus=SimpleNamespace(OPEN='OPEN')),
+    )
 
     orders = alpaca_trader.get_open_orders_for_symbol('USO')
     assert orders == ['order_kw']

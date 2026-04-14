@@ -20,11 +20,11 @@ import os
 import json
 import uuid
 import asyncio
+import sys
+from decimal import Decimal, ROUND_HALF_UP
 from datetime import datetime, timedelta, timezone
 
 from alpaca.trading.client import TradingClient
-from alpaca.trading.requests import GetOrdersRequest, MarketOrderRequest
-from alpaca.trading.enums import OrderSide, QueryOrderStatus, TimeInForce
 from alpaca.data.historical import StockHistoricalDataClient
 from alpaca.data.requests import StockBarsRequest, StockLatestQuoteRequest
 from alpaca.data.timeframe import TimeFrame
@@ -39,6 +39,23 @@ from src.decision_maker import (
 )
 from src.llm_prompter import extract_json_object
 from src.logger import logger
+
+
+
+def _get_trading_requests_module():
+    """Return Alpaca's trading requests module via a runtime import."""
+    cached_module = sys.modules.get("alpaca.trading.requests")
+    if cached_module is not None:
+        return cached_module
+    return __import__("alpaca.trading.requests", fromlist=["dummy"])
+
+
+def _get_trading_enums_module():
+    """Return Alpaca's trading enums module via a runtime import."""
+    cached_module = sys.modules.get("alpaca.trading.enums")
+    if cached_module is not None:
+        return cached_module
+    return __import__("alpaca.trading.enums", fromlist=["dummy"])
 
 # ------------------------------------------------------------------ #
 #  API clients (initialised at import time from env vars)
@@ -60,12 +77,8 @@ ORDER_FILL_LOOKUP_INTERVAL_SECONDS = 0.5
 ENTRY_FILL_HINT_TTL_SECONDS = 300
 PRICE_SYNC_ERROR_PREFIX = "[PRICE_SYNC_ERROR]"
 _pending_entry_fill_hints = []
-
-# Alpaca exposes positions at the symbol level, not as independently managed
-# lots. Because the bot needs a separate SL/TP and trailing ratchet for each
-# ledger lot, those controls are maintained in the local ledger and enforced by
-# explicit market-close logic instead of relying on static broker brackets.
-USE_INTERNAL_LOT_RISK_ORDERS = True
+PROTECTIVE_ORDER_CLIENT_PREFIX = "risk"
+ALPACA_STOCK_MIN_STOP_GAP = 0.01
 
 # ------------------------------------------------------------------ #
 #  Short-entry availability check
@@ -102,14 +115,20 @@ def get_open_orders_for_symbol(symbol):
     try:
         # Preferred path: build a request object if the installed SDK supports it
         try:
-            order_filter = GetOrdersRequest(
-                status=QueryOrderStatus.OPEN, symbols=[symbol],
+            trading_requests = _get_trading_requests_module()
+            trading_enums = _get_trading_enums_module()
+            order_filter = trading_requests.GetOrdersRequest(
+                status=trading_enums.QueryOrderStatus.OPEN,
+                symbols=[symbol],
             )
             orders = trading_client.get_orders(filter=order_filter)
         except TypeError:
             # SDK may use a different signature: try passing kwargs directly
             try:
-                orders = trading_client.get_orders(status=QueryOrderStatus.OPEN, symbols=[symbol])
+                orders = trading_client.get_orders(
+                    status=_get_trading_enums_module().QueryOrderStatus.OPEN,
+                    symbols=[symbol],
+                )
             except TypeError:
                 # Last-resort fallback: fetch all orders and filter locally
                 getter = getattr(trading_client, 'get_all_orders', None) or getattr(trading_client, 'get_orders', None)
@@ -145,6 +164,468 @@ def summarize_open_orders(orders):
         qty = getattr(order, 'qty', None) or getattr(order, 'notional', None) or '?'
         parts.append(f"{side} {qty} {order_type} ({status})")
     return " | ".join(parts)
+
+
+def _normalize_order_text(value):
+    """Return enum-like values as a normalized uppercase string."""
+    text = str(value or "").strip().upper()
+    if "." in text:
+        text = text.split(".")[-1]
+    return text
+
+
+def normalize_stock_order_price(price):
+    """Round stock order prices to Alpaca's supported sub-penny increments."""
+    price = coerce_float(price, 0.0)
+    if price <= 0:
+        return 0.0
+
+    quantum = Decimal("0.0001") if price < 1 else Decimal("0.01")
+    normalized = Decimal(str(price)).quantize(quantum, rounding=ROUND_HALF_UP)
+    return float(normalized)
+
+
+def prepare_broker_protective_prices(side, market_price, sl_price, tp_price):
+    """Return Alpaca-safe SL/TP prices for one lot's protective exits.
+
+    Alpaca requires stock stop prices to sit at least $0.01 away from the
+    current market/base price for advanced orders. This helper keeps the local
+    ledger and the broker-side order legs aligned to the same prices.
+    """
+    side = _normalize_order_text(side) or "BUY"
+    market_price = normalize_stock_order_price(market_price)
+    sl_price = normalize_stock_order_price(sl_price)
+    tp_price = normalize_stock_order_price(tp_price)
+
+    if market_price <= 0 or sl_price <= 0 or tp_price <= 0:
+        return {"sl": sl_price, "tp": tp_price}
+
+    gap = ALPACA_STOCK_MIN_STOP_GAP
+    if side == "SELL":
+        if tp_price >= market_price:
+            tp_price = normalize_stock_order_price(market_price - gap)
+        stop_floor = max(market_price, tp_price)
+        if sl_price <= stop_floor:
+            sl_price = normalize_stock_order_price(stop_floor + gap)
+        if tp_price >= sl_price:
+            tp_price = normalize_stock_order_price(sl_price - gap)
+    else:
+        if tp_price <= market_price:
+            tp_price = normalize_stock_order_price(market_price + gap)
+        stop_ceiling = min(market_price, tp_price)
+        if sl_price >= stop_ceiling:
+            sl_price = normalize_stock_order_price(stop_ceiling - gap)
+        if tp_price <= sl_price:
+            tp_price = normalize_stock_order_price(sl_price + gap)
+
+    return {
+        "sl": max(sl_price, 0.0),
+        "tp": max(tp_price, 0.0),
+    }
+
+
+def _get_order_class(order):
+    """Return Alpaca's order_class field as a normalized string."""
+    return _normalize_order_text(_get_object_value(order, "order_class", ""))
+
+
+def _get_order_type(order):
+    """Return Alpaca's order type as a normalized string."""
+    return _normalize_order_text(
+        _get_object_value(order, "type", _get_object_value(order, "order_type", "")),
+    )
+
+
+def _get_order_side(order):
+    """Return Alpaca's order side as a normalized string."""
+    return _normalize_order_text(_get_object_value(order, "side", ""))
+
+
+def _prices_match(current_price, desired_price):
+    """Return True when the broker price already matches the desired price."""
+    current_price = normalize_stock_order_price(current_price)
+    desired_price = normalize_stock_order_price(desired_price)
+    if current_price <= 0 or desired_price <= 0:
+        return current_price == desired_price
+    epsilon = 0.00005 if max(current_price, desired_price) < 1 else 0.005
+    return abs(current_price - desired_price) <= epsilon
+
+
+def _extract_protective_order_metadata(order, lot_side):
+    """Extract parent/leg IDs and live prices from a bracket/OCO order."""
+    if order is None:
+        return None
+
+    order_class = _get_order_class(order)
+    if order_class not in {"BRACKET", "OCO"}:
+        return None
+
+    lot_side = _normalize_order_text(lot_side) or "BUY"
+    exit_side = "BUY" if lot_side == "SELL" else "SELL"
+    legs = list(_get_object_value(order, "legs", []) or [])
+    candidates = list(legs)
+    if order_class == "OCO":
+        candidates.insert(0, order)
+
+    tp_leg = None
+    sl_leg = None
+    for candidate in candidates:
+        candidate_side = _get_order_side(candidate)
+        if candidate_side and candidate_side != exit_side:
+            continue
+        order_type = _get_order_type(candidate)
+        if order_type == "LIMIT" and tp_leg is None:
+            tp_leg = candidate
+        elif order_type in {"STOP", "STOP_LIMIT", "TRAILING_STOP"} and sl_leg is None:
+            sl_leg = candidate
+
+    if order_class == "OCO" and tp_leg is None and _get_order_type(order) == "LIMIT":
+        tp_leg = order
+
+    if tp_leg is None and sl_leg is None:
+        return None
+
+    return {
+        "risk_order_group_id": _get_object_value(order, "id"),
+        "risk_order_class": order_class,
+        "risk_client_order_id": _get_object_value(order, "client_order_id"),
+        "tp_order_id": _get_object_value(tp_leg, "id"),
+        "sl_order_id": _get_object_value(sl_leg, "id"),
+        "tp_price": coerce_float(_get_object_value(tp_leg, "limit_price", 0.0), 0.0),
+        "sl_price": coerce_float(_get_object_value(sl_leg, "stop_price", 0.0), 0.0),
+    }
+
+
+def _apply_lot_protection_metadata(lot, metadata):
+    """Persist broker protective-order metadata onto one ledger lot."""
+    changed = False
+    for field_name in (
+        "risk_order_group_id",
+        "risk_order_class",
+        "risk_client_order_id",
+        "tp_order_id",
+        "sl_order_id",
+    ):
+        new_value = metadata.get(field_name)
+        if lot.get(field_name) != new_value:
+            lot[field_name] = new_value
+            changed = True
+    return changed
+
+
+def _clear_lot_protection_metadata(lot):
+    """Remove broker protective-order metadata from one ledger lot."""
+    changed = False
+    for field_name in (
+        "risk_order_group_id",
+        "risk_order_class",
+        "risk_client_order_id",
+        "tp_order_id",
+        "sl_order_id",
+    ):
+        if lot.get(field_name) is not None:
+            lot[field_name] = None
+            changed = True
+    return changed
+
+
+def lot_has_broker_protection(lot):
+    """Return True when a lot is currently linked to Alpaca protective legs."""
+    order_class = _normalize_order_text(lot.get("risk_order_class", ""))
+    if order_class not in {"BRACKET", "OCO"}:
+        return False
+    return bool(lot.get("tp_order_id") or lot.get("sl_order_id") or lot.get("risk_order_group_id"))
+
+
+def split_open_orders_by_role(open_orders, ledger):
+    """Split open orders into blocking submissions vs non-blocking protection.
+
+    Protective bracket/OCO legs are expected to remain open while the lot is
+    held and therefore must not freeze the trading loop. Simple/manual entry or
+    close orders remain blocking.
+    """
+    protective_ids = set()
+    lot_sides = set()
+    for lot in ledger or []:
+        lot_sides.add(_normalize_order_text(lot.get("side", "BUY")) or "BUY")
+        for field_name in ("risk_order_group_id", "tp_order_id", "sl_order_id"):
+            order_id = lot.get(field_name)
+            if order_id:
+                protective_ids.add(str(order_id))
+
+    blocking_orders = []
+    protective_orders = []
+    for order in open_orders or []:
+        order_id = str(_get_object_value(order, "id", "") or "")
+        client_order_id = str(_get_object_value(order, "client_order_id", "") or "")
+        order_class = _get_order_class(order)
+        order_side = _get_order_side(order)
+        is_exit_leg = any(
+            (lot_side == "BUY" and order_side == "SELL")
+            or (lot_side == "SELL" and order_side == "BUY")
+            for lot_side in lot_sides
+        )
+
+        if order_id in protective_ids:
+            protective_orders.append(order)
+        elif client_order_id.startswith(f"{PROTECTIVE_ORDER_CLIENT_PREFIX}_"):
+            protective_orders.append(order)
+        elif order_class == "OCO":
+            protective_orders.append(order)
+        elif order_class == "BRACKET" and is_exit_leg:
+            protective_orders.append(order)
+        else:
+            blocking_orders.append(order)
+
+    return blocking_orders, protective_orders
+
+
+async def _get_nested_order_by_id(order_id):
+    """Fetch one Alpaca order with its advanced-order legs when possible."""
+    if not order_id:
+        return None
+
+    order_lookup = getattr(trading_client, "get_order_by_id", None)
+    if not callable(order_lookup):
+        return None
+
+    get_order_by_id_request = getattr(_get_trading_requests_module(), "GetOrderByIdRequest", None)
+    if get_order_by_id_request is None:
+        return await asyncio.to_thread(order_lookup, order_id)
+
+    nested_filter = get_order_by_id_request(nested=True)
+    try:
+        return await asyncio.to_thread(order_lookup, order_id, filter=nested_filter)
+    except TypeError:
+        try:
+            return await asyncio.to_thread(order_lookup, order_id, nested_filter)
+        except TypeError:
+            return await asyncio.to_thread(order_lookup, order_id)
+    except Exception:
+        return None
+
+
+async def _replace_order_prices(order_id, *, limit_price=None, stop_price=None):
+    """Replace one Alpaca order leg in place."""
+    if not order_id:
+        return None
+    order_request = _get_trading_requests_module().ReplaceOrderRequest(
+        limit_price=limit_price if coerce_float(limit_price, 0.0) > 0 else None,
+        stop_price=stop_price if coerce_float(stop_price, 0.0) > 0 else None,
+    )
+    return await asyncio.to_thread(
+        trading_client.replace_order_by_id,
+        order_id,
+        order_request,
+    )
+
+
+async def sync_lot_broker_protection(lot, market_price):
+    """Ensure one lot has Alpaca-side TP/SL protection matching the ledger."""
+    result = {
+        "lot_id": lot.get("id"),
+        "ledger_changed": False,
+        "broker_changed": False,
+        "status": "noop",
+        "error": None,
+        "sl": 0.0,
+        "tp": 0.0,
+    }
+    if get_lot_qty(lot) <= 0:
+        return result
+
+    lot_side = _normalize_order_text(lot.get("side", "BUY")) or "BUY"
+    desired_prices = prepare_broker_protective_prices(
+        lot_side,
+        market_price,
+        lot.get("sl", 0.0),
+        lot.get("tp", 0.0),
+    )
+    desired_sl = desired_prices["sl"]
+    desired_tp = desired_prices["tp"]
+    result["sl"] = desired_sl
+    result["tp"] = desired_tp
+    if desired_sl <= 0 or desired_tp <= 0:
+        return result
+
+    if not _prices_match(lot.get("sl", 0.0), desired_sl) or not _prices_match(lot.get("tp", 0.0), desired_tp):
+        lot["sl"] = desired_sl
+        lot["tp"] = desired_tp
+        result["ledger_changed"] = True
+
+    metadata = None
+    group_class = _normalize_order_text(lot.get("risk_order_class", ""))
+    if group_class == "OCO" and lot.get("risk_order_group_id"):
+        metadata = _extract_protective_order_metadata(
+            await _get_nested_order_by_id(lot.get("risk_order_group_id")),
+            lot_side,
+        )
+
+    if metadata is None and lot.get("entry_order_id"):
+        entry_order = await _get_nested_order_by_id(lot.get("entry_order_id"))
+        bracket_metadata = _extract_protective_order_metadata(entry_order, lot_side)
+        if bracket_metadata and bracket_metadata.get("risk_order_class") == "BRACKET":
+            metadata = bracket_metadata
+
+    if metadata:
+        if _apply_lot_protection_metadata(lot, metadata):
+            result["ledger_changed"] = True
+
+        try:
+            current_sl = coerce_float(metadata.get("sl_price", 0.0), 0.0)
+            current_tp = coerce_float(metadata.get("tp_price", 0.0), 0.0)
+            refreshed_metadata = metadata
+            if metadata.get("risk_order_class") == "BRACKET":
+                replaced = False
+                if lot.get("sl_order_id") and not _prices_match(current_sl, desired_sl):
+                    await _replace_order_prices(lot.get("sl_order_id"), stop_price=desired_sl)
+                    replaced = True
+                if lot.get("tp_order_id") and not _prices_match(current_tp, desired_tp):
+                    await _replace_order_prices(lot.get("tp_order_id"), limit_price=desired_tp)
+                    replaced = True
+                if replaced:
+                    refreshed_metadata = _extract_protective_order_metadata(
+                        await _get_nested_order_by_id(lot.get("entry_order_id")),
+                        lot_side,
+                    ) or metadata
+                    result["broker_changed"] = True
+                    result["status"] = "updated"
+            else:
+                replaced = False
+                if lot.get("sl_order_id") and not _prices_match(current_sl, desired_sl):
+                    await _replace_order_prices(lot.get("sl_order_id"), stop_price=desired_sl)
+                    replaced = True
+                replacement_parent_id = lot.get("risk_order_group_id")
+                if lot.get("tp_order_id") and not _prices_match(current_tp, desired_tp):
+                    replaced_order = await _replace_order_prices(
+                        lot.get("tp_order_id"),
+                        limit_price=desired_tp,
+                    )
+                    replacement_parent_id = _get_object_value(
+                        replaced_order,
+                        "id",
+                        replacement_parent_id,
+                    )
+                    replaced = True
+                if replaced:
+                    refreshed_metadata = _extract_protective_order_metadata(
+                        await _get_nested_order_by_id(replacement_parent_id),
+                        lot_side,
+                    ) or metadata
+                    result["broker_changed"] = True
+                    result["status"] = "updated"
+
+            if _apply_lot_protection_metadata(lot, refreshed_metadata):
+                result["ledger_changed"] = True
+            if result["status"] == "noop":
+                result["status"] = "linked"
+            return result
+        except Exception as e:
+            result["error"] = str(e)
+            return result
+
+    trading_requests = _get_trading_requests_module()
+    trading_enums = _get_trading_enums_module()
+    exit_side = trading_enums.OrderSide.BUY if lot_side == "SELL" else trading_enums.OrderSide.SELL
+    client_order_id = (
+        f"{PROTECTIVE_ORDER_CLIENT_PREFIX}_{lot.get('id', 'lot')}_{uuid.uuid4().hex[:8]}"
+    )
+    order_request = trading_requests.LimitOrderRequest(
+        symbol=config_manager.TARGET_SYMBOL,
+        qty=get_lot_qty(lot),
+        side=exit_side,
+        time_in_force=trading_enums.TimeInForce.GTC,
+        order_class=trading_enums.OrderClass.OCO,
+        client_order_id=client_order_id,
+        limit_price=desired_tp,
+        take_profit=trading_requests.TakeProfitRequest(limit_price=desired_tp),
+        stop_loss=trading_requests.StopLossRequest(stop_price=desired_sl),
+    )
+
+    try:
+        order = await asyncio.to_thread(trading_client.submit_order, order_request)
+    except Exception as e:
+        result["error"] = str(e)
+        return result
+
+    order_status = _normalize_order_text(_get_object_value(order, "status", ""))
+    if order_status in {"REJECTED", "FAILED", "CANCELED", "CANCELLED"}:
+        result["error"] = (
+            _get_object_value(order, "reject_reason", None)
+            or str(order)
+        )
+        return result
+
+    refreshed_group = await _get_nested_order_by_id(_get_object_value(order, "id"))
+    metadata = _extract_protective_order_metadata(refreshed_group or order, lot_side) or {
+        "risk_order_group_id": _get_object_value(order, "id"),
+        "risk_order_class": "OCO",
+        "risk_client_order_id": client_order_id,
+        "tp_order_id": _get_object_value(order, "id"),
+        "sl_order_id": None,
+    }
+    if not metadata.get("risk_client_order_id"):
+        metadata["risk_client_order_id"] = client_order_id
+    if _apply_lot_protection_metadata(lot, metadata):
+        result["ledger_changed"] = True
+    result["broker_changed"] = True
+    result["status"] = "created"
+    return result
+
+
+async def sync_ledger_broker_protection(ledger, market_price):
+    """Ensure every lot in the ledger has matching Alpaca-side protection."""
+    result = {
+        "ledger_changed": False,
+        "broker_changed": False,
+        "action_logs": [],
+    }
+    for lot in ledger or []:
+        sync_result = await sync_lot_broker_protection(lot, market_price)
+        result["ledger_changed"] = result["ledger_changed"] or sync_result["ledger_changed"]
+        result["broker_changed"] = result["broker_changed"] or sync_result["broker_changed"]
+
+        if sync_result.get("status") == "created":
+            result["action_logs"].append(
+                f"🛡 Broker OCO armed Lot {lot.get('id')} -> SL: ${sync_result['sl']:.2f} | TP: ${sync_result['tp']:.2f}"
+            )
+        elif sync_result.get("status") == "updated":
+            result["action_logs"].append(
+                f"🛡 Broker protection updated Lot {lot.get('id')} -> SL: ${sync_result['sl']:.2f} | TP: ${sync_result['tp']:.2f}"
+            )
+        elif sync_result.get("error"):
+            result["action_logs"].append(
+                f"⚠️ Broker protection sync failed for lot {lot.get('id')}: {sync_result['error']}"
+            )
+    return result
+
+
+async def cancel_lot_broker_protection(lot):
+    """Cancel any broker-side TP/SL orders linked to one lot."""
+    result = {
+        "ledger_changed": False,
+        "broker_changed": False,
+        "error": None,
+    }
+    order_ids = []
+    for field_name in ("tp_order_id", "sl_order_id", "risk_order_group_id"):
+        order_id = lot.get(field_name)
+        if order_id and str(order_id) not in order_ids:
+            order_ids.append(str(order_id))
+
+    if not order_ids:
+        return result
+
+    for order_id in order_ids:
+        try:
+            await asyncio.to_thread(trading_client.cancel_order_by_id, order_id)
+            result["broker_changed"] = True
+        except Exception as e:
+            result["error"] = str(e)
+
+    if _clear_lot_protection_metadata(lot):
+        result["ledger_changed"] = True
+    return result
 
 # ------------------------------------------------------------------ #
 #  Position helpers
@@ -358,6 +839,11 @@ def build_internal_lot(side, qty, entry_price, *, entry_order_id=None,
         "entry_price_source": entry_price_source,
         "sl": coerce_float(sl, 0.0),
         "tp": coerce_float(tp, 0.0),
+        "risk_order_group_id": None,
+        "risk_order_class": None,
+        "risk_client_order_id": None,
+        "tp_order_id": None,
+        "sl_order_id": None,
         "peak_price": normalized_entry_price,
         "peak_profit": 0.0,
         "time": timestamp,
@@ -769,8 +1255,8 @@ async def safe_submit_order(app, order_request, symbol, price=None,
                 )
             return None
 
-        request_side = str(getattr(order_request, "side", "")).upper()
-        if request_side == "BUY" and "ENTRY" in str(context).upper():
+        request_side = _normalize_order_text(getattr(order_request, "side", ""))
+        if request_side in {"BUY", "SELL"} and "ENTRY" in str(context).upper():
             entry_fill_price = await get_order_fill_price(order, fallback_price=None)
             if entry_fill_price > 0:
                 _queue_entry_fill_hint(

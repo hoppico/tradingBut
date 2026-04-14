@@ -1,0 +1,99 @@
+tradebot-0025 - Broker-managed per-lot Alpaca bracket and OCO protection
+
+== Original Ticket ==
+I want you to implement the stop loss and take profit using Alpaca API per each lot.
+Go to this documentation and read about stop loss (SL), and take profit (TP): https://docs.alpaca.markets/docs/orders-at-alpaca
+For every LOT, in every loop, we have to set it for the LOT via API. Make sure your implementation is correct.
+In Alpaca, it is defined under this name: order_class="bracket" here: https://docs.alpaca.markets/docs/orders-at-alpaca#bracket-orders.
+This is an example of it to inspire:
+{
+It is a common misunderstanding that Alpaca is "too simple" for advanced risk management. In fact, bracket orders are a core feature of their API and are designed specifically for Python automation.
+
+Here is the breakdown of how to use them, how to modify them, and how to handle existing positions.
+
+1. How to use order_class="bracket" via Python
+Yes, this is fully active through the API. If you are using the modern alpaca-py library (which is highly recommended over the older alpaca-trade-api), here is the implementation:
+
+Python
+from alpaca.trading.client import TradingClient
+from alpaca.trading.requests import MarketOrderRequest, TakeProfitRequest, StopLossRequest
+from alpaca.trading.enums import OrderSide, TimeInForce, OrderClass
+
+# Initialize client
+client = TradingClient('API_KEY', 'SECRET_KEY', paper=True)
+
+# 1. Define your Exit Legs
+tp_leg = TakeProfitRequest(limit_price=205.0)  # Target price to sell
+sl_leg = StopLossRequest(stop_price=185.0)     # Price to trigger the stop
+
+# 2. Build the Bracket Order
+bracket_order = MarketOrderRequest(
+    symbol="AAPL",
+    qty=1,
+    side=OrderSide.BUY,
+    time_in_force=TimeInForce.GTC,
+    order_class=OrderClass.BRACKET,  # The "magic" parameter
+    take_profit=tp_leg,
+    stop_loss=sl_leg
+)
+
+# 3. Submit
+client.submit_order(order_data=bracket_order)
+2. Changing SL/TP for an Open Position
+This is where many people get stuck. You can change them, but the method depends on how you opened the trade.
+
+Case A: You used a Bracket Order to enter
+When you submit a bracket order, Alpaca creates three orders: the "Parent" (entry) and two "Legs" (TP and SL). The legs remain in a held status until the parent fills.
+
+To change them: You must find the order_id of the specific leg you want to change and use the replace_order_by_id method.
+
+Pro Tip: You can find these IDs by looking at the .legs attribute of the parent order object.
+
+Case B: The position is already open (No bracket was set)
+If you opened a trade with a "simple" order and now want to add an SL and TP, you cannot "convert" it to a bracket. Instead, you submit an OCO (One-Cancels-Other) order.
+
+This creates two exit orders simultaneously. If one hits, Alpaca automatically cancels the other.
+
+Python
+from alpaca.trading.requests import LimitOrderRequest # For OCO exit
+# (Use OrderClass.OCO for an existing position)
+3. Key Limitations to Remember
+No "Add-on": You cannot technically "attach" a bracket to a filled order after the fact; you just send the OCO exit orders manually as shown above.
+
+Full Qty: Bracket orders currently require the TP/SL legs to have the same quantity as the entry. You can't (easily) set a TP for half the position and a SL for the whole position within a single bracket.
+}
+
+Implement it this feature.
+Implement unit tests
+
+== Changelog ==
+- Reviewed the documentation in `docs/` and `docs/bot_map.md`, then matched the implementation plan to the live code and Alpaca order documentation.
+- Read Alpaca's order documentation and implemented broker-managed per-lot protection around the documented bracket/OCO model.
+- Updated `src/alpaca_trader.py`:
+  - Added Alpaca-safe stock price normalization and stop-gap enforcement helpers for broker order prices.
+  - Added open-order classification so standing bracket/OCO protection is treated as non-blocking.
+  - Added per-lot broker metadata fields (`risk_order_group_id`, `risk_order_class`, `risk_client_order_id`, `tp_order_id`, `sl_order_id`).
+  - Added per-lot broker protection synchronization, replacement, and cancellation helpers.
+- Updated `src/trading_engine.py`:
+  - Fresh BUY/SELL entries now submit Alpaca bracket orders with broker-safe SL/TP legs.
+  - Every cycle now synchronizes each lot's broker-side protection.
+  - Protective exit legs are non-blocking, while real pending entry/close orders still block new submissions.
+  - Local SL/TP execution remains only as a fallback when broker-side protection is unavailable.
+  - Rule-based and AI-driven closes cancel broker-side protection before submitting the discretionary exit.
+  - Trailing-risk updates, AI risk updates, and post-entry risk assignment now push the revised SL/TP back to Alpaca in the same cycle.
+- Updated `src/config_manager.py` to backfill safe defaults for the new broker-order metadata on persisted ledger lots.
+- Updated comments/docstrings in `src/decision_maker.py` and the broker/trading-flow docs to reflect the broker-managed protection model.
+- Added and updated tests:
+  - Filled `unittests/test_tradebot_0025.py` with coverage for price normalization, stop-gap enforcement, bracket hydration, OCO replacement/creation, open-order classification, and bracket entry construction.
+  - Updated `unittests/test_alpaca_trader_orders.py` and `unittests/test_tradebot_0022.py` to use the new Alpaca helper hooks and bracket wording.
+- Updated documentation:
+  - `docs/alpaca_trader.md`
+  - `docs/trading_engine.md`
+  - `docs/decision_maker.md`
+  - `docs/bot_map.md`
+- Validation:
+  - `python -m compileall -q .` passed.
+  - Full test suite passed: 301 passed.
+
+== Follow-up ==
+- No additional ticket was required for this change.
