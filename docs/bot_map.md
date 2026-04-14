@@ -44,8 +44,13 @@ Utilities & instrumentation
 Recommended mental model
 
 Recent changes
-  Tests live in `unittests/test_alpaca_trader_orders.py` and the ticket has been
-  moved to `dev/done/` with a changelog entry.
+  - Tests live in `unittests/test_alpaca_trader_orders.py` and the ticket has been
+    moved to `dev/done/` with a changelog entry.
+  - tradebot-0007: Slightly increased the scalp spread threshold (SCALP_MAX_SPREAD_PCT
+    bumped to 0.12) to make the scalp fast-path easier to enter. Clarified and
+    strengthened the profit-lock SL ratchet: profitable lots receive a breakeven-plus
+    stop that ratchets higher as profits increase and is never loosened while in
+    the profit zone.
 # Bot Map — Module relationships and data flow
 
 Overview

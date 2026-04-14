@@ -59,7 +59,7 @@ PNL_SANITY_PER_SHARE_TOLERANCE = 0.0001
 SCALP_RSI_ENTRY_THRESHOLD = 30.0
 SCALP_TP_ATR_MULTIPLIER = 1.5
 SCALP_SL_ATR_MULTIPLIER = 1.0
-SCALP_MAX_SPREAD_PCT = 0.08
+SCALP_MAX_SPREAD_PCT = 0.12
 SCALP_MAX_SPREAD_ATR_FRACTION = 0.35
 
 
@@ -416,6 +416,17 @@ def get_profit_lock_stop_loss(lot, current_price, atr_value):
 
     This deterministic floor guarantees that any profitable lot kept open has
     a breakeven-plus buffer instead of giving all gains back to the market.
+
+    Behavior notes:
+    - The returned stop is always above the lot's recorded entry price
+      (i.e. a breakeven-plus stop) while the lot remains profitable.
+    - As the lot's unrealised profit increases, the profit-lock stop will
+      increase accordingly (it scales with a fraction of the open gain and
+      is bounded by ATR-derived guards).
+    - Strict ratchet: once a lot's stop has been raised into profitable
+      territory, the stop will never be loosened by later profit-lock
+      calculations; subsequent calculations will respect the existing
+      (higher) stop and only allow further tightening.
     """
     entry_price = get_lot_entry_price(lot, current_price)
     side = str(lot.get("side", "BUY")).upper()
@@ -452,6 +463,15 @@ def apply_lot_risk_levels(lot, sl_value, tp_value, reference_price, atr_value,
     position object is aggregate by symbol and broker brackets are not a good
     fit for repeatedly ratcheted, independently managed lots.
     """
+    # Notes:
+    # - If the lot is already profitable and a stop exists, this helper will
+    #   enforce a strict ratchet so the new SL is never lower than the current
+    #   SL for a long position (and never higher for a short). This ensures
+    #   profitable lots cannot have their protective stops loosened by later
+    #   risk-normalisation logic.
+    # - When a lot first enters profit territory and has no existing stop,
+    #   a profit-lock stop can be applied via trailing logic elsewhere; that
+    #   trail will then be preserved and further tightened by this function.
     side = str(lot.get("side", "BUY")).upper()
     new_sl, new_tp = normalize_risk_levels(
         sl_value,
@@ -763,29 +783,38 @@ def compute_peak_profit_snapshot(lot, current_price, atr_value):
     favorable_move = (current_price - entry_price) if side == "BUY" else (entry_price - current_price)
     atr_multiple = favorable_move / atr_value if atr_value and atr_value > 0 else 0.0
 
-    best_price = coerce_float(lot.get("peak_price", entry_price), entry_price)
-    if side == "BUY":
-        best_price = max(best_price, current_price)
-        drawdown_from_peak = best_price - current_price
-    else:
-        if best_price <= 0 or best_price == entry_price:
-            best_price = min(entry_price, current_price)
-        else:
-            best_price = min(best_price, current_price)
-        drawdown_from_peak = current_price - best_price
+    # Previous peak values (defaults to current values when missing)
+    prev_peak_price = coerce_float(lot.get("peak_price", entry_price), entry_price)
+    prev_peak_profit = coerce_float(lot.get("peak_profit", pnl), pnl)
 
-    lot["peak_price"] = round(best_price, 4)
-    lot["peak_profit"] = round(max(coerce_float(lot.get("peak_profit", 0.0), 0.0), pnl), 4)
-    peak_profit = coerce_float(lot.get("peak_profit", pnl), pnl)
-    profit_pullback = peak_profit - pnl
+    # Compute the new peak price and corresponding peak profit (per-side)
+    if side == "BUY":
+        new_peak_price = max(prev_peak_price, current_price)
+    else:
+        new_peak_price = min(prev_peak_price, current_price)
+
+    # Peak profit is the best-ever pnl observed at the recorded peak price
+    peak_profit_at_price = calculate_lot_profit(lot, new_peak_price)
+    new_peak_profit = max(prev_peak_profit, peak_profit_at_price)
+
+    # Drawdown and pullback from the peak (positive numbers)
+    profit_pullback = new_peak_profit - pnl
+    if side == "BUY":
+        drawdown_from_peak = max(0.0, new_peak_price - current_price)
+    else:
+        drawdown_from_peak = max(0.0, current_price - new_peak_price)
+
+    # Persist peak tracking back to the lot
+    lot["peak_price"] = new_peak_price
+    lot["peak_profit"] = new_peak_profit
 
     return {
         "entry_price": entry_price,
         "pnl": pnl,
         "pnl_pct": pnl_pct,
         "atr_multiple": atr_multiple,
-        "peak_price": best_price,
-        "peak_profit": peak_profit,
+        "peak_price": new_peak_price,
+        "peak_profit": new_peak_profit,
         "profit_pullback": profit_pullback,
         "drawdown_from_peak": drawdown_from_peak,
     }

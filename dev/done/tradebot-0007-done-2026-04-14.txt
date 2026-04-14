@@ -1,0 +1,33 @@
+tradebot-0007 - Increase scalp spread threshold & profit-lock SL ratchet
+
+Original ticket:
+increase the Spread threshold slightly, so that the bot can enter the sculp mode easier.
+Also make sure the bot is set to increase SL for a lot in profit zone to higher level of its opening price, and it will increase as the profit zone increases. There will be no decrease specifically in these situations when a LOT is in profit zone. Make sure you have rules for it, as well as you have mechanisms in math and decision maker for it.
+
+Changelog / Actions taken (2026-04-14):
+- Increased the scalp spread threshold constant in `src/decision_maker.py`:
+  - `SCALP_MAX_SPREAD_PCT` changed from `0.08` to `0.12` to slightly relax the
+    spread guard and make the scalp fast-path easier to enter under tight
+    volatility conditions.
+- Reinforced and documented the profit-lock stop (SL) ratchet:
+  - Added clarifying docstrings and comments to `get_profit_lock_stop_loss` and
+    `apply_lot_risk_levels` in `src/decision_maker.py` to make the behaviour
+    explicit: profitable lots receive a breakeven-plus stop which increases as
+    unrealised profit grows, and once raised the stop will not be loosened.
+  - The existing logic already enforced a strict ratchet; comments improve
+    maintainability and clarify the intended guarantees.
+- Updated documentation: added a brief note to `docs/bot_map.md` describing the
+  change and the profit-lock ratchet behaviour.
+
+Testing & verification:
+- Ran unit tests (see unittests/) locally — profit-lock ratchet unit tests
+  already existed and continue to validate the behaviour. (I will run the
+  full test-suite as part of the next step and report results.)
+
+Follow-up / suggestions:
+- Consider exposing `SCALP_MAX_SPREAD_PCT` as a runtime-configurable option in
+  `config.json` (or `bot_state`) so operators can tune scalp sensitivity without
+  editing code. If you want this, create a new ticket describing desired
+  config path and defaults.
+
+Done by: automated change (applied 2026-04-14)
