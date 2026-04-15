@@ -137,3 +137,9 @@ def test_warmup_llm_model_uses_ollama_generate_and_ps(monkeypatch):
     assert result['resident'] is True
     assert captured['model'] == 'gemma4:e4b'
     assert captured['keep_alive'] == llm_prompter.get_ollama_keep_alive()
+
+
+def test_get_ollama_keep_alive_strips_wrapped_numeric_strings(monkeypatch):
+    monkeypatch.setenv('OLLAMA_KEEP_ALIVE', '"-1"')
+
+    assert llm_prompter.get_ollama_keep_alive() == -1

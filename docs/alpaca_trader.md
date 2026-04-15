@@ -46,6 +46,11 @@ Important notes
   by symbol. Each lot now stores broker-linked protective-order metadata
   (`risk_order_group_id`, `tp_order_id`, `sl_order_id`, etc.) so the bot can
   keep local risk, broker risk, and position reconciliation aligned.
+- During every broker refresh, the ledger also absorbs Alpaca's aggregate
+  position cost basis as the final authority. Legacy/manual lots are rebuilt
+  from average-entry snapshots first; if a residual few-cent delta still
+  remains, the newest reconcilable lot is adjusted so total ledger P&L stays
+  aligned with Alpaca.
 - New entries are submitted as Alpaca **bracket** orders when the bot opens a
   fresh lot. Legacy or manually reconstructed lots receive broker-side **OCO**
   protection on the next sync cycle.
@@ -64,6 +69,11 @@ TODO
 
 Recent Fixes
 ------------
+- 2026-04-15: Made cycle-start reconciliation broker-authoritative for cost basis.
+  - `get_position_pnl_snapshot` now exposes a cost-basis-derived aggregate P&L
+    reference so sanity checks are not driven by a rounded broker field alone.
+  - `sync_ledger_with_alpaca_position` now applies any residual Alpaca
+    cost-basis delta back into the ledger after normal lot reconstruction.
 - 2026-04-14: Added broker-managed per-lot Alpaca protection.
   - Fresh entries now use bracket orders with TP/SL legs.
   - Existing lots are synchronized to broker-side OCO protection each cycle.
@@ -89,3 +99,7 @@ Tests added
   - bracket-leg hydration from a filled entry order
   - OCO replacement for an already-protected lot
   - OCO creation for a legacy/unprotected lot
+- Unit tests added to `unittests/test_ledger_math.py` to cover broker-side
+  cost-basis reconciliation:
+  - residual few-cent Alpaca cost-basis deltas are pushed back into the local ledger
+  - sanity checks prefer explicit Alpaca cost basis over a rounded aggregate P&L field

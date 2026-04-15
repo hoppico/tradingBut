@@ -87,6 +87,33 @@ DEFAULT_OLLAMA_KEEP_ALIVE = -1
 LOCAL_LLM_ALIASES = {'local', 'ollama'}
 
 
+def _normalize_ollama_keep_alive(raw_keep_alive):
+    """Coerce env-provided keep_alive values into Ollama-friendly types."""
+    if raw_keep_alive is None:
+        return DEFAULT_OLLAMA_KEEP_ALIVE
+
+    if isinstance(raw_keep_alive, (int, float)):
+        numeric_keep_alive = float(raw_keep_alive)
+        if numeric_keep_alive.is_integer():
+            return int(numeric_keep_alive)
+        return numeric_keep_alive
+
+    text = str(raw_keep_alive).strip()
+    if not text:
+        return DEFAULT_OLLAMA_KEEP_ALIVE
+
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in {'"', "'"}:
+        text = text[1:-1].strip()
+
+    try:
+        numeric_keep_alive = float(text)
+        if numeric_keep_alive.is_integer():
+            return int(numeric_keep_alive)
+        return numeric_keep_alive
+    except ValueError:
+        return text
+
+
 def extract_ollama_response_text(response):
     """Extract text from common Ollama response shapes."""
     if isinstance(response, dict):
@@ -143,18 +170,8 @@ def resolve_llm_target(model_name: str | None = None):
 
 def get_ollama_keep_alive():
     """Return the configured Ollama keep-alive value for resident models."""
-    raw_keep_alive = str(
-        os.getenv('OLLAMA_KEEP_ALIVE', str(DEFAULT_OLLAMA_KEEP_ALIVE))
-    ).strip()
-    if not raw_keep_alive:
-        return DEFAULT_OLLAMA_KEEP_ALIVE
-    try:
-        numeric_keep_alive = float(raw_keep_alive)
-        if numeric_keep_alive.is_integer():
-            return int(numeric_keep_alive)
-        return numeric_keep_alive
-    except ValueError:
-        return raw_keep_alive
+    raw_keep_alive = os.getenv('OLLAMA_KEEP_ALIVE', DEFAULT_OLLAMA_KEEP_ALIVE)
+    return _normalize_ollama_keep_alive(raw_keep_alive)
 
 
 def _extract_ollama_loaded_model_names(process_response):
@@ -218,13 +235,31 @@ async def warmup_llm_model(model_name: str | None = None):
 
     keep_alive = get_ollama_keep_alive()
     try:
-        await asyncio.to_thread(
-            ollama.generate,
-            model=model,
-            prompt='Warm up and reply with OK.',
-            options={'temperature': 0, 'num_predict': 1},
-            keep_alive=keep_alive,
-        )
+        try:
+            await asyncio.to_thread(
+                ollama.generate,
+                model=model,
+                prompt='Warm up and reply with OK.',
+                options={'temperature': 0, 'num_predict': 1},
+                keep_alive=keep_alive,
+            )
+        except Exception as exc:
+            retry_keep_alive = None
+            if (
+                isinstance(keep_alive, str)
+                and 'missing unit in duration' in str(exc).lower()
+            ):
+                retry_keep_alive = _normalize_ollama_keep_alive(keep_alive)
+            if retry_keep_alive is None or retry_keep_alive == keep_alive:
+                raise
+            keep_alive = retry_keep_alive
+            await asyncio.to_thread(
+                ollama.generate,
+                model=model,
+                prompt='Warm up and reply with OK.',
+                options={'temperature': 0, 'num_predict': 1},
+                keep_alive=keep_alive,
+            )
         loaded_names = set()
         try:
             loaded_names = _extract_ollama_loaded_model_names(
@@ -650,7 +685,7 @@ async def get_ai_decision(app, price, tech, news_txt, news_raw,
         if at_or_over_capacity
         else f"Capacity available ({ledger_count}/{config_manager.bot_state['max_positions']})."
     )
-    ledger_str = json.dumps(ledger, indent=2) if ledger else "[] (No open positions)"
+    ledger_str = json.dumps(ledger, indent=2, default=str) if ledger else "[] (No open positions)"
     atr_value = coerce_float(rule_inputs.get('atr', 0.0), 0.0)
     atr_sl, atr_tp = get_adjusted_risk_buffers(
         prompt_price or 0.0, atr_value, sentiment_snapshot.get('roll_date_active', False),
@@ -658,11 +693,11 @@ async def get_ai_decision(app, price, tech, news_txt, news_raw,
     prompt_rule_inputs = dict(rule_inputs or {})
     if prompt_price > 0:
         prompt_rule_inputs['price'] = prompt_price
-    rule_inputs_json = json.dumps(prompt_rule_inputs, indent=2)
-    sentiment_snapshot_json = json.dumps(sentiment_snapshot, indent=2)
-    entry_rule_json = json.dumps(entry_rule_snapshot, indent=2)
+    rule_inputs_json = json.dumps(prompt_rule_inputs, indent=2, default=str)
+    sentiment_snapshot_json = json.dumps(sentiment_snapshot, indent=2, default=str)
+    entry_rule_json = json.dumps(entry_rule_snapshot, indent=2, default=str)
     lot_snapshot_json = format_lot_management_snapshots(lot_management_snapshots)
-    history_summary = json.dumps(history_stats, indent=2)
+    history_summary = json.dumps(history_stats, indent=2, default=str)
     short_entries_status_reason = entry_rule_snapshot.get(
         "short_entries_status_reason",
         "Short-entry status unavailable.",

@@ -41,7 +41,9 @@ Core orchestration
 
 - `alpaca_trader.py`: Alpaca SDK wrappers — submit orders, fetch bars/quotes,
   sync the local ledger with broker positions, keep per-lot bracket/OCO
-  protection aligned with the ledger, and check symbol shortability.
+  protection aligned with the ledger, check symbol shortability, and force the
+  ledger cost basis back into line with Alpaca's aggregate position snapshot on
+  every broker refresh.
 
 - `telegram_interface.py`: Telegram handlers, reporting, and error notices.
 
@@ -61,8 +63,10 @@ Decision & execution flow (high level)
   cancels them before discretionary closes, and re-syncs the local ledger with
   Alpaca after fills, replacements, or rejections.
 8. In parallel, the watchdog loop polls Alpaca's latest price at a much higher
-   cadence, tightens profitable local stops, and persists emergency stop-based
-   closes through the same shared in-process ledger state.
+  cadence, tightens profitable local stops, and persists emergency stop-based
+  closes through the same shared in-process ledger state. When a long lot is
+  up more than `$0.08` and the watchdog's fast technical tendency turns DOWN,
+  it also submits an immediate discretionary exit.
 9. The configured decision model is warmed during startup so local Ollama
   deployments can keep the selected model resident in memory before the first
   trading cycle.
@@ -88,6 +92,10 @@ Key runtime features and safety guards
 - Broker protection sync: each lot now carries broker-order metadata so the
   engine can replace TP/SL legs in place without confusing them for pending
   manual orders.
+- Broker-authoritative ledger totals: every broker refresh re-syncs the shared
+  ledger from Alpaca and applies any residual aggregate cost-basis delta back
+  into the newest reconcilable lot. This prevents repeating few-cent P&L sanity
+  mismatches from a stale local ledger.
 - Logging & test isolation: `src/logger.configure_file_logging` lets tests
   rebind file handlers so test-generated errors do not pollute workspace logs.
 

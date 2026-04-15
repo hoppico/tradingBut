@@ -1,0 +1,43 @@
+tradebot-0027 - Reconcile Alpaca PnL drift and tighten watchdog profit exits
+
+This message is repeating frequently in the logs. we need to find a solution for it:
+{
+2026-04-15 16:00:25,889 - WARNING - [TradeBot] - PnL sanity check FAILED: lot sum $-0.06 vs Alpaca $-0.03 (diff -0.03, abs $0.03 > tol $0.02) using ALPACA_POSITION_CURRENT_PRICE @ $124.2717. Trusting Alpaca aggregate position P&L for totals while the lot ledger is reconciled.
+2026-04-15 16:00:50,606 - WARNING - [TradeBot] - PnL sanity check FAILED: lot sum $0.01 vs Alpaca $0.04 (diff -0.03, abs $0.03 > tol $0.02) using ALPACA_POSITION_CURRENT_PRICE @ $124.3400. Trusting Alpaca aggregate position P&L for totals while the lot ledger is reconciled.
+2026-04-15 16:01:24,709 - WARNING - [TradeBot] - PnL sanity check FAILED: lot sum $-0.21 vs Alpaca $-0.18 (diff -0.03, abs $0.03 > tol $0.02) using ALPACA_POSITION_CURRENT_PRICE @ $124.1200. Trusting Alpaca aggregate position P&L for totals while the lot ledger is reconciled.
+}
+As a solution, the ledger should be always updated based on the Alpaca API. Make sure in every iteration, we does it to avoid PnL sanity check FAIL
+Prepare unit tests.
+Update documentations.
+
+--- Changelog (tradebot-0027)
+
+- Made Alpaca the authoritative source for cycle-level P&L reconciliation.
+  - `src/alpaca_trader.py` now derives an aggregate P&L reference from explicit Alpaca cost basis when the broker exposes it.
+  - `sync_ledger_with_alpaca_position` now applies any residual explicit cost-basis delta back into the newest reconcilable lot during each broker refresh so the ledger stays aligned with Alpaca totals.
+  - Broker numeric parsing was hardened so mocked or missing SDK fields are not mistaken for real values during reconciliation.
+
+- Updated the PnL sanity guard.
+  - `src/decision_maker.py` now prefers the broker snapshot's cost-basis-derived aggregate P&L when it is available, instead of relying only on Alpaca's rounded aggregate `unrealized_pl` field.
+
+- Implemented the watchdog requirement added during execution.
+  - `src/trading_engine.py` now immediately closes a long lot only when its open profit is above `$0.08` and the watchdog's fast technical tendency is `DOWN`.
+  - Smaller winners still use stop tightening and normal stop-loss handling instead of forced discretionary exits.
+
+- Added and updated tests.
+  - `unittests/test_ledger_math.py` now covers residual broker cost-basis reconciliation and the derived broker P&L preference.
+  - `unittests/test_tradebot_0030.py` now covers the `>$0.08` bearish-watchdog close threshold and confirms smaller winners are not force-closed.
+
+- Updated documentation.
+  - `docs/trading_engine.md`
+  - `docs/alpaca_trader.md`
+  - `docs/bot_map.md`
+
+- Validation completed.
+  - Ran `/home/hoppico/micromamba/envs/tradebot/bin/python -m compileall src unittests bot.py`
+  - Ran `/home/hoppico/micromamba/envs/tradebot/bin/python -m pytest -q unittests/test_ledger_math.py unittests/test_tradebot_0030.py`
+  - Ran `/home/hoppico/micromamba/envs/tradebot/bin/python -m pytest -q`
+  - Result: 310 passed.
+
+If further work is desired:
+- Follow-up ticket suggestion: rebuild exact per-lot fills from Alpaca account activities/order fills so even the small residual aggregate cost-basis adjustment step can be replaced with exact broker fill history.

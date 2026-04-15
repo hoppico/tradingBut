@@ -409,6 +409,40 @@ class TestSyncLedgerWithAlpacaPosition:
         assert pnl_sanity["is_valid"] is True
         assert pnl_sanity["lot_unrealized_pl"] == pytest.approx(-4.56, abs=1e-4)
 
+    def test_reconciles_residual_cost_basis_delta_from_alpaca_on_each_sync(self, tmp_path, monkeypatch):
+        lot = alpaca_trader.build_internal_lot(
+            "BUY",
+            1,
+            124.33,
+            lot_id="lot_cost_basis_sync",
+            entry_order_id="entry-1",
+            sl=123.80,
+            tp=125.20,
+        )
+        config_manager._save_ledger_sync([lot])
+
+        position = MagicMock()
+        position.qty = "1"
+        position.side = "long"
+        position.avg_entry_price = "124.30"
+        position.cost_basis = "124.30"
+        position.current_price = "124.2717"
+        position.unrealized_pl = "-0.03"
+        position.unrealized_plpc = str(-0.03 / 124.30)
+
+        repaired = alpaca_trader.sync_ledger_with_alpaca_position(position, 124.2717)
+        broker_snapshot = alpaca_trader.get_position_pnl_snapshot(position, 124.2717)
+        pnl_sanity = decision_maker.validate_position_pnl_alignment(
+            repaired,
+            124.2717,
+            broker_snapshot,
+        )
+
+        assert repaired[0]["entry_fill_price"] == pytest.approx(124.30)
+        assert repaired[0]["entry_price_source"] == "ORDER_FILL_BROKER_SYNC"
+        assert pnl_sanity["is_valid"] is True
+        assert pnl_sanity["difference"] == pytest.approx(0.0, abs=1e-6)
+
     def test_trims_lots_when_ledger_ahead(self, tmp_path, monkeypatch):
         ledger = [_lot(lot_id=f"lot_{i}") for i in range(5)]
         config_manager._save_ledger_sync(ledger)
@@ -519,6 +553,37 @@ class TestPerLotOpenPnlTracking:
         assert pnl_sanity["lot_unrealized_pl"] == pytest.approx(50.0)
         assert pnl_sanity["alpaca_unrealized_pl"] == pytest.approx(50.0)
         assert pnl_sanity["difference"] == pytest.approx(0.0)
+
+    def test_pnl_sanity_prefers_cost_basis_derived_broker_pnl_over_rounded_field(self):
+        ledger = [
+            alpaca_trader.build_internal_lot(
+                "BUY", 100, 70.0, lot_id="lot_a", entry_order_id="ord_a", sl=68.5, tp=78.0,
+            ),
+            alpaca_trader.build_internal_lot(
+                "BUY", 100, 80.0, lot_id="lot_b", entry_order_id="ord_b", sl=78.5, tp=88.0,
+            ),
+        ]
+        position = MagicMock()
+        position.symbol = "USO"
+        position.qty = "200"
+        position.avg_entry_price = "75.0"
+        position.cost_basis = "15000.0"
+        position.current_price = "75.2515"
+        position.unrealized_pl = "50.27"
+        position.unrealized_plpc = str(50.27 / 15000.0)
+
+        broker_snapshot = alpaca_trader.get_position_pnl_snapshot(position, 0.0)
+        pnl_sanity = decision_maker.validate_position_pnl_alignment(
+            ledger,
+            999.0,
+            broker_snapshot,
+        )
+
+        assert broker_snapshot["derived_unrealized_pl_source"] == "ALPACA_POSITION_COST_BASIS"
+        assert broker_snapshot["derived_unrealized_pl"] == pytest.approx(50.3)
+        assert pnl_sanity["is_valid"] is True
+        assert pnl_sanity["alpaca_unrealized_pl"] == pytest.approx(50.3)
+        assert pnl_sanity["difference"] == pytest.approx(0.0, abs=1e-6)
 
     def test_pnl_sanity_check_raises_on_material_mismatch(self):
         ledger = [

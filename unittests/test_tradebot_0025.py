@@ -1,4 +1,6 @@
+import json
 import importlib
+import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -139,6 +141,29 @@ class TestBrokerOrderPriceHelpers:
 
 
 class TestOpenOrderClassification:
+	def test_lot_metadata_identifiers_are_json_serializable(self):
+		lot_id = uuid.uuid4()
+		entry_order_id = uuid.uuid4()
+		lot = alpaca_trader.build_internal_lot(
+			"BUY", 1, 70.0, lot_id=lot_id, entry_order_id=entry_order_id, sl=69.1, tp=71.8,
+		)
+		alpaca_trader._apply_lot_protection_metadata(
+			lot,
+			{
+				"risk_order_group_id": uuid.uuid4(),
+				"risk_order_class": "OCO",
+				"risk_client_order_id": uuid.uuid4(),
+				"tp_order_id": uuid.uuid4(),
+				"sl_order_id": uuid.uuid4(),
+			},
+		)
+
+		json.dumps([lot], indent=2)
+
+		assert lot["id"] == str(lot_id)
+		assert lot["entry_order_id"] == str(entry_order_id)
+		assert isinstance(lot["risk_order_group_id"], str)
+
 	def test_split_open_orders_by_role_keeps_protection_non_blocking(self):
 		lot = alpaca_trader.build_internal_lot(
 			"BUY", 1, 70.0, lot_id="lot_a", sl=69.1, tp=71.8,
@@ -316,6 +341,57 @@ class TestLotBrokerProtectionSync:
 		assert lot["tp_order_id"] == "oco-parent"
 		assert lot["sl_order_id"] == "sl-1"
 
+	@pytest.mark.asyncio
+	async def test_sync_lot_broker_protection_links_existing_related_order(self, monkeypatch):
+		lot = alpaca_trader.build_internal_lot(
+			"BUY", 1, 70.0, lot_id="legacy_lot", sl=69.1, tp=71.8,
+		)
+		error_payload = {
+			"available": "0",
+			"code": 40310000,
+			"existing_qty": "1",
+			"held_for_orders": "1",
+			"message": "insufficient qty available for order (requested: 1, available: 0)",
+			"related_orders": ["oco-parent"],
+			"symbol": "USO",
+		}
+
+		class DummyClient:
+			def submit_order(self, order_request):
+				raise Exception(json.dumps(error_payload))
+
+			def get_order_by_id(self, order_id, *args, **kwargs):
+				assert order_id == "oco-parent"
+				return {
+					"id": "oco-parent",
+					"order_class": "oco",
+					"client_order_id": "risk_legacy_lot_1234",
+					"side": "sell",
+					"type": "limit",
+					"limit_price": 71.8,
+					"legs": [
+						{
+							"id": "sl-1",
+							"order_class": "oco",
+							"side": "sell",
+							"type": "stop",
+							"stop_price": 69.1,
+						},
+					],
+				}
+
+		dummy_client = DummyClient()
+		monkeypatch.setattr(alpaca_trader, "trading_client", dummy_client)
+
+		result = await alpaca_trader.sync_lot_broker_protection(lot, 70.0)
+
+		assert result["status"] == "linked"
+		assert result["error"] is None
+		assert lot["risk_order_group_id"] == "oco-parent"
+		assert lot["risk_order_class"] == "OCO"
+		assert lot["tp_order_id"] == "oco-parent"
+		assert lot["sl_order_id"] == "sl-1"
+
 
 class TestBracketEntrySubmission:
 	@pytest.mark.asyncio
@@ -353,3 +429,76 @@ class TestBracketEntrySubmission:
 		assert float(order_request.take_profit.limit_price) == pytest.approx(71.8)
 		assert float(order_request.stop_loss.stop_price) == pytest.approx(69.1)
 		assert result["submitted_buy_count"] == 1
+
+	@pytest.mark.asyncio
+	async def test_submit_new_entry_order_buffers_market_stop_gap(self, monkeypatch):
+		captured = {}
+
+		async def fake_get_latest_quote_snapshot(symbol):
+			assert symbol == "USO"
+			return None
+
+		async def fake_safe_submit_order(app, order_request, symbol, price=None, context="Order Submit"):
+			captured["request"] = order_request
+			return {"id": "entry-1", "status": "accepted"}
+
+		monkeypatch.setattr(trading_engine, "get_latest_quote_snapshot", fake_get_latest_quote_snapshot)
+		monkeypatch.setattr(trading_engine, "safe_submit_order", fake_safe_submit_order)
+
+		result = await trading_engine._submit_new_entry_order(
+			MagicMock(bot=AsyncMock()),
+			"BUY",
+			[],
+			70.0,
+			"Strong scorecard",
+			{"short_entries_available": True},
+			0,
+			3,
+			fast_path_trade=False,
+			entry_sl=69.99,
+			entry_tp=70.05,
+			atr_value=0.2,
+			roll_date_active=False,
+		)
+
+		order_request = captured["request"]
+		assert float(order_request.stop_loss.stop_price) == pytest.approx(69.98)
+		assert result["submitted_buy_count"] == 1
+
+	@pytest.mark.asyncio
+	async def test_submit_new_entry_order_uses_conservative_quote_base(self, monkeypatch):
+		captured = {}
+
+		async def fake_get_latest_quote_snapshot(symbol):
+			assert symbol == "USO"
+			return {
+				"bid_price": 69.95,
+				"ask_price": 70.05,
+				"mid_price": 70.0,
+			}
+
+		async def fake_safe_submit_order(app, order_request, symbol, price=None, context="Order Submit"):
+			captured["request"] = order_request
+			return {"id": "entry-1", "status": "accepted"}
+
+		monkeypatch.setattr(trading_engine, "get_latest_quote_snapshot", fake_get_latest_quote_snapshot)
+		monkeypatch.setattr(trading_engine, "safe_submit_order", fake_safe_submit_order)
+
+		await trading_engine._submit_new_entry_order(
+			MagicMock(bot=AsyncMock()),
+			"BUY",
+			[],
+			70.0,
+			"Strong scorecard",
+			{"short_entries_available": True},
+			0,
+			3,
+			fast_path_trade=False,
+			entry_sl=69.94,
+			entry_tp=70.10,
+			atr_value=0.2,
+			roll_date_active=False,
+		)
+
+		order_request = captured["request"]
+		assert float(order_request.stop_loss.stop_price) == pytest.approx(69.93)

@@ -23,6 +23,7 @@ import asyncio
 import sys
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import datetime, timedelta, timezone
+from numbers import Number
 
 from alpaca.trading.client import TradingClient
 from alpaca.data.historical import StockHistoricalDataClient
@@ -79,6 +80,13 @@ PRICE_SYNC_ERROR_PREFIX = "[PRICE_SYNC_ERROR]"
 _pending_entry_fill_hints = []
 PROTECTIVE_ORDER_CLIENT_PREFIX = "risk"
 ALPACA_STOCK_MIN_STOP_GAP = 0.01
+ALPACA_STOCK_ENTRY_STOP_GAP = 0.02
+PROTECTIVE_ORDER_METADATA_ID_FIELDS = (
+    "risk_order_group_id",
+    "risk_client_order_id",
+    "tp_order_id",
+    "sl_order_id",
+)
 
 # ------------------------------------------------------------------ #
 #  Short-entry availability check
@@ -185,7 +193,52 @@ def normalize_stock_order_price(price):
     return float(normalized)
 
 
-def prepare_broker_protective_prices(side, market_price, sl_price, tp_price):
+def _normalize_order_identifier(value):
+    """Return Alpaca order ids/client ids as plain strings for persistence."""
+    if value is None:
+        return None
+    return str(value)
+
+
+def _normalize_protective_metadata(metadata):
+    """Return protection metadata with ids normalized for JSON persistence."""
+    normalized = dict(metadata or {})
+    for field_name in PROTECTIVE_ORDER_METADATA_ID_FIELDS:
+        if field_name in normalized:
+            normalized[field_name] = _normalize_order_identifier(
+                normalized.get(field_name)
+            )
+    return normalized
+
+
+def get_conservative_protective_base_price(side, fallback_price=0.0,
+                                           quote_snapshot=None):
+    """Return a conservative live base for advanced-order stop validation.
+
+    Alpaca validates advanced-order stop legs against its current market base.
+    For long entries/protection we bias toward the lowest live reference
+    (usually bid), and for short protection toward the highest reference
+    (usually ask), so locally-normalized stops remain valid when the book is
+    moving.
+    """
+    side = _normalize_order_text(side) or "BUY"
+    fallback_price = coerce_float(fallback_price, 0.0)
+    quote_snapshot = quote_snapshot or {}
+
+    bid_price = coerce_float(quote_snapshot.get("bid_price", 0.0), 0.0)
+    ask_price = coerce_float(quote_snapshot.get("ask_price", 0.0), 0.0)
+    mid_price = coerce_float(quote_snapshot.get("mid_price", 0.0), 0.0)
+
+    if side == "SELL":
+        candidates = [price for price in (ask_price, mid_price, fallback_price) if price > 0]
+        return max(candidates) if candidates else 0.0
+
+    candidates = [price for price in (bid_price, mid_price, fallback_price) if price > 0]
+    return min(candidates) if candidates else 0.0
+
+
+def prepare_broker_protective_prices(side, market_price, sl_price, tp_price,
+                                     *, minimum_stop_gap=ALPACA_STOCK_MIN_STOP_GAP):
     """Return Alpaca-safe SL/TP prices for one lot's protective exits.
 
     Alpaca requires stock stop prices to sit at least $0.01 away from the
@@ -200,21 +253,26 @@ def prepare_broker_protective_prices(side, market_price, sl_price, tp_price):
     if market_price <= 0 or sl_price <= 0 or tp_price <= 0:
         return {"sl": sl_price, "tp": tp_price}
 
-    gap = ALPACA_STOCK_MIN_STOP_GAP
+    gap = max(
+        coerce_float(minimum_stop_gap, ALPACA_STOCK_MIN_STOP_GAP),
+        ALPACA_STOCK_MIN_STOP_GAP,
+    )
     if side == "SELL":
         if tp_price >= market_price:
             tp_price = normalize_stock_order_price(market_price - gap)
         stop_floor = max(market_price, tp_price)
-        if sl_price <= stop_floor:
-            sl_price = normalize_stock_order_price(stop_floor + gap)
+        min_allowed_sl = normalize_stock_order_price(stop_floor + gap)
+        if sl_price < min_allowed_sl:
+            sl_price = min_allowed_sl
         if tp_price >= sl_price:
             tp_price = normalize_stock_order_price(sl_price - gap)
     else:
         if tp_price <= market_price:
             tp_price = normalize_stock_order_price(market_price + gap)
         stop_ceiling = min(market_price, tp_price)
-        if sl_price >= stop_ceiling:
-            sl_price = normalize_stock_order_price(stop_ceiling - gap)
+        max_allowed_sl = normalize_stock_order_price(stop_ceiling - gap)
+        if sl_price > max_allowed_sl:
+            sl_price = max_allowed_sl
         if tp_price <= sl_price:
             tp_price = normalize_stock_order_price(sl_price + gap)
 
@@ -286,11 +344,19 @@ def _extract_protective_order_metadata(order, lot_side):
         return None
 
     return {
-        "risk_order_group_id": _get_object_value(order, "id"),
+        "risk_order_group_id": _normalize_order_identifier(
+            _get_object_value(order, "id")
+        ),
         "risk_order_class": order_class,
-        "risk_client_order_id": _get_object_value(order, "client_order_id"),
-        "tp_order_id": _get_object_value(tp_leg, "id"),
-        "sl_order_id": _get_object_value(sl_leg, "id"),
+        "risk_client_order_id": _normalize_order_identifier(
+            _get_object_value(order, "client_order_id")
+        ),
+        "tp_order_id": _normalize_order_identifier(
+            _get_object_value(tp_leg, "id")
+        ),
+        "sl_order_id": _normalize_order_identifier(
+            _get_object_value(sl_leg, "id")
+        ),
         "tp_price": coerce_float(_get_object_value(tp_leg, "limit_price", 0.0), 0.0),
         "sl_price": coerce_float(_get_object_value(sl_leg, "stop_price", 0.0), 0.0),
     }
@@ -298,6 +364,7 @@ def _extract_protective_order_metadata(order, lot_side):
 
 def _apply_lot_protection_metadata(lot, metadata):
     """Persist broker protective-order metadata onto one ledger lot."""
+    normalized_metadata = _normalize_protective_metadata(metadata)
     changed = False
     for field_name in (
         "risk_order_group_id",
@@ -306,7 +373,7 @@ def _apply_lot_protection_metadata(lot, metadata):
         "tp_order_id",
         "sl_order_id",
     ):
-        new_value = metadata.get(field_name)
+        new_value = normalized_metadata.get(field_name)
         if lot.get(field_name) != new_value:
             lot[field_name] = new_value
             changed = True
@@ -418,6 +485,47 @@ async def _replace_order_prices(order_id, *, limit_price=None, stop_price=None):
         order_id,
         order_request,
     )
+
+
+def _extract_alpaca_error_payload(raw_error):
+    """Return ``(payload, rendered_error)`` from an Alpaca exception string."""
+    extracted_error = extract_json_object(str(raw_error)) or str(raw_error)
+    if isinstance(extracted_error, dict):
+        return extracted_error, json.dumps(extracted_error, default=str)
+
+    if isinstance(extracted_error, str):
+        stripped_error = extracted_error.strip()
+        if stripped_error.startswith("{"):
+            try:
+                return json.loads(stripped_error), stripped_error
+            except Exception:
+                pass
+
+    return None, extracted_error
+
+
+async def _load_related_protective_metadata(error_payload, lot_side):
+    """Hydrate existing OCO/bracket metadata from Alpaca's related order ids."""
+    if not isinstance(error_payload, dict):
+        return None
+
+    related_order_ids = error_payload.get("related_orders") or []
+    existing_order_id = error_payload.get("existing_order_id")
+    if existing_order_id:
+        related_order_ids = list(related_order_ids) + [existing_order_id]
+
+    seen_order_ids = set()
+    for order_id in related_order_ids:
+        normalized_order_id = _normalize_order_identifier(order_id)
+        if not normalized_order_id or normalized_order_id in seen_order_ids:
+            continue
+        seen_order_ids.add(normalized_order_id)
+        related_order = await _get_nested_order_by_id(normalized_order_id)
+        metadata = _extract_protective_order_metadata(related_order, lot_side)
+        if metadata:
+            return metadata
+
+    return None
 
 
 async def sync_lot_broker_protection(lot, market_price):
@@ -545,7 +653,17 @@ async def sync_lot_broker_protection(lot, market_price):
     try:
         order = await asyncio.to_thread(trading_client.submit_order, order_request)
     except Exception as e:
-        result["error"] = str(e)
+        error_payload, rendered_error = _extract_alpaca_error_payload(e)
+        linked_metadata = await _load_related_protective_metadata(
+            error_payload,
+            lot_side,
+        )
+        if linked_metadata:
+            if _apply_lot_protection_metadata(lot, linked_metadata):
+                result["ledger_changed"] = True
+            result["status"] = "linked"
+            return result
+        result["error"] = rendered_error
         return result
 
     order_status = _normalize_order_text(_get_object_value(order, "status", ""))
@@ -558,10 +676,14 @@ async def sync_lot_broker_protection(lot, market_price):
 
     refreshed_group = await _get_nested_order_by_id(_get_object_value(order, "id"))
     metadata = _extract_protective_order_metadata(refreshed_group or order, lot_side) or {
-        "risk_order_group_id": _get_object_value(order, "id"),
+        "risk_order_group_id": _normalize_order_identifier(
+            _get_object_value(order, "id")
+        ),
         "risk_order_class": "OCO",
         "risk_client_order_id": client_order_id,
-        "tp_order_id": _get_object_value(order, "id"),
+        "tp_order_id": _normalize_order_identifier(
+            _get_object_value(order, "id")
+        ),
         "sl_order_id": None,
     }
     if not metadata.get("risk_client_order_id"):
@@ -592,6 +714,10 @@ async def sync_ledger_broker_protection(ledger, market_price):
         elif sync_result.get("status") == "updated":
             result["action_logs"].append(
                 f"🛡 Broker protection updated Lot {lot.get('id')} -> SL: ${sync_result['sl']:.2f} | TP: ${sync_result['tp']:.2f}"
+            )
+        elif sync_result.get("status") == "linked":
+            result["action_logs"].append(
+                f"🛡 Broker protection linked Lot {lot.get('id')} -> SL: ${sync_result['sl']:.2f} | TP: ${sync_result['tp']:.2f}"
             )
         elif sync_result.get("error"):
             result["action_logs"].append(
@@ -635,15 +761,16 @@ def get_position_qty(position):
     """Return the integer quantity for a broker Position object."""
     if position is None:
         return 0
-    return int(coerce_float(getattr(position, "qty", 0), 0))
+    return int(_coerce_broker_numeric(_get_object_value(position, "qty", 0), 0))
 
 
 def get_position_entry_price(position, fallback_price=0.0):
     """Return the average entry price for a broker Position, or *fallback_price*."""
     if position is None:
         return fallback_price
-    avg_entry_price = coerce_float(
-        getattr(position, "avg_entry_price", fallback_price), fallback_price,
+    avg_entry_price = _coerce_broker_numeric(
+        _get_object_value(position, "avg_entry_price", fallback_price),
+        fallback_price,
     )
     return avg_entry_price if avg_entry_price > 0 else fallback_price
 
@@ -672,13 +799,13 @@ def get_position_current_price(position, fallback_price=0.0):
     if position is None:
         return fallback_price, "UNAVAILABLE"
 
-    direct_price = coerce_float(_get_object_value(position, "current_price", 0.0), 0.0)
+    direct_price = _coerce_broker_numeric(_get_object_value(position, "current_price", 0.0), 0.0)
     if direct_price > 0:
         return direct_price, "ALPACA_POSITION_CURRENT_PRICE"
 
     entry_price = get_position_entry_price(position, fallback_price)
     abs_qty = abs(get_position_qty(position))
-    unrealized_pl = coerce_float(_get_object_value(position, "unrealized_pl", 0.0), 0.0)
+    unrealized_pl = _coerce_broker_numeric(_get_object_value(position, "unrealized_pl", 0.0), 0.0)
     if entry_price > 0 and abs_qty > 0:
         per_share_pnl = unrealized_pl / abs_qty
         if get_broker_position_side(position) == "SELL":
@@ -711,8 +838,22 @@ def get_position_pnl_snapshot(position, fallback_price=0.0):
     side = get_broker_position_side(position)
     signed_qty = abs(qty) if side == "BUY" else -abs(qty)
     current_price, current_price_source = get_position_current_price(position, fallback_price)
-    unrealized_pl = coerce_float(_get_object_value(position, "unrealized_pl", 0.0), 0.0)
-    unrealized_plpc = coerce_float(_get_object_value(position, "unrealized_plpc", 0.0), 0.0)
+    explicit_cost_basis = get_explicit_position_cost_basis(position)
+    cost_basis = explicit_cost_basis or get_position_cost_basis(position, current_price)
+    unrealized_pl = _coerce_broker_numeric(_get_object_value(position, "unrealized_pl", 0.0), 0.0)
+    unrealized_plpc = _coerce_broker_numeric(_get_object_value(position, "unrealized_plpc", 0.0), 0.0)
+    market_value = abs(_coerce_broker_numeric(_get_object_value(position, "market_value", 0.0), 0.0))
+    if market_value <= 0 and current_price > 0:
+        market_value = abs(qty) * current_price
+
+    derived_unrealized_pl = unrealized_pl
+    derived_unrealized_pl_source = "ALPACA_POSITION"
+    if explicit_cost_basis > 0 and market_value > 0:
+        if side == "SELL":
+            derived_unrealized_pl = explicit_cost_basis - market_value
+        else:
+            derived_unrealized_pl = market_value - explicit_cost_basis
+        derived_unrealized_pl_source = "ALPACA_POSITION_COST_BASIS"
 
     return {
         "symbol": _get_object_value(position, "symbol", config_manager.TARGET_SYMBOL),
@@ -723,7 +864,11 @@ def get_position_pnl_snapshot(position, fallback_price=0.0):
         "entry_price": get_position_entry_price(position, current_price),
         "current_price": current_price,
         "current_price_source": current_price_source,
+        "cost_basis": cost_basis,
+        "market_value": market_value,
         "unrealized_pl": unrealized_pl,
+        "derived_unrealized_pl": derived_unrealized_pl,
+        "derived_unrealized_pl_source": derived_unrealized_pl_source,
         "unrealized_plpc": unrealized_plpc,
         "unrealized_pl_pct": unrealized_plpc * 100.0,
         "pnl_source": "ALPACA_POSITION",
@@ -745,6 +890,15 @@ def _get_object_value(obj, field_name, fallback=None):
     return getattr(obj, field_name, fallback)
 
 
+def _coerce_broker_numeric(value, fallback=0.0):
+    """Coerce broker SDK numeric fields without treating mocks as real values."""
+    if isinstance(value, bool):
+        return coerce_float(int(value), fallback)
+    if isinstance(value, (str, Number)):
+        return coerce_float(value, fallback)
+    return fallback
+
+
 def _extract_filled_avg_price(order, fallback=0.0):
     """Best-effort extraction of Alpaca's average fill price from an order."""
     return coerce_float(_get_object_value(order, "filled_avg_price", fallback), fallback)
@@ -755,10 +909,17 @@ def get_position_cost_basis(position, fallback_price=0.0):
     if position is None:
         return 0.0
 
-    cost_basis = coerce_float(_get_object_value(position, "cost_basis", 0.0), 0.0)
+    cost_basis = get_explicit_position_cost_basis(position)
     if cost_basis > 0:
         return cost_basis
     return abs(get_position_qty(position)) * get_position_entry_price(position, fallback_price)
+
+
+def get_explicit_position_cost_basis(position):
+    """Return Alpaca's explicit cost basis when the field is present and numeric."""
+    if position is None:
+        return 0.0
+    return _coerce_broker_numeric(_get_object_value(position, "cost_basis", 0.0), 0.0)
 
 
 def _prune_entry_fill_hints(now=None):
@@ -781,7 +942,7 @@ def _queue_entry_fill_hint(side, price, order_id=None):
     _pending_entry_fill_hints.append({
         "side": str(side).upper(),
         "price": price,
-        "order_id": order_id,
+        "order_id": _normalize_order_identifier(order_id),
         "created_at": datetime.now(timezone.utc),
     })
 
@@ -830,12 +991,12 @@ def build_internal_lot(side, qty, entry_price, *, entry_order_id=None,
     normalized_qty = max(int(coerce_float(qty, 1)), 1)
     timestamp = created_at or datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     return {
-        "id": lot_id or f"manual_{str(uuid.uuid4())[:6]}",
+        "id": str(lot_id) if lot_id is not None else f"manual_{str(uuid.uuid4())[:6]}",
         "side": str(side).upper(),
         "qty": normalized_qty,
         "entry": normalized_entry_price,
         "entry_fill_price": normalized_entry_price,
-        "entry_order_id": entry_order_id,
+        "entry_order_id": _normalize_order_identifier(entry_order_id),
         "entry_price_source": entry_price_source,
         "sl": coerce_float(sl, 0.0),
         "tp": coerce_float(tp, 0.0),
@@ -864,6 +1025,9 @@ def _get_ledger_cost_basis(ledger):
             0.0,
         ) * get_lot_qty(lot)
     return total_cost
+
+
+LEDGER_COST_BASIS_SYNC_TOLERANCE = 0.005
 
 
 def _get_entry_price_source(lot):
@@ -959,6 +1123,63 @@ def _rebuild_fallback_lot_entries_from_average_snapshots(ledger, broker_cost_bas
         running_cost = broker_cost_basis
 
     return abs(running_cost - broker_cost_basis) <= 0.02
+
+
+def _get_cost_basis_sync_target_lot(ledger):
+    """Return the newest lot that should absorb any residual broker delta."""
+    if not ledger:
+        return None
+
+    sorted_lots = sorted(ledger, key=_get_lot_sort_key)
+    preferred_sources = {
+        "POSITION_AVG_FALLBACK",
+        "LEGACY_POSITION_AVG",
+        "POSITION_AVG_RECONSTRUCTED",
+        "ORDER_FILL_BROKER_SYNC",
+        "ALPACA_POSITION_COST_BASIS_SYNC",
+    }
+    preferred_lots = [
+        lot for lot in sorted_lots
+        if _get_entry_price_source(lot) in preferred_sources or not lot.get("entry_order_id")
+    ]
+    return (preferred_lots or sorted_lots)[-1]
+
+
+def _sync_residual_ledger_cost_basis_to_broker(ledger, broker_cost_basis):
+    """Apply Alpaca's aggregate cost basis as the final ledger authority."""
+    if not ledger or broker_cost_basis <= 0:
+        return False
+
+    residual_delta = broker_cost_basis - _get_ledger_cost_basis(ledger)
+    if abs(residual_delta) <= LEDGER_COST_BASIS_SYNC_TOLERANCE:
+        return True
+
+    target_lot = _get_cost_basis_sync_target_lot(ledger)
+    if target_lot is None:
+        return False
+
+    target_qty = get_lot_qty(target_lot)
+    current_fill = coerce_float(
+        target_lot.get("entry_fill_price", target_lot.get("entry", 0.0)),
+        0.0,
+    )
+    corrected_fill = current_fill + (residual_delta / max(target_qty, 1))
+    if corrected_fill <= 0:
+        return False
+
+    corrected_fill = round(corrected_fill, 6)
+    target_lot["entry_fill_price"] = corrected_fill
+    target_lot["entry"] = corrected_fill
+
+    source = _get_entry_price_source(target_lot)
+    if source == "ORDER_FILL":
+        target_lot["entry_price_source"] = "ORDER_FILL_BROKER_SYNC"
+    elif source in {"POSITION_AVG_FALLBACK", "LEGACY_POSITION_AVG", "POSITION_AVG_RECONSTRUCTED"}:
+        target_lot["entry_price_source"] = "POSITION_AVG_RECONSTRUCTED"
+    else:
+        target_lot["entry_price_source"] = "ALPACA_POSITION_COST_BASIS_SYNC"
+
+    return abs(_get_ledger_cost_basis(ledger) - broker_cost_basis) <= LEDGER_COST_BASIS_SYNC_TOLERANCE
 
 
 async def get_latest_market_price(symbol, fallback_price=0.0):
@@ -1087,6 +1308,7 @@ def sync_ledger_with_alpaca_position(position, current_price):
     broker_market_price, broker_market_price_source = get_position_current_price(position, current_price)
     sync_timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     reference_entry_price = get_position_entry_price(position, broker_market_price or current_price)
+    explicit_broker_cost_basis = get_explicit_position_cost_basis(position)
     broker_cost_basis = get_position_cost_basis(position, reference_entry_price)
 
     if alpaca_qty == 0:
@@ -1176,17 +1398,25 @@ def sync_ledger_with_alpaca_position(position, current_price):
             )
             ledger.append(new_lot)
 
-    if ledger:
+    if ledger and explicit_broker_cost_basis > 0:
         ledger_cost_basis = _get_ledger_cost_basis(ledger)
-        if abs(ledger_cost_basis - broker_cost_basis) > 0.02:
+        if abs(ledger_cost_basis - explicit_broker_cost_basis) > 0.02:
             rebuilt = _rebuild_fallback_lot_entries_from_average_snapshots(
                 ledger,
-                broker_cost_basis,
+                explicit_broker_cost_basis,
             )
             if rebuilt:
                 logger.warning(
                     "Rebuilt legacy/manual lot entry fills from broker average-entry snapshots "
                     "to realign the ledger cost basis with Alpaca."
+                )
+            ledger_cost_basis = _get_ledger_cost_basis(ledger)
+
+        if abs(ledger_cost_basis - explicit_broker_cost_basis) > LEDGER_COST_BASIS_SYNC_TOLERANCE:
+            if _sync_residual_ledger_cost_basis_to_broker(ledger, explicit_broker_cost_basis):
+                logger.warning(
+                    "Adjusted the most recent ledger lot entry by Alpaca's aggregate cost-basis delta "
+                    "so cycle-level P&L totals stay broker-authoritative."
                 )
 
     for lot in ledger:
@@ -1226,6 +1456,61 @@ async def safe_submit_order(app, order_request, symbol, price=None,
     """Submit *order_request* with full error handling and broker resync."""
     # Lazy import to break circular dependency with telegram_interface
     from src.telegram_interface import send_telegram_error
+
+    async def _retry_advanced_order_stop_threshold(retry_payload):
+        """Retry one advanced order when Alpaca returns a tighter base_price."""
+        if not isinstance(retry_payload, dict):
+            return None
+
+        if retry_payload.get("code") != 42210000:
+            return None
+
+        message = str(retry_payload.get("message", ""))
+        if "stop_loss.stop_price" not in message:
+            return None
+
+        request_side = _normalize_order_text(getattr(order_request, "side", ""))
+        if request_side not in {"BUY", "SELL"}:
+            return None
+
+        stop_loss = getattr(order_request, "stop_loss", None)
+        take_profit = getattr(order_request, "take_profit", None)
+        current_sl = coerce_float(_get_object_value(stop_loss, "stop_price", 0.0), 0.0)
+        current_tp = coerce_float(_get_object_value(take_profit, "limit_price", 0.0), 0.0)
+        retry_base_price = coerce_float(retry_payload.get("base_price", 0.0), 0.0)
+        if retry_base_price <= 0 or current_sl <= 0 or current_tp <= 0:
+            return None
+
+        minimum_stop_gap = (
+            ALPACA_STOCK_ENTRY_STOP_GAP
+            if "ENTRY" in str(context).upper()
+            else ALPACA_STOCK_MIN_STOP_GAP
+        )
+        adjusted_prices = prepare_broker_protective_prices(
+            request_side,
+            retry_base_price,
+            current_sl,
+            current_tp,
+            minimum_stop_gap=minimum_stop_gap,
+        )
+        adjusted_sl = adjusted_prices["sl"]
+        adjusted_tp = adjusted_prices["tp"]
+        if (
+            _prices_match(current_sl, adjusted_sl)
+            and _prices_match(current_tp, adjusted_tp)
+        ):
+            return None
+
+        if stop_loss is None or take_profit is None:
+            return None
+
+        setattr(stop_loss, "stop_price", adjusted_sl)
+        setattr(take_profit, "limit_price", adjusted_tp)
+        logger.warning(
+            f"SOURCE: {context} | Retrying advanced order with Alpaca base_price={retry_base_price:.2f} "
+            f"-> SL ${adjusted_sl:.2f}, TP ${adjusted_tp:.2f}."
+        )
+        return await asyncio.to_thread(trading_client.submit_order, order_request)
 
     try:
         order = await asyncio.to_thread(trading_client.submit_order, order_request)
@@ -1267,18 +1552,42 @@ async def safe_submit_order(app, order_request, symbol, price=None,
 
         return order
     except Exception as e:
-        raw_error = str(e)
-        extracted_error = extract_json_object(raw_error) or raw_error
-        detailed_error = extracted_error
+        error_payload, extracted_error = _extract_alpaca_error_payload(e)
+        retried_order = await _retry_advanced_order_stop_threshold(error_payload)
+        if retried_order is not None:
+            retry_status = None
+            try:
+                retry_status = getattr(retried_order, "status", None) or (
+                    retried_order.get("status") if isinstance(retried_order, dict) else None
+                )
+            except Exception:
+                retry_status = None
 
-        try:
-            error_payload = (
-                json.loads(extracted_error)
-                if isinstance(extracted_error, str) and extracted_error.strip().startswith("{")
-                else None
-            )
-        except Exception:
-            error_payload = None
+            if retry_status and str(retry_status).lower() in {
+                "rejected", "failed", "canceled", "cancelled",
+            }:
+                retry_reason = (
+                    getattr(retried_order, "reject_reason", None)
+                    or (retried_order.get("reject_reason") if isinstance(retried_order, dict) else None)
+                    or str(retried_order)
+                )
+                logger.error(f"SOURCE: {context} | Retry order rejected: {retry_reason}")
+            else:
+                request_side = _normalize_order_text(getattr(order_request, "side", ""))
+                if request_side in {"BUY", "SELL"} and "ENTRY" in str(context).upper():
+                    entry_fill_price = await get_order_fill_price(retried_order, fallback_price=None)
+                    if entry_fill_price > 0:
+                        _queue_entry_fill_hint(
+                            request_side,
+                            entry_fill_price,
+                            order_id=_get_object_value(retried_order, "id"),
+                        )
+                logger.info(
+                    f"SOURCE: {context} | Advanced order retry succeeded after stop-threshold adjustment."
+                )
+                return retried_order
+
+        detailed_error = extracted_error
 
         if isinstance(error_payload, dict) and error_payload.get("code") == 40310000:
             reject_reason = error_payload.get("reject_reason", "unknown reject reason")
@@ -1314,12 +1623,22 @@ async def safe_submit_order(app, order_request, symbol, price=None,
                     )
                     price = 0.0
 
-            _, _, open_orders, _ = await refresh_broker_state(symbol, price or 0.0)
+            _, refreshed_ledger, open_orders, _ = await refresh_broker_state(symbol, price or 0.0)
             if open_orders:
-                logger.warning(
-                    f"SOURCE: {context} | Open orders after failure on {symbol}: "
-                    f"{summarize_open_orders(open_orders)}"
+                blocking_orders, protective_orders = split_open_orders_by_role(
+                    open_orders,
+                    refreshed_ledger,
                 )
+                if blocking_orders:
+                    logger.warning(
+                        f"SOURCE: {context} | Open blocking orders after failure on {symbol}: "
+                        f"{summarize_open_orders(blocking_orders)}"
+                    )
+                elif protective_orders:
+                    logger.info(
+                        f"SOURCE: {context} | Existing protective orders remain armed on {symbol}: "
+                        f"{summarize_open_orders(protective_orders)}"
+                    )
         except Exception as sync_err:
             logger.error(
                 f"SOURCE: {context} | Broker resync failed after exception: {sync_err}"

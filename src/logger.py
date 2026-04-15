@@ -294,10 +294,10 @@ def _log_super_verbose_sync(timestamp, engine, news_raw, news_sentiment,
         f"TECHNICAL SIGNALS:\n{tech}\n{'-'*20}\n"
         f"NEWS SENTIMENT:\n{news_sentiment}\n{'-'*20}\n"
         f"NEWS LLM ANALYSIS:\n{news_llm_sentiment}\n{'-'*20}\n"
-        f"NEWS RAW:\n{json.dumps(news_raw, indent=2)}\n{'-'*20}\n"
+        f"NEWS RAW:\n{json.dumps(news_raw, indent=2, default=str)}\n{'-'*20}\n"
         f"PROMPT:\n{prompt}\n{'-'*20}\n"
         f"LLM RESPONSE RAW:\n{response_raw}\n{'-'*20}\n"
-        f"PARSED PAYLOAD:\n{json.dumps(decision_payload, indent=2)}"
+        f"PARSED PAYLOAD:\n{json.dumps(decision_payload, indent=2, default=str)}"
     )
     config_manager._atomic_write_text(filename, contents)
 

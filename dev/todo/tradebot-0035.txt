@@ -1,0 +1,5 @@
+I have seen this in the reports: AI CLOSE→HOLD: ignored non-authoritative close requests for manual_xxxx.
+WHY AI doesn't have permission to apply changes?
+Change the code that the AI has enough permission to act as it decides. Priority is what AI says.
+add/modify proper unit tests
+add/modify documentations

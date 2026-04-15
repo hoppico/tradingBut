@@ -201,7 +201,11 @@ async def save_config(config):
 
 def _save_ledger_sync(ledger):
     """Synchronously write the ledger list to disk (thread-safe)."""
-    _atomic_write_text(LEDGER_PATH, json.dumps(ledger, indent=4), lock=LEDGER_WRITE_LOCK)
+    _atomic_write_text(
+        LEDGER_PATH,
+        json.dumps(ledger, indent=4, default=str),
+        lock=LEDGER_WRITE_LOCK,
+    )
 
 
 def load_ledger():

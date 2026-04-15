@@ -310,8 +310,15 @@ def validate_position_pnl_alignment(ledger, current_price, broker_position_snaps
         for lot in ledger
     )
     alpaca_unrealized_pl = coerce_float(
-        (broker_position_snapshot or {}).get("unrealized_pl", 0.0),
+        (broker_position_snapshot or {}).get(
+            "derived_unrealized_pl",
+            (broker_position_snapshot or {}).get("unrealized_pl", 0.0),
+        ),
         0.0,
+    )
+    alpaca_unrealized_pl_source = (
+        (broker_position_snapshot or {}).get("derived_unrealized_pl_source")
+        or (broker_position_snapshot or {}).get("pnl_source", "ALPACA_POSITION")
     )
     tolerance = max(
         PNL_SANITY_ABS_TOLERANCE,
@@ -342,6 +349,7 @@ def validate_position_pnl_alignment(ledger, current_price, broker_position_snaps
         "qty_matches": qty_matches,
         "lot_unrealized_pl": lot_unrealized_pl,
         "alpaca_unrealized_pl": alpaca_unrealized_pl,
+        "alpaca_unrealized_pl_source": alpaca_unrealized_pl_source,
         "difference": difference,
         "abs_difference": abs_difference,
         "tolerance": tolerance,

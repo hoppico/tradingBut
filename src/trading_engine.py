@@ -55,6 +55,7 @@ from src.sentiment_analyzer import (
     parse_sentiment_score,
 )
 from src.decision_maker import (
+    calculate_lot_profit_value,
     get_lot_qty,
     get_position_side,
     get_exit_order_side,
@@ -71,9 +72,11 @@ from src.decision_maker import (
 )
 from src.llm_prompter import get_ai_decision
 from src.alpaca_trader import (
+    ALPACA_STOCK_ENTRY_STOP_GAP,
     trading_client,
     data_client,
     cancel_lot_broker_protection,
+    get_conservative_protective_base_price,
     lot_has_broker_protection,
     prepare_broker_protective_prices,
     refresh_broker_state,
@@ -103,6 +106,8 @@ _cached_one_minute_df = None
 _cached_rule_inputs = None
 _cached_tech = None
 _runtime_states = weakref.WeakKeyDictionary()
+WATCHDOG_RULE_INPUT_TTL_SECONDS = 10
+WATCHDOG_PROFIT_TREND_EXIT_THRESHOLD = 0.08
 
 
 def _get_runtime_state():
@@ -115,6 +120,8 @@ def _get_runtime_state():
             "shared_ledger": [],
             "last_price": 0.0,
             "last_atr_value": 0.0,
+            "last_rule_inputs": None,
+            "last_rule_inputs_at": None,
         }
         _runtime_states[loop] = runtime_state
     return runtime_state
@@ -141,11 +148,188 @@ async def _save_shared_ledger():
         await config_manager.save_ledger(runtime_state["shared_ledger"])
 
 
-def _set_runtime_market_snapshot(price, atr_value):
+def _clone_rule_inputs(rule_inputs):
+    """Return a shallow copy of rule inputs safe for runtime-state caching."""
+    if not isinstance(rule_inputs, dict):
+        return None
+    cloned = dict(rule_inputs)
+    if isinstance(cloned.get("htf"), dict):
+        cloned["htf"] = dict(cloned["htf"])
+    return cloned
+
+
+def _set_runtime_market_snapshot(price, atr_value, rule_inputs=None):
     """Store the latest market snapshot for watchdog fallback decisions."""
     runtime_state = _get_runtime_state()
     runtime_state["last_price"] = coerce_float(price, 0.0)
     runtime_state["last_atr_value"] = coerce_float(atr_value, 0.0)
+    if isinstance(rule_inputs, dict):
+        runtime_state["last_rule_inputs"] = _clone_rule_inputs(rule_inputs)
+        runtime_state["last_rule_inputs_at"] = datetime.now(timezone.utc)
+
+
+def _normalize_minute_bar_frame(one_minute_df):
+    """Return a minute-bar frame normalized for technical analysis."""
+    if one_minute_df is None:
+        return None
+
+    one_minute_df = one_minute_df.copy()
+    try:
+        if isinstance(one_minute_df.index, pd.MultiIndex):
+            one_minute_df.index = one_minute_df.index.get_level_values(-1)
+        one_minute_df = one_minute_df.sort_index()
+        if not isinstance(one_minute_df.index, pd.DatetimeIndex):
+            one_minute_df.index = pd.to_datetime(one_minute_df.index)
+        if one_minute_df.index.tz is None:
+            try:
+                one_minute_df.index = one_minute_df.index.tz_localize('UTC')
+            except Exception:
+                pass
+
+        full_index = pd.date_range(
+            start=one_minute_df.index[0],
+            end=one_minute_df.index[-1],
+            freq='1min',
+            tz=one_minute_df.index.tz,
+        )
+        one_minute_df = one_minute_df.reindex(full_index)
+
+        for col in ('open', 'high', 'low', 'close'):
+            if col in one_minute_df.columns:
+                one_minute_df[col] = one_minute_df[col].ffill()
+        if 'volume' in one_minute_df.columns:
+            one_minute_df['volume'] = one_minute_df['volume'].fillna(0)
+        if 'trade_count' in one_minute_df.columns:
+            one_minute_df['trade_count'] = one_minute_df['trade_count'].fillna(0)
+    except Exception:
+        return one_minute_df
+
+    return one_minute_df
+
+
+def _classify_watchdog_market_tendency(rule_inputs):
+    """Return the watchdog market tendency from technical rule inputs."""
+    if not isinstance(rule_inputs, dict):
+        return {
+            "direction": "UNKNOWN",
+            "bearish_signals": [],
+            "bullish_signals": [],
+            "reason": "Technical rule inputs unavailable.",
+        }
+
+    bearish_signals = []
+    bullish_signals = []
+
+    def _vote(label, bearish_condition, bullish_condition):
+        if bearish_condition:
+            bearish_signals.append(label)
+        elif bullish_condition:
+            bullish_signals.append(label)
+
+    _vote("EMA", rule_inputs.get("ema_signal") == "BEARISH", rule_inputs.get("ema_signal") == "BULLISH")
+    _vote("MACD", rule_inputs.get("macd_signal") == "BEARISH", rule_inputs.get("macd_signal") == "BULLISH")
+    _vote(
+        "MACD_HIST_SLOPE",
+        coerce_float(rule_inputs.get("macd_hist_slope", 0.0), 0.0) < 0,
+        coerce_float(rule_inputs.get("macd_hist_slope", 0.0), 0.0) > 0,
+    )
+    _vote("VWAP", rule_inputs.get("price_vs_vwap") == "BELOW", rule_inputs.get("price_vs_vwap") == "ABOVE")
+    _vote("SMA50", rule_inputs.get("price_vs_sma50") == "BELOW", rule_inputs.get("price_vs_sma50") == "ABOVE")
+    _vote("OBV", rule_inputs.get("obv_signal") == "BEARISH", rule_inputs.get("obv_signal") == "BULLISH")
+    _vote(
+        "PRICE_SLOPE",
+        coerce_float(rule_inputs.get("price_slope", 0.0), 0.0) < 0,
+        coerce_float(rule_inputs.get("price_slope", 0.0), 0.0) > 0,
+    )
+    _vote(
+        "DMI",
+        coerce_float(rule_inputs.get("di_minus", 0.0), 0.0) > coerce_float(rule_inputs.get("di_plus", 0.0), 0.0),
+        coerce_float(rule_inputs.get("di_plus", 0.0), 0.0) > coerce_float(rule_inputs.get("di_minus", 0.0), 0.0),
+    )
+
+    htf = rule_inputs.get("htf") or {}
+    _vote(
+        "HTF",
+        htf.get("ema_signal") == "BEARISH" and htf.get("macd_signal") == "BEARISH",
+        htf.get("ema_signal") == "BULLISH" and htf.get("macd_signal") == "BULLISH",
+    )
+
+    direction = "NEUTRAL"
+    if len(bearish_signals) >= 4 and len(bearish_signals) > len(bullish_signals):
+        direction = "DOWN"
+    elif len(bullish_signals) >= 4 and len(bullish_signals) > len(bearish_signals):
+        direction = "UP"
+
+    if direction == "DOWN":
+        reason = f"Bearish tendency: {', '.join(bearish_signals[:5])}."
+    elif direction == "UP":
+        reason = f"Bullish tendency: {', '.join(bullish_signals[:5])}."
+    else:
+        reason = "Technical signals are mixed; market tendency is neutral."
+
+    return {
+        "direction": direction,
+        "bearish_signals": bearish_signals,
+        "bullish_signals": bullish_signals,
+        "reason": reason,
+    }
+
+
+def _ledger_has_watchdog_profit_candidate(ledger, current_price):
+    """Return True when any open long lot is profitable enough for review."""
+    for lot in ledger or []:
+        if str(lot.get("side", "BUY")).upper() != "BUY":
+            continue
+        if calculate_lot_profit_value(lot, current_price) > 0:
+            return True
+    return False
+
+
+async def _get_watchdog_rule_inputs(symbol, runtime_state):
+    """Return a recent indicator snapshot for watchdog close decisions."""
+    now = datetime.now(timezone.utc)
+    cached_rule_inputs = runtime_state.get("last_rule_inputs") or _cached_rule_inputs
+    cached_timestamp = runtime_state.get("last_rule_inputs_at")
+
+    if (
+        cached_rule_inputs is not None
+        and isinstance(cached_timestamp, datetime)
+        and (now - cached_timestamp).total_seconds() <= WATCHDOG_RULE_INPUT_TTL_SECONDS
+    ):
+        return _clone_rule_inputs(cached_rule_inputs)
+
+    request = StockBarsRequest(
+        symbol_or_symbols=[symbol],
+        timeframe=TimeFrame.Minute,
+        end=now,
+        limit=config_manager.MARKET_DATA_BAR_LIMIT,
+        feed=DataFeed.IEX,
+    )
+
+    try:
+        minute_bars = await asyncio.to_thread(data_client.get_stock_bars, request)
+    except Exception:
+        return _clone_rule_inputs(cached_rule_inputs)
+
+    if not (
+        getattr(minute_bars, "data", None)
+        and symbol in minute_bars.data
+        and len(minute_bars.data[symbol]) > 0
+    ):
+        return _clone_rule_inputs(cached_rule_inputs)
+
+    one_minute_df = _normalize_minute_bar_frame(minute_bars.df)
+    rule_inputs = await asyncio.to_thread(build_market_rule_inputs, one_minute_df)
+    if not rule_inputs:
+        return _clone_rule_inputs(cached_rule_inputs)
+
+    cached_htf = (cached_rule_inputs or {}).get("htf") if isinstance(cached_rule_inputs, dict) else None
+    if cached_htf and not rule_inputs.get("htf"):
+        rule_inputs["htf"] = dict(cached_htf)
+
+    runtime_state["last_rule_inputs"] = _clone_rule_inputs(rule_inputs)
+    runtime_state["last_rule_inputs_at"] = now
+    return _clone_rule_inputs(rule_inputs)
 
 
 def _classify_watchdog_sl_update(lot, next_sl):
@@ -159,14 +343,20 @@ def _classify_watchdog_sl_update(lot, next_sl):
     return next_sl > current_sl
 
 
-def _evaluate_watchdog_positions(ledger, current_price, atr_value):
-    """Return local watchdog SL updates and close candidates for the shared ledger."""
+def _evaluate_watchdog_positions(ledger, current_price, atr_value, rule_inputs=None):
+    """Return local watchdog SL updates and close candidates for the shared ledger.
+
+    The fast watchdog force-closes profitable long lots only after they clear a
+    hard dollar profit floor and the short-horizon tendency flips DOWN.
+    """
     synced_at = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    tendency_snapshot = _classify_watchdog_market_tendency(rule_inputs)
     result = {
         "ledger_changed": False,
         "updated_lot_ids": [],
         "close_candidate_ids": [],
         "action_logs": [],
+        "market_tendency": tendency_snapshot,
     }
 
     for lot in ledger:
@@ -174,18 +364,36 @@ def _evaluate_watchdog_positions(ledger, current_price, atr_value):
         lot["current_price_source"] = "WATCHDOG_ALPACA_MARK"
         lot["last_price_sync_at"] = synced_at
 
-        profit_lock_sl = get_profit_lock_stop_loss(lot, current_price, atr_value)
-        if _classify_watchdog_sl_update(lot, coerce_float(profit_lock_sl, 0.0)):
-            lot["sl"] = round(coerce_float(profit_lock_sl, lot.get("sl", 0.0)), 4)
-            result["ledger_changed"] = True
-            result["updated_lot_ids"].append(str(lot.get("id", "unknown")))
-            result["action_logs"].append(
-                f"🔒 Watchdog tightened lot {lot.get('id', 'unknown')} SL -> ${lot['sl']:.2f}"
-            )
+        lot_id = str(lot.get("id", "unknown"))
+        open_profit_value = calculate_lot_profit_value(lot, current_price)
+        in_profit_zone = open_profit_value > 0
+        if in_profit_zone and tendency_snapshot["direction"] == "UP":
+            profit_lock_sl = get_profit_lock_stop_loss(lot, current_price, atr_value)
+            if _classify_watchdog_sl_update(lot, coerce_float(profit_lock_sl, 0.0)):
+                lot["sl"] = round(coerce_float(profit_lock_sl, lot.get("sl", 0.0)), 4)
+                result["ledger_changed"] = True
+                result["updated_lot_ids"].append(lot_id)
+                result["action_logs"].append(
+                    f"🔒 Watchdog tightened lot {lot.get('id', 'unknown')} SL -> ${lot['sl']:.2f}"
+                )
 
         sl_hit, _ = evaluate_exit_levels(lot, current_price)
+        if (
+            in_profit_zone
+            and str(lot.get("side", "BUY")).upper() == "BUY"
+            and open_profit_value > WATCHDOG_PROFIT_TREND_EXIT_THRESHOLD
+            and tendency_snapshot["direction"] == "DOWN"
+        ):
+            result["close_candidate_ids"].append(lot_id)
+            result["action_logs"].append(
+                f"📉 Watchdog bearish-tendency exit armed for lot {lot.get('id', 'unknown')} | "
+                f"OpenPnL ${open_profit_value:.2f} > ${WATCHDOG_PROFIT_TREND_EXIT_THRESHOLD:.2f} | "
+                f"{tendency_snapshot['reason']}"
+            )
+            continue
+
         if sl_hit:
-            result["close_candidate_ids"].append(str(lot.get("id", "unknown")))
+            result["close_candidate_ids"].append(lot_id)
 
     return result
 
@@ -220,13 +428,22 @@ async def watchdog_loop(app):
                 await asyncio.sleep(frequency_ms / 1000.0)
                 continue
 
-            watchdog_logs = []
-            telegram_logs = []
+            watchdog_rule_inputs = None
+            if _ledger_has_watchdog_profit_candidate(shared_ledger, current_price):
+                watchdog_rule_inputs = await _get_watchdog_rule_inputs(symbol, runtime_state)
+
+            # Collect verbose vs concise message fragments so Telegram updates
+            # can respect the runtime `verbose` flag.
+            verbose_lines = []
+            concise_reactions = []
+            realized_close_count = 0
+
             async with runtime_state["ledger_lock"]:
                 evaluation = _evaluate_watchdog_positions(
                     shared_ledger,
                     current_price,
                     runtime_state.get("last_atr_value", 0.0),
+                    rule_inputs=watchdog_rule_inputs,
                 )
                 if evaluation["ledger_changed"]:
                     await config_manager.save_ledger(shared_ledger)
@@ -234,12 +451,15 @@ async def watchdog_loop(app):
                         shared_ledger,
                         current_price,
                     )
-                    watchdog_logs.extend(evaluation["action_logs"])
-                    watchdog_logs.extend(broker_protection_result.get("action_logs", []))
+                    # Keep full action logs for verbose mode
+                    verbose_lines.extend(evaluation.get("action_logs", []))
+                    verbose_lines.extend(broker_protection_result.get("action_logs", []))
+                    # For concise mode prefer short broker-protection lines
+                    concise_reactions.extend(broker_protection_result.get("action_logs", []))
                     if broker_protection_result.get("ledger_changed"):
                         await config_manager.save_ledger(shared_ledger)
 
-                for lot_id in evaluation["close_candidate_ids"]:
+                for lot_id in evaluation.get("close_candidate_ids", []):
                     lot = next((entry for entry in shared_ledger if str(entry.get("id")) == lot_id), None)
                     if lot is None:
                         continue
@@ -261,18 +481,16 @@ async def watchdog_loop(app):
                         context="Watchdog SL Close",
                     )
                     if not order:
-                        watchdog_logs.append(
+                        verbose_lines.append(
                             f"⚠️ Watchdog close rejected for lot {lot_id}; waiting for the next cycle."
                         )
-                        telegram_logs.append(watchdog_logs[-1])
                         continue
 
                     fill_price = await get_order_fill_price(order, fallback_price=current_price)
                     if fill_price <= 0:
-                        watchdog_logs.append(
+                        verbose_lines.append(
                             f"🛑 Watchdog close submitted for lot {lot_id} | awaiting Alpaca fill confirmation."
                         )
-                        telegram_logs.append(watchdog_logs[-1])
                         continue
 
                     realized_details = _get_realized_close_details(lot, fill_price)
@@ -281,16 +499,17 @@ async def watchdog_loop(app):
                     await config_manager.save_ledger(shared_ledger)
 
                     if realized_details is None:
-                        watchdog_logs.append(
+                        verbose_lines.append(
                             f"🛑 Watchdog closed lot {lot_id} @ ${fill_price:.2f}."
                         )
-                        telegram_logs.append(watchdog_logs[-1])
                         continue
 
                     fee_note = ""
-                    if realized_details["estimated_exit_fees"] > 0:
+                    if realized_details.get("estimated_exit_fees", 0) > 0:
                         fee_note = f" | est. fees ${realized_details['estimated_exit_fees']:.2f}"
-                    watchdog_logs.append(format_lot_action_message(
+
+                    # Detailed line for verbose mode
+                    verbose_lines.append(format_lot_action_message(
                         lot,
                         action_label="CLOSE",
                         pnl_value=realized_details["net_profit_value"],
@@ -299,16 +518,49 @@ async def watchdog_loop(app):
                         realized=True,
                         note=f"Watchdog SL close{fee_note}",
                     ))
-                    telegram_logs.append(watchdog_logs[-1])
 
-            for log_line in watchdog_logs:
-                logger.info(log_line)
+                    # Concise reaction for non-verbose summaries
+                    concise_reactions.append(
+                        f"✅ Watchdog closed lot {lot_id} | P&L {realized_details['net_profit_value']:+.2f} ({realized_details['net_profit_pct']:+.2f}%)"
+                    )
+                    realized_close_count += 1
 
-            if telegram_logs and getattr(app, "bot", None):
+            # Compose the Telegram update respecting the runtime verbose flag.
+            if getattr(app, "bot", None):
                 try:
+                    verbose = bool(config_manager.bot_state.get("verbose", True))
+                    tendency_dir = "UNKNOWN"
+                    tendency_reason = ""
+                    if evaluation and isinstance(evaluation.get("market_tendency"), dict):
+                        tendency_dir = evaluation["market_tendency"].get("direction", "UNKNOWN")
+                        tendency_reason = evaluation["market_tendency"].get("reason", "")
+
+                    header = (
+                        f"⏱ Watchdog Update | Tendency: {tendency_dir} | "
+                        f"Updated: {len(evaluation.get('updated_lot_ids', []))} | "
+                        f"CloseCandidates: {len(evaluation.get('close_candidate_ids', []))} | "
+                        f"Closed: {realized_close_count}"
+                    )
+
+                    if verbose:
+                        lines = [header]
+                        if tendency_reason:
+                            lines.append(tendency_reason)
+                        lines.extend(verbose_lines)
+                        message = "\n".join(lines[:12])
+                    else:
+                        # Concise summary: include compact reactions if any,
+                        # otherwise include a short subset of verbose lines.
+                        lines = [header]
+                        if concise_reactions:
+                            lines.extend(concise_reactions)
+                        else:
+                            lines.extend([l for l in verbose_lines[:3]])
+                        message = "\n".join(lines[:8])
+
                     await app.bot.send_message(
                         chat_id=MY_ID,
-                        text="\n".join(telegram_logs[:12]),
+                        text=message,
                     )
                 except Exception:
                     logger.warning("Watchdog Telegram update failed.")
@@ -364,19 +616,29 @@ async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
                                   entry_tp=0.0, atr_value=0.0,
                                   roll_date_active=False):
     """Submit one new BUY or SELL entry when the current book can support it."""
+    quote_snapshot = await get_latest_quote_snapshot(config_manager.TARGET_SYMBOL)
+    broker_base_price = get_conservative_protective_base_price(
+        new_trade_action,
+        lot_mark_price,
+        quote_snapshot=quote_snapshot,
+    )
+    if broker_base_price <= 0:
+        broker_base_price = lot_mark_price
+
     normalized_entry_sl, normalized_entry_tp = normalize_risk_levels(
         entry_sl,
         entry_tp,
-        lot_mark_price,
+        broker_base_price,
         atr_value,
         new_trade_action,
         roll_date_active,
     )
     broker_prices = prepare_broker_protective_prices(
         new_trade_action,
-        lot_mark_price,
+        broker_base_price,
         normalized_entry_sl,
         normalized_entry_tp,
+        minimum_stop_gap=ALPACA_STOCK_ENTRY_STOP_GAP,
     )
     normalized_entry_sl = broker_prices["sl"]
     normalized_entry_tp = broker_prices["tp"]
@@ -530,40 +792,7 @@ async def _fetch_technical_market_data(app):
         await send_telegram_error(app, "Alpaca API (Data Fetch)", str(one_minute_bars))
     elif (one_minute_bars.data and TARGET_SYMBOL in one_minute_bars.data
             and len(one_minute_bars.data[TARGET_SYMBOL]) > 0):
-        one_minute_df = one_minute_bars.df
-        # Normalize MultiIndex -> DatetimeIndex and fill missing minute bars
-        try:
-            if isinstance(one_minute_df.index, pd.MultiIndex):
-                one_minute_df.index = one_minute_df.index.get_level_values(-1)
-            one_minute_df = one_minute_df.sort_index()
-            if not isinstance(one_minute_df.index, pd.DatetimeIndex):
-                one_minute_df.index = pd.to_datetime(one_minute_df.index)
-            # If index is naive, attempt to localize to UTC (Alpaca typically returns UTC timestamps)
-            if one_minute_df.index.tz is None:
-                try:
-                    one_minute_df.index = one_minute_df.index.tz_localize('UTC')
-                except Exception:
-                    pass
-
-            # Reindex to a continuous 1-minute range between first and last timestamp
-            full_index = pd.date_range(
-                start=one_minute_df.index[0],
-                end=one_minute_df.index[-1],
-                freq='1min',
-                tz=one_minute_df.index.tz,
-            )
-            one_minute_df = one_minute_df.reindex(full_index)
-
-            # Forward-fill prices and fill missing volume/trade_count with zeros
-            for col in ('open', 'high', 'low', 'close'):
-                if col in one_minute_df.columns:
-                    one_minute_df[col] = one_minute_df[col].ffill()
-            if 'volume' in one_minute_df.columns:
-                one_minute_df['volume'] = one_minute_df['volume'].fillna(0)
-            if 'trade_count' in one_minute_df.columns:
-                one_minute_df['trade_count'] = one_minute_df['trade_count'].fillna(0)
-        except Exception:
-            pass
+        one_minute_df = _normalize_minute_bar_frame(one_minute_bars.df)
 
         price = coerce_float(one_minute_df.iloc[-1]['close'], 0.0)
         tech, rule_inputs = await asyncio.gather(
@@ -574,7 +803,7 @@ async def _fetch_technical_market_data(app):
         # rule_inputs/tech summary for use when transient data gaps occur.
         try:
             _cached_one_minute_df = one_minute_df.copy()
-            _cached_rule_inputs = rule_inputs
+            _cached_rule_inputs = _clone_rule_inputs(rule_inputs)
             _cached_tech = tech
         except Exception:
             # Non-fatal: caching failure should not interrupt the cycle.
@@ -861,7 +1090,7 @@ async def trading_loop(app):
 
             atr_value = coerce_float(rule_inputs.get("atr", 0.0), 0.0)
             roll_date_active = sentiment_snapshot.get("roll_date_active", False)
-            _set_runtime_market_snapshot(price, atr_value)
+            _set_runtime_market_snapshot(price, atr_value, rule_inputs=rule_inputs)
 
             _, ledger, open_orders, broker_position_snapshot = await _refresh_shared_broker_state(
                 TARGET_SYMBOL, price,

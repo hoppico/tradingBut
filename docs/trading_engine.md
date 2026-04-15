@@ -26,6 +26,8 @@ Key functions & concepts
     slower LLM or network work
   - tighten profitable lots to a deterministic profit-lock SL above entry
   - immediately submit a discretionary close when the locally stored SL is hit
+    or when a long lot is up more than `$0.08` and the watchdog's fast
+    technical tendency flips `DOWN`
   - persist the revised lot data through a shared in-process ledger lock so the
     watchdog and the main loop do not race on `ledger.json`
 
@@ -50,6 +52,10 @@ Important notes
 - The watchdog and the main loop share one in-process ledger object. Broker
   refreshes update that shared list in place, and persisted writes are
   serialized with an async lock before `ledger.json` is rewritten.
+- Cycle-start broker refresh now also forces any residual local cost-basis
+  delta back into the ledger using Alpaca's aggregate position cost basis.
+  This keeps the local lots broker-authoritative enough to avoid repeated
+  `PnL sanity check FAILED` warnings from a stale few-cent mismatch.
 
 Testing tips
 - Unit-test smaller pieces (e.g., route_trade_decision, _fetch_technical_market_data)
