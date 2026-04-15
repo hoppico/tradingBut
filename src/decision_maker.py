@@ -1663,15 +1663,29 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
                 continue
             snapshot = (lot_management_snapshots or {}).get(lot_id, {})
             managed_action = str(managed.get(lot_id, {}).get("action", "HOLD")).upper()
+            # Allow the AI to close legacy/manual lots even when the
+            # authoritative per-lot snapshot does not explicitly recommend
+            # a CLOSE. Historically some manually-created or legacy lots
+            # (ids starting with "manual_") represented external state or
+            # migrations where human/AI intent should take precedence.
+            # Preserve existing deterministic protections for non-manual
+            # lots: they still cannot be closed by AI unless the snapshot
+            # also requests CLOSE.
             if managed_action == "CLOSE" and snapshot.get("recommended_action") != "CLOSE":
-                managed[lot_id] = {
-                    "action": "HOLD",
-                    "sl": managed.get(lot_id, {}).get("sl", lot.get("sl", 0.0)),
-                    "tp": managed.get(lot_id, {}).get("tp", lot.get("tp", 0.0)),
-                    "expectation": managed.get(lot_id, {}).get("expectation", ""),
-                }
-                rejected_ai_closes.append(lot_id)
-                managed_action = "HOLD"
+                lot_id_str = str(lot_id or "")
+                if lot_id_str.startswith("manual_"):
+                    # Honor AI's explicit CLOSE for manual/legacy lots.
+                    # Leave `managed[lot_id]` as provided by the AI.
+                    pass
+                else:
+                    managed[lot_id] = {
+                        "action": "HOLD",
+                        "sl": managed.get(lot_id, {}).get("sl", lot.get("sl", 0.0)),
+                        "tp": managed.get(lot_id, {}).get("tp", lot.get("tp", 0.0)),
+                        "expectation": managed.get(lot_id, {}).get("expectation", ""),
+                    }
+                    rejected_ai_closes.append(lot_id)
+                    managed_action = "HOLD"
 
             # Loss-zone lots are held by default. Only catastrophic snapshots may close them.
             if snapshot.get("loss_zone") and managed_action == "CLOSE" and not snapshot.get("catastrophic_loss_close_allowed", False):

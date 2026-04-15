@@ -241,9 +241,9 @@ def prepare_broker_protective_prices(side, market_price, sl_price, tp_price,
                                      *, minimum_stop_gap=ALPACA_STOCK_MIN_STOP_GAP):
     """Return Alpaca-safe SL/TP prices for one lot's protective exits.
 
-    Alpaca requires stock stop prices to sit at least $0.01 away from the
-    current market/base price for advanced orders. This helper keeps the local
-    ledger and the broker-side order legs aligned to the same prices.
+    Alpaca requires advanced-order protective legs to sit at least $0.01 away
+    from the current market/base price for stock orders. This helper keeps the
+    local ledger and the broker-side SL/TP legs aligned to the same prices.
     """
     side = _normalize_order_text(side) or "BUY"
     market_price = normalize_stock_order_price(market_price)
@@ -258,8 +258,9 @@ def prepare_broker_protective_prices(side, market_price, sl_price, tp_price,
         ALPACA_STOCK_MIN_STOP_GAP,
     )
     if side == "SELL":
-        if tp_price >= market_price:
-            tp_price = normalize_stock_order_price(market_price - gap)
+        max_allowed_tp = normalize_stock_order_price(market_price - gap)
+        if tp_price > max_allowed_tp:
+            tp_price = max_allowed_tp
         stop_floor = max(market_price, tp_price)
         min_allowed_sl = normalize_stock_order_price(stop_floor + gap)
         if sl_price < min_allowed_sl:
@@ -267,8 +268,9 @@ def prepare_broker_protective_prices(side, market_price, sl_price, tp_price,
         if tp_price >= sl_price:
             tp_price = normalize_stock_order_price(sl_price - gap)
     else:
-        if tp_price <= market_price:
-            tp_price = normalize_stock_order_price(market_price + gap)
+        min_allowed_tp = normalize_stock_order_price(market_price + gap)
+        if tp_price < min_allowed_tp:
+            tp_price = min_allowed_tp
         stop_ceiling = min(market_price, tp_price)
         max_allowed_sl = normalize_stock_order_price(stop_ceiling - gap)
         if sl_price > max_allowed_sl:
@@ -1457,7 +1459,7 @@ async def safe_submit_order(app, order_request, symbol, price=None,
     # Lazy import to break circular dependency with telegram_interface
     from src.telegram_interface import send_telegram_error
 
-    async def _retry_advanced_order_stop_threshold(retry_payload):
+    async def _retry_advanced_order_price_threshold(retry_payload):
         """Retry one advanced order when Alpaca returns a tighter base_price."""
         if not isinstance(retry_payload, dict):
             return None
@@ -1466,7 +1468,10 @@ async def safe_submit_order(app, order_request, symbol, price=None,
             return None
 
         message = str(retry_payload.get("message", ""))
-        if "stop_loss.stop_price" not in message:
+        if not any(
+            field_name in message
+            for field_name in ("stop_loss.stop_price", "take_profit.limit_price")
+        ):
             return None
 
         request_side = _normalize_order_text(getattr(order_request, "side", ""))
@@ -1553,7 +1558,7 @@ async def safe_submit_order(app, order_request, symbol, price=None,
         return order
     except Exception as e:
         error_payload, extracted_error = _extract_alpaca_error_payload(e)
-        retried_order = await _retry_advanced_order_stop_threshold(error_payload)
+        retried_order = await _retry_advanced_order_price_threshold(error_payload)
         if retried_order is not None:
             retry_status = None
             try:
@@ -1583,7 +1588,7 @@ async def safe_submit_order(app, order_request, symbol, price=None,
                             order_id=_get_object_value(retried_order, "id"),
                         )
                 logger.info(
-                    f"SOURCE: {context} | Advanced order retry succeeded after stop-threshold adjustment."
+                    f"SOURCE: {context} | Advanced order retry succeeded after price-threshold adjustment."
                 )
                 return retried_order
 

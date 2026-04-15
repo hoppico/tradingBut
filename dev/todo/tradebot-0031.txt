@@ -1,0 +1,4 @@
+Every 30 minutes, the bot must run all the unit tests and report in a telegram message to the admin that the sanity checks shows the bot is healthy. For the report, it should only show the number of tests passed, failed or had errors. ONLY it should show the name of tests which failed or had error in the Telegram message.
+It should also write the same thing in the system logs in the logs/ directory.
+Add an admin command as well, named /test to call it as well.
+

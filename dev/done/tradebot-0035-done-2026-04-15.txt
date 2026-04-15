@@ -1,0 +1,30 @@
+tradebot-0035 - Allow AI to close manual/legacy lots
+
+Original ticket (dev/todo/tradebot-0035.txt):
+I have seen this in the reports: AI CLOSE→HOLD: ignored non-authoritative close requests for manual_xxxx.
+WHY AI doesn't have permission to apply changes?
+Change the code that the AI has enough permission to act as it decides. Priority is what AI says.
+add/modify proper unit tests
+add/modify documentations
+
+--- Changelog (performed) ---
+- Modified `src/decision_maker.py` to permit AI-initiated CLOSE actions
+  for legacy/manual lots whose id starts with `manual_`. This bypasses the
+  previous non-authoritative rejection (the enforcement layer still keeps
+  other deterministic protections in place for non-manual lots).
+
+- Added a unit test to `unittests/test_ledger_math.py`:
+  `TestEnforceAiTradeDecision.test_ai_close_allowed_for_manual_lot`
+  to assert that AI CLOSE is honoured for manual lots even when the
+  authoritative lot snapshot recommends HOLD.
+
+- Updated documentation:
+  - `docs/decision_maker.md`: documented the manual-lot CLOSE exception.
+  - `docs/bot_map.md`: noted the same exception in the high-level flow.
+
+- Test run: executed the full unit test suite; all tests pass.
+
+If further changes are desired (for example, allowing AI to override
+loss-zone safety for manual lots as well, or making this behaviour a
+configurable runtime toggle), I can open a follow-up ticket with the
+proposed scope and tests.

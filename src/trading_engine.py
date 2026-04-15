@@ -7,8 +7,9 @@ Responsibilities
   (``get_market_data``).
 * Run the main ``trading_loop``: SL/TP checks, rule-based closes,
   trailing risk, AI decision, order submission, Telegram reporting.
-* Run the fast ``watchdog_loop``: profit-lock stop ratchets and
-    immediate SL-driven close orders while the main cycle may be waiting.
+* Run the fast ``watchdog_loop``: closes strong bullish winners,
+    tightens profitable non-bull lots with a fixed trailing stop,
+    and fires immediate SL-driven close orders while the main cycle may be waiting.
 
 Dependencies: virtually every other ``src`` module (this is the
 top-level orchestrator).
@@ -107,7 +108,8 @@ _cached_rule_inputs = None
 _cached_tech = None
 _runtime_states = weakref.WeakKeyDictionary()
 WATCHDOG_RULE_INPUT_TTL_SECONDS = 10
-WATCHDOG_PROFIT_TREND_EXIT_THRESHOLD = 0.08
+WATCHDOG_NON_BULL_PROFIT_CLOSE_THRESHOLD = 0.08
+WATCHDOG_BULL_PROFIT_SL_BUFFER = 0.04
 
 
 def _get_runtime_state():
@@ -346,8 +348,13 @@ def _classify_watchdog_sl_update(lot, next_sl):
 def _evaluate_watchdog_positions(ledger, current_price, atr_value, rule_inputs=None):
     """Return local watchdog SL updates and close candidates for the shared ledger.
 
-    The fast watchdog force-closes profitable long lots only after they clear a
-    hard dollar profit floor and the short-horizon tendency flips DOWN.
+        Watchdog policy for long lots:
+        - if open profit is at least $0.08 and the short-horizon tendency is not
+            UP, arm an immediate close to protect the winner against weak momentum;
+        - otherwise, if the lot is profitable and the tendency is UP, trail the
+            stop to current_price - $0.04 without ever loosening an existing stop.
+
+        Loss-zone lots remain untouched unless their existing stop loss is hit.
     """
     synced_at = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     tendency_snapshot = _classify_watchdog_market_tendency(rule_inputs)
@@ -365,33 +372,39 @@ def _evaluate_watchdog_positions(ledger, current_price, atr_value, rule_inputs=N
         lot["last_price_sync_at"] = synced_at
 
         lot_id = str(lot.get("id", "unknown"))
+        lot_side = str(lot.get("side", "BUY")).upper()
         open_profit_value = calculate_lot_profit_value(lot, current_price)
         in_profit_zone = open_profit_value > 0
-        if in_profit_zone and tendency_snapshot["direction"] == "UP":
-            profit_lock_sl = get_profit_lock_stop_loss(lot, current_price, atr_value)
-            if _classify_watchdog_sl_update(lot, coerce_float(profit_lock_sl, 0.0)):
-                lot["sl"] = round(coerce_float(profit_lock_sl, lot.get("sl", 0.0)), 4)
-                result["ledger_changed"] = True
-                result["updated_lot_ids"].append(lot_id)
+        if lot_side == "BUY" and in_profit_zone:
+            if (
+                open_profit_value >= WATCHDOG_NON_BULL_PROFIT_CLOSE_THRESHOLD
+                and tendency_snapshot["direction"] != "UP"
+            ):
+                result["close_candidate_ids"].append(lot_id)
                 result["action_logs"].append(
-                    f"🔒 Watchdog tightened lot {lot.get('id', 'unknown')} SL -> ${lot['sl']:.2f}"
+                    f"📉 Watchdog non-bull profit exit armed for lot {lot.get('id', 'unknown')} | "
+                    f"OpenPnL ${open_profit_value:.2f} >= ${WATCHDOG_NON_BULL_PROFIT_CLOSE_THRESHOLD:.2f} | "
+                    f"{tendency_snapshot['reason']}"
                 )
+                continue
+
+            if tendency_snapshot["direction"] == "UP":
+                # Bullish winners stay open, but the watchdog tightens risk to
+                # current_price - $0.04 and never loosens an existing stop.
+                trailing_profit_sl = round(
+                    max(coerce_float(current_price, 0.0) - WATCHDOG_BULL_PROFIT_SL_BUFFER, 0.0),
+                    4,
+                )
+                if _classify_watchdog_sl_update(lot, trailing_profit_sl):
+                    lot["sl"] = trailing_profit_sl
+                    result["ledger_changed"] = True
+                    result["updated_lot_ids"].append(lot_id)
+                    result["action_logs"].append(
+                        f"🔒 Watchdog trailed lot {lot.get('id', 'unknown')} SL -> ${lot['sl']:.2f} | "
+                        f"Trend {tendency_snapshot['direction']}"
+                    )
 
         sl_hit, _ = evaluate_exit_levels(lot, current_price)
-        if (
-            in_profit_zone
-            and str(lot.get("side", "BUY")).upper() == "BUY"
-            and open_profit_value > WATCHDOG_PROFIT_TREND_EXIT_THRESHOLD
-            and tendency_snapshot["direction"] == "DOWN"
-        ):
-            result["close_candidate_ids"].append(lot_id)
-            result["action_logs"].append(
-                f"📉 Watchdog bearish-tendency exit armed for lot {lot.get('id', 'unknown')} | "
-                f"OpenPnL ${open_profit_value:.2f} > ${WATCHDOG_PROFIT_TREND_EXIT_THRESHOLD:.2f} | "
-                f"{tendency_snapshot['reason']}"
-            )
-            continue
-
         if sl_hit:
             result["close_candidate_ids"].append(lot_id)
 
@@ -399,7 +412,7 @@ def _evaluate_watchdog_positions(ledger, current_price, atr_value, rule_inputs=N
 
 
 async def watchdog_loop(app):
-    """Fast risk loop that tightens profitable stops and fires emergency closes."""
+    """Fast risk loop for stop updates and watchdog-triggered closes."""
     runtime_state = _get_runtime_state()
     shared_ledger = runtime_state["shared_ledger"]
     symbol = config_manager.TARGET_SYMBOL

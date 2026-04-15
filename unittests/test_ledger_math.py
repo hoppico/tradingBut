@@ -1240,6 +1240,29 @@ class TestEnforceAiTradeDecision:
         )
         assert result["manage_open_positions"]["lot1"]["action"] == "HOLD"
 
+    def test_ai_close_allowed_for_manual_lot(self):
+        # AI should be permitted to close manual/legacy lots (ids starting
+        # with 'manual_') even when the authoritative lot snapshot does not
+        # explicitly recommend CLOSE.
+        lot = _lot(lot_id="manual_abc", side="BUY")
+        payload = {
+            "new_trade_decision": "HOLD",
+            "manage_open_positions": {
+                "manual_abc": {"action": "CLOSE", "sl": lot["sl"], "tp": lot["tp"]},
+            },
+            "reason": "",
+        }
+        result = decision_maker.enforce_ai_trade_decision(
+            payload,
+            self._entry_snapshot(),
+            [lot],
+            self._score_state("HOLD"),
+            lot_management_snapshots={
+                "manual_abc": {"recommended_action": "HOLD", "loss_zone": False, "catastrophic_loss_close_allowed": False}
+            },
+        )
+        assert result["manage_open_positions"]["manual_abc"]["action"] == "CLOSE"
+
     def test_buy_downgraded_when_scorecard_not_buy(self):
         payload = {"new_trade_decision": "BUY", "manage_open_positions": {}, "reason": ""}
         result = decision_maker.enforce_ai_trade_decision(

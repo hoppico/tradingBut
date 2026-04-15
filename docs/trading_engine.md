@@ -24,10 +24,12 @@ Key functions & concepts
   `bot_state['watchdog_frequency_ms']` milliseconds (default `500ms`) to:
   - fetch the latest Alpaca market price while the main loop may be waiting on
     slower LLM or network work
-  - tighten profitable lots to a deterministic profit-lock SL above entry
+  - close a profitable long immediately once unrealized profit reaches `$0.08`
+    and the watchdog's fast tendency snapshot is not bullish (`UP`)
+  - otherwise, if a long lot is in the profit zone and the watchdog
+    tendency is bullish, trail its SL to `current_price - $0.04`
+    without ever loosening an existing stop
   - immediately submit a discretionary close when the locally stored SL is hit
-    or when a long lot is up more than `$0.08` and the watchdog's fast
-    technical tendency flips `DOWN`
   - persist the revised lot data through a shared in-process ledger lock so the
     watchdog and the main loop do not race on `ledger.json`
 

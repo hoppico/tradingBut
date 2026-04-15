@@ -61,6 +61,12 @@ Important notes
 - This module implements many of the safety checks (loss-zone hold rules,
   strict SL ratchet, forced closes) that keep the bot deterministic even when
   the LLM output is noisy.
+  - Note: AI-initiated CLOSE requests that target legacy/manual lots (lot
+    ids beginning with `manual_`) are honoured even when the per-lot
+    snapshot does not explicitly recommend `CLOSE`. This exception exists to
+    allow AI or manual reconciliation actions to clean up migrated or
+    externally-created positions where human/AI intent should take
+    precedence.
 - The local ledger remains the authoritative per-lot risk snapshot even though
   broker-side bracket/OCO orders are now synchronized from those same SL/TP
   values. The trading engine mirrors this module's outputs to Alpaca after

@@ -139,6 +139,24 @@ class TestBrokerOrderPriceHelpers:
         assert prices["tp"] == pytest.approx(69.99)
         assert prices["tp"] < prices["sl"]
 
+    def test_prepare_broker_protective_prices_enforces_long_take_profit_gap(self):
+        prices = alpaca_trader.prepare_broker_protective_prices(
+            "BUY", 70.0, 69.95, 70.01,
+            minimum_stop_gap=0.02,
+        )
+
+        assert prices["sl"] == pytest.approx(69.95)
+        assert prices["tp"] == pytest.approx(70.02)
+
+    def test_prepare_broker_protective_prices_enforces_short_take_profit_gap(self):
+        prices = alpaca_trader.prepare_broker_protective_prices(
+            "SELL", 70.0, 70.05, 69.99,
+            minimum_stop_gap=0.02,
+        )
+
+        assert prices["sl"] == pytest.approx(70.05)
+        assert prices["tp"] == pytest.approx(69.98)
+
 
 class TestOpenOrderClassification:
     def test_lot_metadata_identifiers_are_json_serializable(self):
@@ -463,6 +481,41 @@ class TestBracketEntrySubmission:
 
         order_request = captured["request"]
         assert float(order_request.stop_loss.stop_price) == pytest.approx(69.98)
+        assert result["submitted_buy_count"] == 1
+
+    @pytest.mark.asyncio
+    async def test_submit_new_entry_order_buffers_market_take_profit_gap(self, monkeypatch):
+        captured = {}
+
+        async def fake_get_latest_quote_snapshot(symbol):
+            assert symbol == "USO"
+            return None
+
+        async def fake_safe_submit_order(app, order_request, symbol, price=None, context="Order Submit"):
+            captured["request"] = order_request
+            return {"id": "entry-1", "status": "accepted"}
+
+        monkeypatch.setattr(trading_engine, "get_latest_quote_snapshot", fake_get_latest_quote_snapshot)
+        monkeypatch.setattr(trading_engine, "safe_submit_order", fake_safe_submit_order)
+
+        result = await trading_engine._submit_new_entry_order(
+            MagicMock(bot=AsyncMock()),
+            "BUY",
+            [],
+            70.0,
+            "Strong scorecard",
+            {"short_entries_available": True},
+            0,
+            3,
+            fast_path_trade=False,
+            entry_sl=69.90,
+            entry_tp=70.01,
+            atr_value=0.2,
+            roll_date_active=False,
+        )
+
+        order_request = captured["request"]
+        assert float(order_request.take_profit.limit_price) == pytest.approx(70.02)
         assert result["submitted_buy_count"] == 1
 
     @pytest.mark.asyncio

@@ -55,7 +55,12 @@ Decision & execution flow (high level)
    when the market is volatile and the normal LLM path otherwise.
 5. The AI payload is sanitised and then passed to
   `decision_maker.enforce_ai_trade_decision` which enforces ledger-authoritative
-  snapshots, SL/TP ratchets, and the cycle's short-entry gate.
+  snapshots, SL/TP ratchets, and the cycle's short-entry gate. Note: as a
+  narrow and intentional exception, AI-initiated `CLOSE` actions that target
+  legacy/manual lots (IDs starting with `manual_`) are honoured even when the
+  per-lot snapshot does not explicitly recommend `CLOSE`. This allows AI or
+  manual reconciliation actions to clean up migrated or externally-created
+  positions.
 6. Orders are submitted through `alpaca_trader.safe_submit_order`; fresh
   entries now use Alpaca bracket orders, while existing lots are synchronized
   to broker-side OCO/bracket protection each cycle.
@@ -63,10 +68,12 @@ Decision & execution flow (high level)
   cancels them before discretionary closes, and re-syncs the local ledger with
   Alpaca after fills, replacements, or rejections.
 8. In parallel, the watchdog loop polls Alpaca's latest price at a much higher
-  cadence, tightens profitable local stops, and persists emergency stop-based
+  cadence, manages profitable local stops, and persists emergency stop-based
   closes through the same shared in-process ledger state. When a long lot is
-  up more than `$0.08` and the watchdog's fast technical tendency turns DOWN,
-  it also submits an immediate discretionary exit.
+  up at least `$0.08` and the watchdog's fast technical tendency is not bullish,
+  it submits an immediate discretionary exit. Otherwise, profitable long lots
+  with bullish tendency are protected by trailing the SL to
+  `current_price - $0.04`.
 9. The configured decision model is warmed during startup so local Ollama
   deployments can keep the selected model resident in memory before the first
   trading cycle.

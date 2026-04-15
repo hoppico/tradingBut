@@ -36,7 +36,7 @@ def _patch_alpaca_order_helpers(monkeypatch):
     )
 
 
-def test_watchdog_evaluation_tightens_profitable_long_stop():
+def test_watchdog_evaluation_trails_profitable_bullish_lot_after_eight_cents():
     lot = alpaca_trader.build_internal_lot(
         "BUY",
         1,
@@ -48,7 +48,7 @@ def test_watchdog_evaluation_tightens_profitable_long_stop():
 
     result = trading_engine._evaluate_watchdog_positions(
         [lot],
-        71.0,
+        70.10,
         0.2,
         rule_inputs={
             "ema_signal": "BULLISH",
@@ -66,15 +66,48 @@ def test_watchdog_evaluation_tightens_profitable_long_stop():
     assert result["ledger_changed"] is True
     assert result["updated_lot_ids"] == ["lot_a"]
     assert result["close_candidate_ids"] == []
-    assert lot["sl"] > 70.0
+    assert lot["sl"] == pytest.approx(70.06)
 
 
-def test_watchdog_evaluation_marks_profitable_bearish_lot_for_close():
+def test_watchdog_evaluation_trails_small_profitable_bullish_lot():
     lot = alpaca_trader.build_internal_lot(
         "BUY",
         1,
         70.0,
-        lot_id="lot_b",
+        lot_id="lot_b_small",
+        sl=69.5,
+        tp=72.0,
+    )
+
+    result = trading_engine._evaluate_watchdog_positions(
+        [lot],
+        70.07,
+        0.2,
+        rule_inputs={
+            "ema_signal": "BULLISH",
+            "macd_signal": "BULLISH",
+            "macd_hist_slope": 0.1,
+            "price_vs_vwap": "ABOVE",
+            "price_vs_sma50": "ABOVE",
+            "obv_signal": "BULLISH",
+            "price_slope": 0.03,
+            "di_plus": 18.0,
+            "di_minus": 10.0,
+        },
+    )
+
+    assert result["close_candidate_ids"] == []
+    assert result["ledger_changed"] is True
+    assert result["updated_lot_ids"] == ["lot_b_small"]
+    assert lot["sl"] == pytest.approx(70.03)
+
+
+def test_watchdog_evaluation_closes_profitable_bearish_lot_after_eight_cents():
+    lot = alpaca_trader.build_internal_lot(
+        "BUY",
+        1,
+        70.0,
+        lot_id="lot_small_profit",
         sl=69.5,
         tp=72.0,
     )
@@ -96,16 +129,47 @@ def test_watchdog_evaluation_marks_profitable_bearish_lot_for_close():
         },
     )
 
-    assert "lot_b" in result["close_candidate_ids"]
+    assert result["close_candidate_ids"] == ["lot_small_profit"]
     assert result["ledger_changed"] is False
 
 
-def test_watchdog_evaluation_keeps_small_winner_open_on_bearish_tendency():
+def test_watchdog_evaluation_closes_profit_lot_when_trend_is_neutral_and_eight_cents_up():
     lot = alpaca_trader.build_internal_lot(
         "BUY",
         1,
         70.0,
-        lot_id="lot_small_profit",
+        lot_id="lot_small",
+        sl=69.5,
+        tp=72.0,
+    )
+
+    result = trading_engine._evaluate_watchdog_positions(
+        [lot],
+        70.10,
+        0.2,
+        rule_inputs={
+            "ema_signal": "BEARISH",
+            "macd_signal": "BULLISH",
+            "macd_hist_slope": 0.0,
+            "price_vs_vwap": "BELOW",
+            "price_vs_sma50": "ABOVE",
+            "obv_signal": "NEUTRAL",
+            "price_slope": 0.0,
+            "di_plus": 10.0,
+            "di_minus": 10.0,
+        },
+    )
+
+    assert result["close_candidate_ids"] == ["lot_small"]
+    assert result["ledger_changed"] is False
+
+
+def test_watchdog_evaluation_keeps_small_non_bull_winner_open():
+    lot = alpaca_trader.build_internal_lot(
+        "BUY",
+        1,
+        70.0,
+        lot_id="lot_small_non_bull",
         sl=69.5,
         tp=72.0,
     )
@@ -129,36 +193,6 @@ def test_watchdog_evaluation_keeps_small_winner_open_on_bearish_tendency():
 
     assert result["close_candidate_ids"] == []
     assert result["ledger_changed"] is False
-
-
-def test_watchdog_evaluation_keeps_profit_lot_open_when_trend_is_neutral():
-    lot = alpaca_trader.build_internal_lot(
-        "BUY",
-        1,
-        70.0,
-        lot_id="lot_small",
-        sl=69.5,
-        tp=72.0,
-    )
-
-    result = trading_engine._evaluate_watchdog_positions(
-        [lot],
-        70.07,
-        0.2,
-        rule_inputs={
-            "ema_signal": "BEARISH",
-            "macd_signal": "BULLISH",
-            "macd_hist_slope": 0.1,
-            "price_vs_vwap": "BELOW",
-            "price_vs_sma50": "ABOVE",
-            "obv_signal": "BULLISH",
-            "price_slope": 0.01,
-            "di_plus": 18.0,
-            "di_minus": 10.0,
-        },
-    )
-
-    assert result["close_candidate_ids"] == []
 
 
 def test_watchdog_evaluation_keeps_loss_zone_lot_open_until_stop_loss_hits():
@@ -223,7 +257,7 @@ def test_watchdog_evaluation_closes_loss_zone_lot_when_stop_loss_hits():
 
 
 @pytest.mark.asyncio
-async def test_watchdog_loop_closes_profitable_bearish_lot_and_persists(monkeypatch):
+async def test_watchdog_loop_trails_profitable_bullish_lot_and_persists(monkeypatch):
     runtime_state = trading_engine._get_runtime_state()
     runtime_state["shared_ledger"].clear()
     runtime_state["shared_ledger"].append(
@@ -251,31 +285,19 @@ async def test_watchdog_loop_closes_profitable_bearish_lot_and_persists(monkeypa
     async def fake_get_watchdog_rule_inputs(symbol, runtime_state):
         assert symbol == config_manager.TARGET_SYMBOL
         return {
-            "ema_signal": "BEARISH",
-            "macd_signal": "BEARISH",
-            "macd_hist_slope": -0.1,
-            "price_vs_vwap": "BELOW",
-            "price_vs_sma50": "BELOW",
-            "obv_signal": "BEARISH",
-            "price_slope": -0.02,
-            "di_plus": 10.0,
-            "di_minus": 18.0,
+            "ema_signal": "BULLISH",
+            "macd_signal": "BULLISH",
+            "macd_hist_slope": 0.1,
+            "price_vs_vwap": "ABOVE",
+            "price_vs_sma50": "ABOVE",
+            "obv_signal": "BULLISH",
+            "price_slope": 0.02,
+            "di_plus": 18.0,
+            "di_minus": 10.0,
         }
 
-    async def fake_cancel_lot_broker_protection(lot):
-        return {"ledger_changed": False, "broker_changed": False, "error": None}
-
-    async def fake_safe_submit_order(app, order_request, symbol, price=None, context="Order Submit"):
-        assert symbol == config_manager.TARGET_SYMBOL
-        assert context == "Watchdog SL Close"
-        assert getattr(order_request, "qty", None) == 1
-        return {"id": "close-1", "status": "filled"}
-
-    async def fake_get_order_fill_price(order, fallback_price=None):
-        assert order["id"] == "close-1"
-        return 70.2
-
     async def fake_sync_ledger_broker_protection(ledger, market_price):
+        assert market_price == pytest.approx(70.2)
         return {"action_logs": [], "ledger_changed": False, "broker_changed": False}
 
     async def fake_save_ledger(ledger):
@@ -290,9 +312,6 @@ async def test_watchdog_loop_closes_profitable_bearish_lot_and_persists(monkeypa
     monkeypatch.setattr(trading_engine, "trading_client", _DummyTradingClient())
     monkeypatch.setattr(trading_engine, "get_latest_market_price", fake_get_latest_market_price)
     monkeypatch.setattr(trading_engine, "_get_watchdog_rule_inputs", fake_get_watchdog_rule_inputs)
-    monkeypatch.setattr(trading_engine, "cancel_lot_broker_protection", fake_cancel_lot_broker_protection)
-    monkeypatch.setattr(trading_engine, "safe_submit_order", fake_safe_submit_order)
-    monkeypatch.setattr(trading_engine, "get_order_fill_price", fake_get_order_fill_price)
     monkeypatch.setattr(trading_engine, "sync_ledger_broker_protection", fake_sync_ledger_broker_protection)
     monkeypatch.setattr(config_manager, "save_ledger", fake_save_ledger)
     monkeypatch.setattr(trading_engine.asyncio, "sleep", fake_sleep)
@@ -304,9 +323,10 @@ async def test_watchdog_loop_closes_profitable_bearish_lot_and_persists(monkeypa
     with pytest.raises(_StopLoop):
         await trading_engine.watchdog_loop(app)
 
-    assert runtime_state["shared_ledger"] == []
-    assert saved_ledgers[-1] == []
-    assert app.bot.send_message.await_count == 1
+    assert len(runtime_state["shared_ledger"]) == 1
+    assert runtime_state["shared_ledger"][0]["sl"] == pytest.approx(70.16)
+    assert saved_ledgers[-1][0]["sl"] == pytest.approx(70.16)
+    app.bot.send_message.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -385,7 +405,7 @@ async def test_watchdog_loop_closes_loss_zone_lot_from_stop_loss_without_trend_f
 
 
 @pytest.mark.asyncio
-async def test_watchdog_loop_sends_risk_updates_to_telegram_without_info_logs(monkeypatch):
+async def test_watchdog_loop_closes_non_bull_profit_lot_without_telegram_spam(monkeypatch):
     runtime_state = trading_engine._get_runtime_state()
     runtime_state["shared_ledger"].clear()
     runtime_state["shared_ledger"].append(
@@ -413,26 +433,31 @@ async def test_watchdog_loop_sends_risk_updates_to_telegram_without_info_logs(mo
     async def fake_get_watchdog_rule_inputs(symbol, runtime_state):
         assert symbol == config_manager.TARGET_SYMBOL
         return {
-            "ema_signal": "BULLISH",
-            "macd_signal": "BULLISH",
-            "macd_hist_slope": 0.1,
-            "price_vs_vwap": "ABOVE",
-            "price_vs_sma50": "ABOVE",
-            "obv_signal": "BULLISH",
-            "price_slope": 0.03,
-            "di_plus": 18.0,
-            "di_minus": 10.0,
+            "ema_signal": "BEARISH",
+            "macd_signal": "BEARISH",
+            "macd_hist_slope": -0.1,
+            "price_vs_vwap": "BELOW",
+            "price_vs_sma50": "BELOW",
+            "obv_signal": "BEARISH",
+            "price_slope": -0.03,
+            "di_plus": 10.0,
+            "di_minus": 18.0,
         }
 
+    async def fake_cancel_lot_broker_protection(lot):
+        return {"ledger_changed": False, "broker_changed": False, "error": None}
+
+    async def fake_safe_submit_order(app, order_request, symbol, price=None, context="Order Submit"):
+        assert symbol == config_manager.TARGET_SYMBOL
+        assert context == "Watchdog SL Close"
+        return {"id": "close-d", "status": "filled"}
+
+    async def fake_get_order_fill_price(order, fallback_price=None):
+        assert order["id"] == "close-d"
+        return 71.0
+
     async def fake_sync_ledger_broker_protection(ledger, market_price):
-        assert market_price == pytest.approx(71.0)
-        return {
-            "action_logs": [
-                "🛡 Broker protection updated Lot lot_d -> SL: $70.10 | TP: $72.00"
-            ],
-            "ledger_changed": False,
-            "broker_changed": False,
-        }
+        return {"action_logs": [], "ledger_changed": False, "broker_changed": False}
 
     async def fake_save_ledger(ledger):
         saved_ledgers.append([dict(entry) for entry in ledger])
@@ -448,6 +473,9 @@ async def test_watchdog_loop_sends_risk_updates_to_telegram_without_info_logs(mo
     monkeypatch.setattr(trading_engine, "trading_client", _DummyTradingClient())
     monkeypatch.setattr(trading_engine, "get_latest_market_price", fake_get_latest_market_price)
     monkeypatch.setattr(trading_engine, "_get_watchdog_rule_inputs", fake_get_watchdog_rule_inputs)
+    monkeypatch.setattr(trading_engine, "cancel_lot_broker_protection", fake_cancel_lot_broker_protection)
+    monkeypatch.setattr(trading_engine, "safe_submit_order", fake_safe_submit_order)
+    monkeypatch.setattr(trading_engine, "get_order_fill_price", fake_get_order_fill_price)
     monkeypatch.setattr(trading_engine, "sync_ledger_broker_protection", fake_sync_ledger_broker_protection)
     monkeypatch.setattr(config_manager, "save_ledger", fake_save_ledger)
     monkeypatch.setattr(trading_engine.asyncio, "sleep", fake_sleep)
@@ -458,10 +486,7 @@ async def test_watchdog_loop_sends_risk_updates_to_telegram_without_info_logs(mo
     with pytest.raises(_StopLoop):
         await trading_engine.watchdog_loop(app)
 
-    assert saved_ledgers
+    assert runtime_state["shared_ledger"] == []
+    assert saved_ledgers[-1] == []
     info_log.assert_not_called()
-    # With the new notification policy the watchdog only informs Telegram
-    # when it performs a close and `verbose` is True. This case tightened
-    # SL and updated broker protection but did not close any lot, so no
-    # Telegram message should be sent.
-    app.bot.send_message.assert_not_awaited()
+    assert app.bot.send_message.await_count == 1

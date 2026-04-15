@@ -253,6 +253,54 @@ class TestSafeSubmitOrder:
         assert mock_client.submit_order.call_count == 2
         assert order_req.stop_loss.stop_price == pytest.approx(123.16)
 
+    @pytest.mark.asyncio
+    async def test_retries_advanced_order_take_profit_threshold_once(self, monkeypatch):
+        first_error = Exception(
+            json.dumps(
+                {
+                    "base_price": "124.27",
+                    "code": 42210000,
+                    "message": "take_profit.limit_price must be >= base_price + 0.01",
+                }
+            )
+        )
+        successful_order = {"id": "entry-2", "status": "accepted"}
+
+        class DummyStopLoss:
+            def __init__(self, stop_price):
+                self.stop_price = stop_price
+
+        class DummyTakeProfit:
+            def __init__(self, limit_price):
+                self.limit_price = limit_price
+
+        class DummyOrderRequest:
+            side = "BUY"
+            stop_loss = DummyStopLoss(124.20)
+            take_profit = DummyTakeProfit(124.28)
+
+        mock_client = MagicMock()
+        mock_client.submit_order.side_effect = [first_error, successful_order]
+        mock_client.get_all_positions.return_value = []
+        monkeypatch.setattr(alpaca_trader, "trading_client", mock_client)
+        monkeypatch.setattr(alpaca_trader, "get_order_fill_price", AsyncMock(return_value=0.0))
+
+        mock_app = MagicMock()
+        mock_app.bot = AsyncMock()
+        order_req = DummyOrderRequest()
+
+        result = await alpaca_trader.safe_submit_order(
+            mock_app,
+            order_req,
+            "USO",
+            price=124.25,
+            context="New Entry",
+        )
+
+        assert result == successful_order
+        assert mock_client.submit_order.call_count == 2
+        assert order_req.take_profit.limit_price == pytest.approx(124.29)
+
 
 class TestGetOrderFillPrice:
     @pytest.mark.asyncio
