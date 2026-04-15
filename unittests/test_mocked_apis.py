@@ -341,9 +341,9 @@ class TestFetchTechnicalMarketData:
 
 
 
-class TestGetMarketDataVolatileBypass:
+class TestGetMarketDataVolatileFlow:
     @pytest.mark.asyncio
-    async def test_skips_sentiment_fetch_in_volatile_regime(self, monkeypatch):
+    async def test_fetches_sentiment_even_in_volatile_regime(self, monkeypatch):
         volatile_rule_inputs = {
             "price": 70.40,
             "atr": 0.35,
@@ -355,7 +355,13 @@ class TestGetMarketDataVolatileBypass:
             "_fetch_technical_market_data",
             AsyncMock(return_value=(70.40, "tech", volatile_rule_inputs)),
         )
-        sentiment_fetch = AsyncMock(side_effect=AssertionError("sentiment fetch should be bypassed"))
+        sentiment_fetch = AsyncMock(return_value=(
+            "headline text",
+            [{"headline": "headline"}],
+            "FinBERT sentiment",
+            "LLM sentiment placeholder",
+            {"score": 1, "llm_bias": "NEUTRAL"},
+        ))
         monkeypatch.setattr(trading_engine, "_fetch_sentiment_market_data", sentiment_fetch)
 
         app = MagicMock()
@@ -364,17 +370,17 @@ class TestGetMarketDataVolatileBypass:
         assert result[0] == pytest.approx(70.40)
         assert result[1] == "tech"
         assert result[2]["market_regime"] == "VOLATILE"
-        assert result[3] == ""
-        assert result[4] == []
-        assert "bypassed" in result[5].lower()
-        assert "bypassed" in result[6].lower()
-        assert result[7]["llm_bias"] == "BYPASSED"
-        sentiment_fetch.assert_not_awaited()
+        assert result[3] == "headline text"
+        assert result[4] == [{"headline": "headline"}]
+        assert result[5] == "FinBERT sentiment"
+        assert result[6] == "LLM sentiment placeholder"
+        assert result[7]["llm_bias"] == "NEUTRAL"
+        sentiment_fetch.assert_awaited_once()
 
 
 class TestRouteTradeDecision:
     @pytest.mark.asyncio
-    async def test_volatile_regime_bypasses_llm_and_uses_scalp_router(self, monkeypatch):
+    async def test_volatile_regime_still_uses_llm_with_scalp_advisory(self, monkeypatch):
         quote_snapshot = {"bid_price": 69.98, "ask_price": 70.00, "spread": 0.02}
         scalp_payload = {
             "new_trade_decision": "BUY",
@@ -382,19 +388,28 @@ class TestRouteTradeDecision:
             "new_trade_tp": 70.60,
             "manage_open_positions": {},
             "reason": "SCALP BUY",
-            "detailed_reasoning": "LLM bypassed.",
-            "execution_mode": "SCALP_FAST_PATH",
-            "llm_bypassed": True,
+            "detailed_reasoning": "Scalp advisory.",
+            "execution_mode": "SCALP_ADVISORY",
+            "llm_bypassed": False,
+            "scalp_quote_spread": 0.02,
+            "scalp_spread_threshold": 0.05,
         }
         get_quote = AsyncMock(return_value=quote_snapshot)
         scalp_strategy = MagicMock(return_value=scalp_payload)
+        captured_context = {}
+
+        async def fake_get_ai(*args, **kwargs):
+            captured_context['decision_context'] = args[-1]
+            return {
+                "new_trade_decision": "BUY",
+                "manage_open_positions": {},
+                "reason": "LLM confirmed scalp",
+                "detailed_reasoning": "LLM confirmed scalp",
+            }
+
         monkeypatch.setattr(trading_engine, "get_latest_quote_snapshot", get_quote)
         monkeypatch.setattr(trading_engine, "execute_scalp_strategy", scalp_strategy)
-        monkeypatch.setattr(
-            trading_engine,
-            "get_ai_decision",
-            AsyncMock(side_effect=AssertionError("LLM path should be bypassed")),
-        )
+        monkeypatch.setattr(trading_engine, "get_ai_decision", fake_get_ai)
 
         result = await trading_engine.route_trade_decision(
             app=MagicMock(),
@@ -413,10 +428,10 @@ class TestRouteTradeDecision:
             },
         )
 
-        assert result["execution_mode"] == "SCALP_FAST_PATH"
-        assert result["llm_bypassed"] is True
+        assert result["reason"] == "LLM confirmed scalp"
         get_quote.assert_awaited_once_with(config_manager.TARGET_SYMBOL)
         scalp_strategy.assert_called_once()
+        assert captured_context['decision_context']['scalp_advisory']['new_trade_decision'] == 'BUY'
 
     @pytest.mark.asyncio
     async def test_normal_regime_keeps_standard_ai_path(self, monkeypatch):

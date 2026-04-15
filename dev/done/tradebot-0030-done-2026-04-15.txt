@@ -1,0 +1,54 @@
+tradebot-0030 - Add parallel watchdog risk loop and admin watchdog controls
+
+== Original Ticket ==
+For the open lots, there are measures considered as TP or SL to take control of them. These measure are either implemented via Alpaca API, or they soft measures implemented locally. However, since the bot is running slower that the main defined frequency (due to slow response from LLM), I want to have a separate loop, parallel to the main loop. The new loop must run every 0.5 seconds. I want to call it watchdog.
+The watchdog queries the Alpaca api for the current price of the open lots, as well as their current price. Since the opening price of each LOT is saved locally, it should determine if the LOT is in profit zone or not. If yes, it should increase the SL for that LOT above the opening price to lock the profit. 
+
+More importantly, the watchdog must be careful that if the current price of a LOT drops below the locally saved SL, it should immediately issue CLOSE order via Alpaca API to close the LOT. After the LOT is closed successfully, it should update accordingly the save LOTs data for the main loop to access and interpret it.
+
+Any changes in the value of SL, should be reflected in the locally saved LOT data.
+Make sure there will not be race when writing the locally saved LOT data.
+
+Then create an admin command /wdfreq <milliseconds> for the admin to control. Besides, add it to /help command.
+Add unit tests.
+Run all unit tests
+Add/update proper documentations.
+
+--- Changelog (tradebot-0030)
+
+- Reviewed the bot documentation in `docs/` and `docs/bot_map.md`, then traced the runtime paths in `bot.py`, `src/trading_engine.py`, `src/telegram_interface.py`, `src/config_manager.py`, and the existing unit tests before implementing the ticket.
+- Added a new runtime config key, `watchdog_frequency_ms`, with a default of `500` ms:
+  - Backfilled the key for older `config.json` files in `src/config_manager.py`.
+  - Updated the tracked `config.json` to include the new setting.
+- Implemented a parallel watchdog loop in `src/trading_engine.py`:
+  - Added `watchdog_loop(app)` to poll Alpaca price updates independently of the slower main decision loop.
+  - Reused the deterministic profit-lock logic from `src/decision_maker.py` so profitable lots ratchet their SL above entry using the same rulebook already used elsewhere.
+  - Added local watchdog evaluation helpers to tighten SLs and detect stop-loss breaches.
+  - On a stop-loss breach, the watchdog cancels per-lot broker protection, submits an immediate close order via Alpaca, waits for a broker fill price, removes the lot from the shared ledger on success, and persists the updated lot state.
+- Added in-process shared-ledger coordination in `src/trading_engine.py`:
+  - The main loop and watchdog now share one in-memory ledger object per event loop.
+  - Broker refreshes update that shared ledger in place.
+  - Persisted writes use an async lock so the watchdog and main loop do not race while rewriting `ledger.json`.
+- Updated startup wiring:
+  - `bot.py` now wires `/wdfreq` and starts `watchdog_loop` in headless mode alongside `trading_loop`.
+  - `src/telegram_interface.py::post_init()` now starts the watchdog loop alongside the main trading loop in Telegram mode.
+- Added admin command support in `src/telegram_interface.py`:
+  - `/help` now documents `/wdfreq <milliseconds>`.
+  - `/status` now shows the active watchdog frequency.
+  - `/wdfreq <milliseconds>` updates the runtime watchdog interval and persists it to config.
+- Updated tests:
+  - Extended `unittests/test_telegram_interface.py` to cover `/help` and `/wdfreq`.
+  - Added `unittests/test_tradebot_0030.py` to cover watchdog SL tightening, watchdog stop-breach detection, and the live watchdog emergency-close path with mocked Alpaca interactions.
+- Updated documentation:
+  - `README.md`
+  - `docs/bot.md`
+  - `docs/bot_map.md`
+  - `docs/config_manager.md`
+  - `docs/telegram_interface.md`
+  - `docs/trading_engine.md`
+- Validation:
+  - `python -m compileall -q .` passed.
+  - Full test suite passed: `295 passed`.
+
+== Follow-up ==
+- No additional follow-up ticket is required for this ticket at this time.

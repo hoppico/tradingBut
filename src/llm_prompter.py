@@ -83,6 +83,7 @@ if os.getenv('GEMINI_API_KEY'):
 
 DEFAULT_OLLAMA_MODEL = 'gemma4:e4b'
 DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash-lite'
+DEFAULT_OLLAMA_KEEP_ALIVE = -1
 LOCAL_LLM_ALIASES = {'local', 'ollama'}
 
 
@@ -138,6 +139,120 @@ def resolve_llm_target(model_name: str | None = None):
     if configured_engine == 'gemini':
         return gemini_model, 'gemini'
     return ollama_model, 'ollama'
+
+
+def get_ollama_keep_alive():
+    """Return the configured Ollama keep-alive value for resident models."""
+    raw_keep_alive = str(
+        os.getenv('OLLAMA_KEEP_ALIVE', str(DEFAULT_OLLAMA_KEEP_ALIVE))
+    ).strip()
+    if not raw_keep_alive:
+        return DEFAULT_OLLAMA_KEEP_ALIVE
+    try:
+        numeric_keep_alive = float(raw_keep_alive)
+        if numeric_keep_alive.is_integer():
+            return int(numeric_keep_alive)
+        return numeric_keep_alive
+    except ValueError:
+        return raw_keep_alive
+
+
+def _extract_ollama_loaded_model_names(process_response):
+    """Return normalized model names from the response of ``ollama.ps()``."""
+    if process_response is None:
+        return set()
+
+    models = getattr(process_response, 'models', None)
+    if models is None and isinstance(process_response, dict):
+        models = (
+            process_response.get('models')
+            or process_response.get('processes')
+            or process_response.get('items')
+        )
+    if models is None and isinstance(process_response, (list, tuple, set)):
+        models = process_response
+
+    loaded_names = set()
+    for model in models or []:
+        if isinstance(model, dict):
+            name = model.get('model') or model.get('name')
+        else:
+            name = getattr(model, 'model', None) or getattr(model, 'name', None)
+        if name:
+            loaded_names.add(str(name).strip())
+    return loaded_names
+
+
+async def warmup_llm_model(model_name: str | None = None):
+    """Warm the configured LLM so the runtime path is ready before the first cycle.
+
+    For local Ollama deployments, this performs a tiny generation request and
+    keeps the model resident according to ``OLLAMA_KEEP_ALIVE`` so the first
+    trading cycle does not pay the cold-start cost.
+    """
+    model, provider = resolve_llm_target(model_name)
+
+    if provider == 'gemini':
+        if gemini_client is None:
+            logger.warning(
+                f"Gemini engine selected ({model}) but GEMINI_API_KEY is missing; no remote model warmup is possible."
+            )
+            return {
+                'provider': provider,
+                'model': model,
+                'ready': False,
+                'resident': False,
+                'reason': 'gemini client unavailable',
+            }
+
+        logger.info(
+            f"Gemini engine selected ({model}); provider is remote so there is no local GPU model to preload."
+        )
+        return {
+            'provider': provider,
+            'model': model,
+            'ready': True,
+            'resident': False,
+            'reason': 'remote provider',
+        }
+
+    keep_alive = get_ollama_keep_alive()
+    try:
+        await asyncio.to_thread(
+            ollama.generate,
+            model=model,
+            prompt='Warm up and reply with OK.',
+            options={'temperature': 0, 'num_predict': 1},
+            keep_alive=keep_alive,
+        )
+        loaded_names = set()
+        try:
+            loaded_names = _extract_ollama_loaded_model_names(
+                await asyncio.to_thread(ollama.ps)
+            )
+        except Exception as ps_error:
+            logger.info(f"Ollama warmup completed for {model}, but ollama.ps() could not be inspected: {ps_error}")
+
+        resident = model in loaded_names if loaded_names else True
+        logger.info(
+            f"Ollama warmup ready for {model} (keep_alive={keep_alive}, resident={resident})."
+        )
+        return {
+            'provider': provider,
+            'model': model,
+            'ready': True,
+            'resident': resident,
+            'reason': '',
+        }
+    except Exception as exc:
+        logger.warning(f"Ollama warmup failed for {model}: {exc}")
+        return {
+            'provider': provider,
+            'model': model,
+            'ready': False,
+            'resident': False,
+            'reason': str(exc),
+        }
 
 
 async def gather_llm_requests(request_map):
@@ -495,6 +610,10 @@ async def call_llm(prompt: str, model_name: str | None = None) -> str:
         except Exception:
             # fall through to the Ollama path below
             pass
+    elif provider == 'gemini' and gemini_client is None:
+        logger.warning(
+            f"Gemini provider selected for {name}, but GEMINI_API_KEY is unavailable; falling back to Ollama."
+        )
 
     res = await asyncio.to_thread(
         ollama.chat,
@@ -502,6 +621,7 @@ async def call_llm(prompt: str, model_name: str | None = None) -> str:
         messages=[{'role': 'user', 'content': prompt}],
         format=DECISION_RESPONSE_SCHEMA,
         options={"temperature": 0.1},
+        keep_alive=get_ollama_keep_alive(),
     )
     return extract_ollama_response_text(res)
 
@@ -517,6 +637,7 @@ async def get_ai_decision(app, price, tech, news_txt, news_raw,
     signal_scorecard = decision_context['signal_scorecard']
     entry_rule_snapshot = decision_context['entry_rule_snapshot']
     lot_management_snapshots = decision_context['lot_management_snapshots']
+    scalp_advisory = decision_context.get('scalp_advisory') or {}
     status = "OPEN" if is_open else "CLOSED"
     t_now = datetime.now()
     prompt_price = coerce_float(price, coerce_float(rule_inputs.get('price', 0.0), 0.0))
@@ -561,6 +682,19 @@ async def get_ai_decision(app, price, tech, news_txt, news_raw,
     else:
         htf_text = "Higher timeframe data unavailable."
 
+    if scalp_advisory:
+        scalp_advisory_text = (
+            f"Suggested decision: {scalp_advisory.get('new_trade_decision', 'HOLD')}\n"
+            f"Suggested SL: {coerce_float(scalp_advisory.get('new_trade_sl', 0.0), 0.0):.4f}\n"
+            f"Suggested TP: {coerce_float(scalp_advisory.get('new_trade_tp', 0.0), 0.0):.4f}\n"
+            f"Spread: ${coerce_float(scalp_advisory.get('scalp_quote_spread', 0.0), 0.0):.4f}"
+            f" / Threshold: ${coerce_float(scalp_advisory.get('scalp_spread_threshold', 0.0), 0.0):.4f}\n"
+            f"Reason: {scalp_advisory.get('reason', 'No scalp advisory reason provided.')}\n"
+            f"Detail: {scalp_advisory.get('detailed_reasoning', scalp_advisory.get('reason', ''))}"
+        )
+    else:
+        scalp_advisory_text = "No volatile scalp advisory for this cycle."
+
     lot_profit_lines = ""
     if ledger and prompt_price:
         lot_lines = []
@@ -594,6 +728,7 @@ CRITICAL RULE HIERARCHY:
 3. If reversal_buy_setup=true or weighted_buy_ready=true and buy_hard_blocked=false, you should only add a new BUY when there are NO open LOSS ZONE lots, except when the SIGNAL SCORECARD is STRONG BUY or when an immediate scalp fast-path BUY is signalled (volatile fast-path / `execution_mode = SCALP_FAST_PATH`).
 4. Sell-oriented signals (reversal_sell_setup, weighted_sell_ready, SCORECARD SELL/STRONG SELL) are advisory only in LONG-ONLY mode: DO NOT output 'SELL'. If the authoritative snapshot indicates a need to reduce exposure, manage BUY lots with 'CLOSE'/'UPDATE' rather than opening new short positions.
 5. Do not invent a direction that conflicts with the authoritative pre-computed fields below.
+6. If a volatile scalp advisory is provided below, you MUST still use the LLM. Treat that scalp advisory as a deterministic setup summary, not as a bypass of the model.
 
 === MARKET CONTEXT ===
 TIME: {t_now.strftime('%Y-%m-%d %H:%M:%S')} | MARKET: {status} | SYMBOL: {TARGET_SYMBOL}
@@ -611,6 +746,9 @@ SHORT ENTRY STATUS: {short_entry_mode} | {short_entries_status_reason}
 
 === HIGHER TIMEFRAME CONTEXT (15-Minute Bars) ===
 {htf_text}
+
+=== VOLATILE REGIME / SCALP ADVISORY (AUTHORITATIVE CONTEXT, NOT A BYPASS) ===
+{scalp_advisory_text}
 
 === PRE-CALCULATED RULE INPUTS (AUTHORITATIVE) ===
 {rule_inputs_json}
@@ -688,7 +826,7 @@ The SIGNAL SCORECARD and ENTRY FILTER STATUS together are authoritative.
                 → new_trade_decision = "HOLD".
                 → Keep existing lots open unless their individual snapshot says CLOSE.
 
-If ANY open lot is in the LOSS ZONE, default new_trade_decision to "HOLD" for additional entries unless the SIGNAL SCORECARD is STRONG BUY or STRONG SELL, or the scalp fast-path is actively signalling an immediate BUY (i.e. `execution_mode = SCALP_FAST_PATH`), or a hard block is already active.
+If ANY open lot is in the LOSS ZONE, default new_trade_decision to "HOLD" for additional entries unless the SIGNAL SCORECARD is STRONG BUY or STRONG SELL, or the scalp advisory above is actively signalling an immediate BUY, or a hard block is already active.
 
 When flat and there are no LOSS ZONE lots, you should not output "HOLD" if weighted_buy_ready or reversal_buy_setup is true and buy_hard_blocked is false.
 YOU MUST FULLY EXIT any lot whose authoritative snapshot says CLOSE, especially BUY lots during STRONG SELL and SELL lots during STRONG BUY.
@@ -767,6 +905,18 @@ Set "detailed_reasoning" to 3-4 specific sentences that cite the decisive scorec
                 signal_score_state=decision_context['signal_score_state'],
                 lot_management_snapshots=decision_context['lot_management_snapshots'],
             )
+            if str(scalp_advisory.get('new_trade_decision', 'HOLD')).upper() == 'BUY':
+                parsed['scalp_quote_spread'] = coerce_float(
+                    scalp_advisory.get('scalp_quote_spread', 0.0),
+                    0.0,
+                )
+                parsed['scalp_spread_threshold'] = coerce_float(
+                    scalp_advisory.get('scalp_spread_threshold', 0.0),
+                    0.0,
+                )
+                if parsed.get('new_trade_decision') == 'BUY':
+                    parsed['execution_mode'] = 'SCALP_LLM_ASSISTED'
+                    parsed['llm_bypassed'] = False
             schedule_super_verbose(
                 t_now, model_env, news_raw, news_sentiment, news_llm_sentiment,
                 tech, prompt, raw_res, parsed,

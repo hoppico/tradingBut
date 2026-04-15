@@ -26,6 +26,9 @@ Important notes
    flip it without changing module-level constants. The repository also
    exposes static feature flags (`ENABLE_SHORTS`, `ENABLE_SHORTS_ON_STRONG_SELL`)
    for backwards-compatible gating.
+ - **Watchdog interval**: `DEFAULT_CONFIG` contains `"watchdog_frequency_ms": 500`.
+   `load_config()` backfills the key for older `config.json` files so the fast
+   watchdog loop always has a defined interval even after upgrades.
 
 Usage
 ```

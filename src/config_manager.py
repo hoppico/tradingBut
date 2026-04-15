@@ -56,6 +56,7 @@ FINNHUB_KEY = os.getenv('FINNHUB_API_KEY')
 DEFAULT_CONFIG = {
     "frequency": 5,
     "research_frequency": 90,
+    "watchdog_frequency_ms": 500,
     "max_positions": 3,
     "verbose": True,
     "superverbose": True,
@@ -180,6 +181,8 @@ def load_config():
         conf = json.load(f)
         conf.pop("sl", None)
         conf.pop("tp", None)
+        if "watchdog_frequency_ms" not in conf:
+            conf["watchdog_frequency_ms"] = DEFAULT_CONFIG["watchdog_frequency_ms"]
         if "llm_engine" not in conf:
             conf["llm_engine"] = "local"
         if "is_paused" not in conf:

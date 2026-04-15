@@ -2,7 +2,7 @@
 bot.py — Lightweight entry point for the USO oil trading bot.
 
 This file initialises the Telegram application (or a headless fallback),
-wires up command handlers, and starts the async trading loop.
+wires up command handlers, and starts the async trading services.
 
 All business logic lives under the ``src/`` package.
 """
@@ -12,14 +12,15 @@ import socket
 import asyncio
 
 from src.logger import logger
+from src.llm_prompter import warmup_llm_model
 from src.sentiment_analyzer import initialize_finbert
 from src.telegram_interface import (
     post_init,
     cmd_help, cmd_start, cmd_stop, cmd_kill, cmd_status,
-    cmd_setllm, cmd_setmax, cmd_setfreq, cmd_setresfreq,
+    cmd_setllm, cmd_setmax, cmd_setfreq, cmd_setresfreq, cmd_setwdfreq,
     cmd_verbose, cmd_superverbose,
 )
-from src.trading_engine import trading_loop
+from src.trading_engine import trading_loop, watchdog_loop
 
 
 if __name__ == "__main__":
@@ -48,6 +49,7 @@ if __name__ == "__main__":
             app.add_handler(CommandHandler("setmax", cmd_setmax))
             app.add_handler(CommandHandler("setfreq", cmd_setfreq))
             app.add_handler(CommandHandler("setresfreq", cmd_setresfreq))
+            app.add_handler(CommandHandler("wdfreq", cmd_setwdfreq))
             app.add_handler(CommandHandler("verbose", cmd_verbose))
             app.add_handler(CommandHandler("superverbose", cmd_superverbose))
             app.run_polling()
@@ -89,6 +91,8 @@ if __name__ == "__main__":
         async def _run_headless(app_obj):
             try:
                 asyncio.create_task(asyncio.to_thread(initialize_finbert))
+                asyncio.create_task(warmup_llm_model())
+                asyncio.create_task(watchdog_loop(app_obj))
             except Exception:
                 pass
             await trading_loop(app_obj)

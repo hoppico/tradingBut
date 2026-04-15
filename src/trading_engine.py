@@ -7,6 +7,8 @@ Responsibilities
   (``get_market_data``).
 * Run the main ``trading_loop``: SL/TP checks, rule-based closes,
   trailing risk, AI decision, order submission, Telegram reporting.
+* Run the fast ``watchdog_loop``: profit-lock stop ratchets and
+    immediate SL-driven close orders while the main cycle may be waiting.
 
 Dependencies: virtually every other ``src`` module (this is the
 top-level orchestrator).
@@ -14,6 +16,7 @@ top-level orchestrator).
 
 import asyncio
 import sys
+import weakref
 import requests
 import pandas as pd
 from datetime import datetime, timedelta, timezone
@@ -58,6 +61,7 @@ from src.decision_maker import (
     calculate_realized_lot_profit_details,
     evaluate_exit_levels,
     apply_lot_risk_levels,
+    get_profit_lock_stop_loss,
     get_unrealized_pnl_snapshot,
     normalize_risk_levels,
     build_cycle_decision_context,
@@ -98,6 +102,221 @@ from src.telegram_interface import (
 _cached_one_minute_df = None
 _cached_rule_inputs = None
 _cached_tech = None
+_runtime_states = weakref.WeakKeyDictionary()
+
+
+def _get_runtime_state():
+    """Return per-event-loop runtime state shared by the engine and watchdog."""
+    loop = asyncio.get_running_loop()
+    runtime_state = _runtime_states.get(loop)
+    if runtime_state is None:
+        runtime_state = {
+            "ledger_lock": asyncio.Lock(),
+            "shared_ledger": [],
+            "last_price": 0.0,
+            "last_atr_value": 0.0,
+        }
+        _runtime_states[loop] = runtime_state
+    return runtime_state
+
+
+async def _refresh_shared_broker_state(symbol, current_price):
+    """Refresh broker state and update the shared in-process ledger in place."""
+    runtime_state = _get_runtime_state()
+    async with runtime_state["ledger_lock"]:
+        position, refreshed_ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+            symbol,
+            current_price,
+        )
+        shared_ledger = runtime_state["shared_ledger"]
+        shared_ledger.clear()
+        shared_ledger.extend(refreshed_ledger or [])
+        return position, shared_ledger, list(open_orders or []), broker_position_snapshot
+
+
+async def _save_shared_ledger():
+    """Persist the shared in-process ledger with an async write lock."""
+    runtime_state = _get_runtime_state()
+    async with runtime_state["ledger_lock"]:
+        await config_manager.save_ledger(runtime_state["shared_ledger"])
+
+
+def _set_runtime_market_snapshot(price, atr_value):
+    """Store the latest market snapshot for watchdog fallback decisions."""
+    runtime_state = _get_runtime_state()
+    runtime_state["last_price"] = coerce_float(price, 0.0)
+    runtime_state["last_atr_value"] = coerce_float(atr_value, 0.0)
+
+
+def _classify_watchdog_sl_update(lot, next_sl):
+    """Return True when *next_sl* tightens the lot's protective stop."""
+    side = str(lot.get("side", "BUY")).upper()
+    current_sl = coerce_float(lot.get("sl", 0.0), 0.0)
+    if next_sl <= 0:
+        return False
+    if side == "SELL":
+        return current_sl <= 0 or next_sl < current_sl
+    return next_sl > current_sl
+
+
+def _evaluate_watchdog_positions(ledger, current_price, atr_value):
+    """Return local watchdog SL updates and close candidates for the shared ledger."""
+    synced_at = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    result = {
+        "ledger_changed": False,
+        "updated_lot_ids": [],
+        "close_candidate_ids": [],
+        "action_logs": [],
+    }
+
+    for lot in ledger:
+        lot["current_price"] = round(coerce_float(current_price, 0.0), 4)
+        lot["current_price_source"] = "WATCHDOG_ALPACA_MARK"
+        lot["last_price_sync_at"] = synced_at
+
+        profit_lock_sl = get_profit_lock_stop_loss(lot, current_price, atr_value)
+        if _classify_watchdog_sl_update(lot, coerce_float(profit_lock_sl, 0.0)):
+            lot["sl"] = round(coerce_float(profit_lock_sl, lot.get("sl", 0.0)), 4)
+            result["ledger_changed"] = True
+            result["updated_lot_ids"].append(str(lot.get("id", "unknown")))
+            result["action_logs"].append(
+                f"🔒 Watchdog tightened lot {lot.get('id', 'unknown')} SL -> ${lot['sl']:.2f}"
+            )
+
+        sl_hit, _ = evaluate_exit_levels(lot, current_price)
+        if sl_hit:
+            result["close_candidate_ids"].append(str(lot.get("id", "unknown")))
+
+    return result
+
+
+async def watchdog_loop(app):
+    """Fast risk loop that tightens profitable stops and fires emergency closes."""
+    runtime_state = _get_runtime_state()
+    shared_ledger = runtime_state["shared_ledger"]
+    symbol = config_manager.TARGET_SYMBOL
+
+    while True:
+        frequency_ms = max(int(coerce_float(
+            config_manager.bot_state.get("watchdog_frequency_ms", 500),
+            500,
+        )), 100)
+        try:
+            if not shared_ledger:
+                await asyncio.sleep(frequency_ms / 1000.0)
+                continue
+
+            clock = await asyncio.to_thread(trading_client.get_clock)
+            if not getattr(clock, "is_open", False):
+                await asyncio.sleep(frequency_ms / 1000.0)
+                continue
+
+            current_price = await get_latest_market_price(
+                symbol,
+                fallback_price=runtime_state.get("last_price", 0.0),
+            )
+            current_price = coerce_float(current_price, 0.0)
+            if current_price <= 0:
+                await asyncio.sleep(frequency_ms / 1000.0)
+                continue
+
+            watchdog_logs = []
+            telegram_logs = []
+            async with runtime_state["ledger_lock"]:
+                evaluation = _evaluate_watchdog_positions(
+                    shared_ledger,
+                    current_price,
+                    runtime_state.get("last_atr_value", 0.0),
+                )
+                if evaluation["ledger_changed"]:
+                    await config_manager.save_ledger(shared_ledger)
+                    broker_protection_result = await sync_ledger_broker_protection(
+                        shared_ledger,
+                        current_price,
+                    )
+                    watchdog_logs.extend(evaluation["action_logs"])
+                    watchdog_logs.extend(broker_protection_result.get("action_logs", []))
+                    if broker_protection_result.get("ledger_changed"):
+                        await config_manager.save_ledger(shared_ledger)
+
+                for lot_id in evaluation["close_candidate_ids"]:
+                    lot = next((entry for entry in shared_ledger if str(entry.get("id")) == lot_id), None)
+                    if lot is None:
+                        continue
+
+                    cancel_result = await cancel_lot_broker_protection(lot)
+                    if cancel_result.get("ledger_changed"):
+                        await config_manager.save_ledger(shared_ledger)
+
+                    order = await safe_submit_order(
+                        app,
+                        _get_trading_requests_module().MarketOrderRequest(
+                            symbol=symbol,
+                            qty=get_lot_qty(lot),
+                            side=get_exit_order_side(lot),
+                            time_in_force=_get_trading_enums_module().TimeInForce.GTC,
+                        ),
+                        symbol,
+                        current_price,
+                        context="Watchdog SL Close",
+                    )
+                    if not order:
+                        watchdog_logs.append(
+                            f"⚠️ Watchdog close rejected for lot {lot_id}; waiting for the next cycle."
+                        )
+                        telegram_logs.append(watchdog_logs[-1])
+                        continue
+
+                    fill_price = await get_order_fill_price(order, fallback_price=current_price)
+                    if fill_price <= 0:
+                        watchdog_logs.append(
+                            f"🛑 Watchdog close submitted for lot {lot_id} | awaiting Alpaca fill confirmation."
+                        )
+                        telegram_logs.append(watchdog_logs[-1])
+                        continue
+
+                    realized_details = _get_realized_close_details(lot, fill_price)
+                    if lot in shared_ledger:
+                        shared_ledger.remove(lot)
+                    await config_manager.save_ledger(shared_ledger)
+
+                    if realized_details is None:
+                        watchdog_logs.append(
+                            f"🛑 Watchdog closed lot {lot_id} @ ${fill_price:.2f}."
+                        )
+                        telegram_logs.append(watchdog_logs[-1])
+                        continue
+
+                    fee_note = ""
+                    if realized_details["estimated_exit_fees"] > 0:
+                        fee_note = f" | est. fees ${realized_details['estimated_exit_fees']:.2f}"
+                    watchdog_logs.append(format_lot_action_message(
+                        lot,
+                        action_label="CLOSE",
+                        pnl_value=realized_details["net_profit_value"],
+                        pnl_pct=realized_details["net_profit_pct"],
+                        fill_price=fill_price,
+                        realized=True,
+                        note=f"Watchdog SL close{fee_note}",
+                    ))
+                    telegram_logs.append(watchdog_logs[-1])
+
+            for log_line in watchdog_logs:
+                logger.info(log_line)
+
+            if telegram_logs and getattr(app, "bot", None):
+                try:
+                    await app.bot.send_message(
+                        chat_id=MY_ID,
+                        text="\n".join(telegram_logs[:12]),
+                    )
+                except Exception:
+                    logger.warning("Watchdog Telegram update failed.")
+
+            await asyncio.sleep(frequency_ms / 1000.0)
+        except Exception as e:
+            await send_telegram_error(app, "Watchdog Loop", str(e))
+            await asyncio.sleep(1)
 
 
 def _get_realized_close_details(lot, fill_price):
@@ -504,66 +723,71 @@ async def _fetch_sentiment_market_data(app):
     return news_txt, news_raw, news_sentiment, news_llm_sentiment, sentiment_snapshot
 
 
-def _build_fast_path_sentiment_snapshot(rule_inputs=None):
-    """Return a placeholder sentiment snapshot when the LLM path is bypassed."""
-    reason = "LLM bypassed due to volatile market regime."
-    if rule_inputs:
-        reason = rule_inputs.get("market_regime_reason", reason) or reason
-    return {
-        "score": 0,
-        "bias": "NEUTRAL",
-        "macro_shock": False,
-        "roll_date_active": False,
-        "finbert_bias": "BYPASSED",
-        "llm_bias": "BYPASSED",
-        "llm_confidence": 0,
-        "oil_bias_notes": [reason],
-    }
+def _build_scalp_advisory(is_open, ledger, decision_context, quote_snapshot=None):
+    """Return a deterministic scalp advisory that the LLM can consume."""
+    decision_context = decision_context or {}
+    rule_inputs = decision_context.get("rule_inputs") or {}
+    market_regime = str(rule_inputs.get("market_regime", "NORMAL")).upper()
+    if market_regime != MARKET_REGIME_VOLATILE:
+        return None
+
+    if not is_open:
+        managed_positions = {
+            lot["id"]: {
+                "action": "HOLD",
+                "sl": coerce_float(lot.get("sl", 0.0), 0.0),
+                "tp": coerce_float(lot.get("tp", 0.0), 0.0),
+                "expectation": "",
+            }
+            for lot in ledger or []
+        }
+        return {
+            "new_trade_decision": "HOLD",
+            "new_trade_sl": 0.0,
+            "new_trade_tp": 0.0,
+            "manage_open_positions": managed_positions,
+            "reason": "Volatile scalp advisory is armed, but the market is closed.",
+            "detailed_reasoning": (
+                "The 1-minute regime is VOLATILE, but the exchange is closed. "
+                "The LLM still receives this scalp advisory as context and should keep the cycle in HOLD mode."
+            ),
+            "execution_mode": "SCALP_ADVISORY",
+            "llm_bypassed": False,
+            "scalp_quote_spread": 0.0,
+            "scalp_spread_threshold": 0.0,
+        }
+
+    scalp_payload = execute_scalp_strategy(
+        rule_inputs,
+        decision_context.get("entry_rule_snapshot") or {},
+        ledger,
+        decision_context.get("lot_management_snapshots") or {},
+        quote_snapshot=quote_snapshot,
+        signal_score_state=decision_context.get("signal_score_state"),
+    )
+    scalp_payload = dict(scalp_payload or {})
+    scalp_payload["execution_mode"] = "SCALP_ADVISORY"
+    scalp_payload["llm_bypassed"] = False
+    return scalp_payload
 
 
 async def route_trade_decision(app, lot_mark_price, tech, news_txt, news_raw,
                                news_sentiment, news_llm_sentiment, is_open,
                                ledger, decision_context):
-    """Choose between the normal LLM path and the volatile scalping fast-path."""
-    decision_context = decision_context or {}
+    """Route every cycle through the LLM, adding scalp context when volatile."""
+    decision_context = dict(decision_context or {})
     rule_inputs = decision_context.get("rule_inputs") or {}
-    entry_rule_snapshot = decision_context.get("entry_rule_snapshot") or {}
-    lot_management_snapshots = decision_context.get("lot_management_snapshots") or {}
     market_regime = str(rule_inputs.get("market_regime", "NORMAL")).upper()
 
     if market_regime == MARKET_REGIME_VOLATILE:
-        if not is_open:
-            managed_positions = {
-                lot["id"]: {
-                    "action": "HOLD",
-                    "sl": coerce_float(lot.get("sl", 0.0), 0.0),
-                    "tp": coerce_float(lot.get("tp", 0.0), 0.0),
-                    "expectation": "",
-                }
-                for lot in ledger or []
-            }
-            return {
-                "new_trade_decision": "HOLD",
-                "new_trade_sl": 0.0,
-                "new_trade_tp": 0.0,
-                "manage_open_positions": managed_positions,
-                "reason": "Scalping fast-path armed, but the market is closed.",
-                "detailed_reasoning": (
-                    "The market regime is VOLATILE, so the bot bypassed the LLM. "
-                    "Because the exchange is closed, it will not attempt a scalp entry this cycle."
-                ),
-                "execution_mode": "SCALP_FAST_PATH",
-                "llm_bypassed": True,
-            }
-
-        quote_snapshot = await get_latest_quote_snapshot(config_manager.TARGET_SYMBOL)
-        return execute_scalp_strategy(
-            rule_inputs,
-            entry_rule_snapshot,
+        quote_snapshot = None
+        if is_open:
+            quote_snapshot = await get_latest_quote_snapshot(config_manager.TARGET_SYMBOL)
+        decision_context["scalp_advisory"] = _build_scalp_advisory(
+            is_open,
             ledger,
-            lot_management_snapshots,
+            decision_context,
             quote_snapshot=quote_snapshot,
-            signal_score_state=decision_context.get("signal_score_state"),
         )
 
     return await get_ai_decision(
@@ -588,22 +812,8 @@ async def _notify_scalp_execution(app, order, fallback_price, ai_payload, atr_va
     )
 
 async def get_market_data(app):
-    """Fetch technicals first, then skip sentiment work in volatile fast-path mode."""
+    """Fetch technicals plus sentiment for every cycle, including volatile ones."""
     price, tech, rule_inputs = await _fetch_technical_market_data(app)
-
-    if rule_inputs and str(rule_inputs.get("market_regime", "NORMAL")).upper() == MARKET_REGIME_VOLATILE:
-        sentiment_snapshot = _build_fast_path_sentiment_snapshot(rule_inputs)
-        bypass_reason = sentiment_snapshot["oil_bias_notes"][0]
-        return (
-            price,
-            tech,
-            rule_inputs,
-            "",
-            [],
-            f"Sentiment bypassed in volatile regime. {bypass_reason}",
-            f"LLM bypassed in volatile regime. {bypass_reason}",
-            sentiment_snapshot,
-        )
 
     news_txt, news_raw, news_sentiment, news_llm_sentiment, sentiment_snapshot = await _fetch_sentiment_market_data(app)
 
@@ -651,8 +861,9 @@ async def trading_loop(app):
 
             atr_value = coerce_float(rule_inputs.get("atr", 0.0), 0.0)
             roll_date_active = sentiment_snapshot.get("roll_date_active", False)
+            _set_runtime_market_snapshot(price, atr_value)
 
-            _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+            _, ledger, open_orders, broker_position_snapshot = await _refresh_shared_broker_state(
                 TARGET_SYMBOL, price,
             )
             lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, price)
@@ -703,7 +914,7 @@ async def trading_loop(app):
                 ledger_risk_updated = True
 
             if ledger_risk_updated:
-                await config_manager.save_ledger(ledger)
+                await _save_shared_ledger()
 
             if not has_open_orders and ledger:
                 broker_protection_result = await sync_ledger_broker_protection(
@@ -713,9 +924,9 @@ async def trading_loop(app):
                 if broker_protection_result["action_logs"]:
                     action_logs.extend(broker_protection_result["action_logs"])
                 if broker_protection_result["ledger_changed"]:
-                    await config_manager.save_ledger(ledger)
+                    await _save_shared_ledger()
                 if broker_protection_result["broker_changed"]:
-                    _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                    _, ledger, open_orders, broker_position_snapshot = await _refresh_shared_broker_state(
                         TARGET_SYMBOL,
                         lot_mark_price,
                     )
@@ -791,7 +1002,7 @@ async def trading_loop(app):
                             break
 
                 if submitted_close_count > 0 or submission_blocked:
-                    _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                    _, ledger, open_orders, broker_position_snapshot = await _refresh_shared_broker_state(
                         TARGET_SYMBOL, lot_mark_price,
                     )
                     lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
@@ -805,7 +1016,7 @@ async def trading_loop(app):
                         decision_context, action_logs, report_reasons,
                     )
                     if decision_context.get("peak_state_changed"):
-                        await config_manager.save_ledger(ledger)
+                        await _save_shared_ledger()
                     log_text = "\n".join(action_logs)
                     await app.bot.send_message(chat_id=MY_ID, text=log_text)
                     action_logs.clear()
@@ -828,7 +1039,7 @@ async def trading_loop(app):
                         if lot_snapshot.get("recommended_action") == "CLOSE":
                             cancel_result = await cancel_lot_broker_protection(lot)
                             if cancel_result["ledger_changed"]:
-                                await config_manager.save_ledger(ledger)
+                                await _save_shared_ledger()
                             if cancel_result.get("error") and not cancel_result["broker_changed"]:
                                 action_logs.append(
                                     f"⚠️ Broker protection cancel failed for lot {lot['id']}: {cancel_result['error']}"
@@ -893,7 +1104,7 @@ async def trading_loop(app):
                                 break
 
                     if submitted_close_count > 0 or submission_blocked:
-                        _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                        _, ledger, open_orders, broker_position_snapshot = await _refresh_shared_broker_state(
                             TARGET_SYMBOL, lot_mark_price,
                         )
                         lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
@@ -907,7 +1118,7 @@ async def trading_loop(app):
                             decision_context, action_logs, report_reasons,
                         )
                         if decision_context.get("peak_state_changed"):
-                            await config_manager.save_ledger(ledger)
+                            await _save_shared_ledger()
                         log_text = "\n".join(action_logs)
                         await app.bot.send_message(chat_id=MY_ID, text=log_text)
                         action_logs.clear()
@@ -946,7 +1157,7 @@ async def trading_loop(app):
                                 )
 
                     if trailing_risk_updated:
-                        await config_manager.save_ledger(ledger)
+                        await _save_shared_ledger()
                         broker_protection_result = await sync_ledger_broker_protection(
                             ledger,
                             lot_mark_price,
@@ -954,9 +1165,9 @@ async def trading_loop(app):
                         if broker_protection_result["action_logs"]:
                             action_logs.extend(broker_protection_result["action_logs"])
                         if broker_protection_result["ledger_changed"]:
-                            await config_manager.save_ledger(ledger)
+                            await _save_shared_ledger()
                         if broker_protection_result["broker_changed"]:
-                            _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                            _, ledger, open_orders, broker_position_snapshot = await _refresh_shared_broker_state(
                                 TARGET_SYMBOL,
                                 lot_mark_price,
                             )
@@ -974,7 +1185,7 @@ async def trading_loop(app):
                     decision_context, action_logs, report_reasons,
                 )
                 if decision_context.get("peak_state_changed"):
-                    await config_manager.save_ledger(ledger)
+                    await _save_shared_ledger()
 
             # -- Trade decision (LLM or fast-path scalp router) --
             if has_open_orders:
@@ -1033,7 +1244,7 @@ async def trading_loop(app):
             overall_detailed_reasoning = ai_payload.get('detailed_reasoning', overall_reason)
             new_trade_action = ai_payload.get('new_trade_decision', 'HOLD').upper()
             managed_lots = ai_payload.get('manage_open_positions', {})
-            fast_path_trade = ai_payload.get('execution_mode') == 'SCALP_FAST_PATH'
+            fast_path_trade = str(ai_payload.get('execution_mode', '')).upper().startswith('SCALP')
             entry_result = {
                 "normalized_entry_sl": ai_payload.get('new_trade_sl', 0.0),
                 "normalized_entry_tp": ai_payload.get('new_trade_tp', 0.0),
@@ -1051,7 +1262,7 @@ async def trading_loop(app):
                         if act == "CLOSE":
                             cancel_result = await cancel_lot_broker_protection(lot)
                             if cancel_result["ledger_changed"]:
-                                await config_manager.save_ledger(ledger)
+                                await _save_shared_ledger()
                             if cancel_result.get("error") and not cancel_result["broker_changed"]:
                                 action_logs.append(
                                     f"⚠️ Broker protection cancel failed for lot {lot_id}: {cancel_result['error']}"
@@ -1125,10 +1336,10 @@ async def trading_loop(app):
                                 )
 
                 if ai_risk_updated:
-                    await config_manager.save_ledger(ledger)
+                    await _save_shared_ledger()
 
                 if submitted_close_count > 0 or submission_blocked:
-                    _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                    _, ledger, open_orders, broker_position_snapshot = await _refresh_shared_broker_state(
                         TARGET_SYMBOL, lot_mark_price,
                     )
                     lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
@@ -1143,9 +1354,9 @@ async def trading_loop(app):
                     if broker_protection_result["action_logs"]:
                         action_logs.extend(broker_protection_result["action_logs"])
                     if broker_protection_result["ledger_changed"]:
-                        await config_manager.save_ledger(ledger)
+                        await _save_shared_ledger()
                     if broker_protection_result["broker_changed"]:
-                        _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                        _, ledger, open_orders, broker_position_snapshot = await _refresh_shared_broker_state(
                             TARGET_SYMBOL,
                             lot_mark_price,
                         )
@@ -1191,7 +1402,7 @@ async def trading_loop(app):
 
                 if (submitted_buy_count > 0 or submitted_short_count > 0
                         or submission_blocked):
-                    _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                    _, ledger, open_orders, broker_position_snapshot = await _refresh_shared_broker_state(
                         TARGET_SYMBOL, lot_mark_price,
                     )
                     lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
@@ -1226,7 +1437,7 @@ async def trading_loop(app):
                             )
 
                     if entry_risk_updated:
-                        await config_manager.save_ledger(ledger)
+                        await _save_shared_ledger()
                         broker_protection_result = await sync_ledger_broker_protection(
                             ledger,
                             lot_mark_price,
@@ -1234,9 +1445,9 @@ async def trading_loop(app):
                         if broker_protection_result["action_logs"]:
                             action_logs.extend(broker_protection_result["action_logs"])
                         if broker_protection_result["ledger_changed"]:
-                            await config_manager.save_ledger(ledger)
+                            await _save_shared_ledger()
                         if broker_protection_result["broker_changed"]:
-                            _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                            _, ledger, open_orders, broker_position_snapshot = await _refresh_shared_broker_state(
                                 TARGET_SYMBOL,
                                 lot_mark_price,
                             )
@@ -1245,7 +1456,7 @@ async def trading_loop(app):
                             has_open_orders = order_state["has_blocking_orders"]
                             open_orders_summary = order_state["blocking_summary"]
 
-                await config_manager.save_ledger(ledger)
+                await _save_shared_ledger()
 
                 # -- Telegram summary --
                 if action_logs or bot_state["verbose"]:

@@ -20,6 +20,11 @@ Core orchestration
   - Enforce deterministic rules and submit BUY/SELL/CLOSE orders via
     `alpaca_trader.safe_submit_order`.
   - Persist reports and schedule super-verbose diagnostics.
+  - Run a parallel `watchdog_loop` that keeps tightening profitable stops and
+    fires immediate SL closes while the main cycle may be blocked on LLM work.
+  - Always route trade decisions through the configured LLM, even in volatile
+    scalp conditions, while passing a deterministic scalp advisory into the
+    prompt for context.
 
 - `technical_analysis.py`: compute indicators and assemble `rule_inputs` used
   by decision logic (RSI, MACD, ATR, Bollinger bands, VWAP, etc.).
@@ -55,6 +60,12 @@ Decision & execution flow (high level)
 7. The trading loop treats standing protective exit legs as non-blocking,
   cancels them before discretionary closes, and re-syncs the local ledger with
   Alpaca after fills, replacements, or rejections.
+8. In parallel, the watchdog loop polls Alpaca's latest price at a much higher
+   cadence, tightens profitable local stops, and persists emergency stop-based
+   closes through the same shared in-process ledger state.
+9. The configured decision model is warmed during startup so local Ollama
+  deployments can keep the selected model resident in memory before the first
+  trading cycle.
 
 Key runtime features and safety guards
 - Market-data resiliency: `trading_engine` caches the last successful

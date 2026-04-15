@@ -8,6 +8,7 @@ Responsibilities
 * Provide the ``post_init`` callback that starts background tasks.
 * Provide an admin-only reply keyboard for quick access to common admin
     commands (`/help`, `/status`, `/verbose`, `/superverbose`).
+* Expose watchdog controls (`/wdfreq`) for the fast risk loop.
 
 Dependencies: ``config_manager``, ``utilities``, ``logger``,
               ``sentiment_analyzer`` (for ``initialize_finbert``).
@@ -64,7 +65,7 @@ async def send_telegram_error(app, source, error_msg):
 
 async def send_scalp_execution_alert(app, side, fill_price, sl, tp,
                                      atr_value, spread=0.0, regime_reason=None):
-    """Send a concise scalp execution alert when the volatile fast-path fires."""
+    """Send a concise scalp execution alert for a volatile LLM-assisted scalp."""
     if not app or not getattr(app, "bot", None):
         return
 
@@ -87,7 +88,7 @@ async def send_scalp_execution_alert(app, side, fill_price, sl, tp,
         f"⚡ <b>SCALP {safe_side}</b>\n"
         f"Fill: {fill_str} | SL: {sl_str} | TP: {tp_str}\n"
         f"ATR: {atr_str} | Spread: {spread_str}\n"
-        f"<i>LLM bypassed for volatile fast-path.</i>"
+        f"<i>LLM-confirmed volatile scalp entry.</i>"
     )
     if safe_reason:
         message += f"\nWhy: {safe_reason}"
@@ -179,6 +180,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
     /setmax <num> - Set max open positions
     /setfreq <seconds> - Set active market interval
     /setresfreq <seconds> - Set closed market interval
+    /wdfreq <milliseconds> - Set watchdog risk-loop interval
     /setllm <local/gemini/ollama> - Switch AI engine
     /verbose - Toggle basic Telegram reports
     /superverbose - Toggle deep local TXT logging
@@ -273,7 +275,8 @@ async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"Equity: ${float(acc.equity):.2f}\n"
             f"Pos: {len(ledger)}/{config_manager.bot_state['max_positions']}\n"
             f"Freq: {config_manager.bot_state['frequency']}s | "
-            f"ResFreq: {config_manager.bot_state['research_frequency']}s\n"
+            f"ResFreq: {config_manager.bot_state['research_frequency']}s | "
+            f"WDFreq: {config_manager.bot_state.get('watchdog_frequency_ms', 500)}ms\n"
             f"Engine: <b>{escape_telegram_html(config_manager.bot_state['llm_engine'].upper())}</b>\n"
             f"Open Orders: {escape_telegram_html(open_orders_summary if open_orders_summary else 'None')}\n\n"
             f"<b>Open Lots:</b>\n"
@@ -373,6 +376,22 @@ async def cmd_setresfreq(update: Update, context: ContextTypes.DEFAULT_TYPE):
         pass
 
 
+async def cmd_setwdfreq(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != MY_ID:
+        return
+    try:
+        watchdog_frequency_ms = max(int(context.args[0]), 100)
+        config_manager.bot_state["watchdog_frequency_ms"] = watchdog_frequency_ms
+        await config_manager.save_config(config_manager.bot_state)
+        await update.message.reply_text(
+            f"✅ Watchdog cycle: {config_manager.bot_state['watchdog_frequency_ms']}ms",
+        )
+    except Exception:
+        await update.message.reply_text(
+            "Usage: /wdfreq <milliseconds>",
+        )
+
+
 async def cmd_verbose(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != MY_ID:
         return
@@ -408,11 +427,15 @@ async def cmd_superverbose(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def post_init(application: Application):
     """Called once after the Telegram Application is built.
 
-    Starts FinBERT initialisation and the main trading loop as
+    Starts FinBERT initialisation, the main trading loop, and the fast
+    watchdog risk loop as
     background tasks.
     """
     from src.sentiment_analyzer import initialize_finbert
-    from src.trading_engine import trading_loop
+    from src.llm_prompter import warmup_llm_model
+    from src.trading_engine import trading_loop, watchdog_loop
 
     asyncio.create_task(asyncio.to_thread(initialize_finbert))
+    asyncio.create_task(warmup_llm_model())
+    asyncio.create_task(watchdog_loop(application))
     asyncio.create_task(trading_loop(application))

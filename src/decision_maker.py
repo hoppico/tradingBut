@@ -1737,8 +1737,9 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
     buy_blocked_by_loss_zone = False
     # Allow exceptions to the loss-zone buy-block when either the overall
     # SIGNAL SCORECARD is STRONG BUY (existing behaviour) OR the scalp
-    # fast-path explicitly signals a BUY (execution_mode == 'SCALP_FAST_PATH').
-    scalp_override = str(payload.get("execution_mode", "")).upper() == "SCALP_FAST_PATH"
+    # execution flow explicitly signals a BUY (e.g. SCALP_FAST_PATH or
+    # SCALP_LLM_ASSISTED).
+    scalp_override = str(payload.get("execution_mode", "")).upper().startswith("SCALP")
     if buy_layering_blocked and not (overall == "STRONG BUY" or scalp_override) and (authoritative_buy_bias or payload.get("new_trade_decision") == "BUY"):
         payload["new_trade_decision"] = "HOLD"
         reason_notes.append(

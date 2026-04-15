@@ -20,10 +20,22 @@ Key functions & concepts
   - call LLM or scalp router for decision payload
   - submit close orders and bracket BUY/SELL entries via `safe_submit_order`
   - save ledger and log reports
+- **watchdog_loop** (async): a fast parallel risk loop that runs every
+  `bot_state['watchdog_frequency_ms']` milliseconds (default `500ms`) to:
+  - fetch the latest Alpaca market price while the main loop may be waiting on
+    slower LLM or network work
+  - tighten profitable lots to a deterministic profit-lock SL above entry
+  - immediately submit a discretionary close when the locally stored SL is hit
+  - persist the revised lot data through a shared in-process ledger lock so the
+    watchdog and the main loop do not race on `ledger.json`
 
 Important notes
 - The loop respects `config_manager.bot_state` flags (is_paused, is_trading,
-  max_positions, frequency, research_frequency).
+  max_positions, frequency, research_frequency, watchdog_frequency_ms).
+  - **LLM usage in every regime:** even when the 1-minute regime is
+    `VOLATILE`, the engine still calls the configured LLM. The old scalp
+    fast-path is now reduced to a deterministic advisory snapshot that is fed
+    into the prompt rather than bypassing the model.
   - **Broker-managed lot protection:** new entries open with Alpaca bracket
     orders, and existing lots are synchronised to broker-side OCO/bracket exit
     legs every cycle. Protective exit groups are treated as non-blocking open
@@ -35,6 +47,9 @@ Important notes
     branch that submits SELL entries all consume that same snapshot.
 - Multiple resyncs with Alpaca occur in-cycle after submissions to re-evaluate
   state before further actions.
+- The watchdog and the main loop share one in-process ledger object. Broker
+  refreshes update that shared list in place, and persisted writes are
+  serialized with an async lock before `ledger.json` is rewritten.
 
 Testing tips
 - Unit-test smaller pieces (e.g., route_trade_decision, _fetch_technical_market_data)

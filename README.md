@@ -36,6 +36,9 @@ Bot Map (quick)
 - `alpaca_trader.py`: broker wrappers to submit orders, fetch bars and sync
   positions with Alpaca.
 - `telegram_interface.py`: Telegram handlers for commands and reporting.
+- `watchdog_loop` inside `trading_engine.py`: a fast risk loop that tightens
+  profitable stops and submits emergency closes independently from the slower
+  AI decision cycle.
 
 Getting started
 ---------------
@@ -53,6 +56,8 @@ Configuration
   - `TELEGRAM_BOT_TOKEN` environment variable (optional) — enables Telegram mode.
   - `TELEGRAM_API_HOST` (optional) — hostname used to test Telegram reachability.
   - `enable_shorts` (in `config_manager.bot_state`) — runtime shorting toggle.
+  - `watchdog_frequency_ms` — fast risk-loop cadence used for stop-lock and
+    emergency close checks (default `500`).
 
 Run
 - Headless mode (no Telegram):

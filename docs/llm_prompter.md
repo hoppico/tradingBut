@@ -19,6 +19,13 @@ Key elements
   - All other explicit model names are treated as Ollama model identifiers.
   - Preserves the Ollama-style call shape: `messages=[{'role':'user','content':prompt}]`,
     `format=DECISION_RESPONSE_SCHEMA`, `options={'temperature':0.1}`.
+  - Local Ollama calls now pass `keep_alive` (default `-1`, configurable via
+    `OLLAMA_KEEP_ALIVE`) so the selected model remains resident after warmup
+    and subsequent decision cycles.
+- **warmup_llm_model(model_name=None)** (async): resolves the active provider,
+  warms the local Ollama model with a tiny generation request, and confirms
+  residency with `ollama.ps()` when possible. For Gemini it logs that the
+  provider is remote and therefore cannot occupy local GPU memory.
 
 Parsing helpers
 - **extract_json_object**: code-fence aware JSON extractor.
@@ -37,12 +44,17 @@ get_ai_decision (async)
   calls `call_llm`, attempts robust JSON parsing with retries, and returns
   a fully enforced payload. If parsing fails after retries, it returns a safe
   HOLD payload.
+- Volatile/scalp conditions no longer bypass the LLM. Instead, the trading
+  engine computes a deterministic scalp advisory and injects it into the
+  prompt so the model still participates in every cycle.
 
 Important notes
 - The module preserves the exact Ollama call arguments so deployments that
   depend on `format=` structured output remain compatible.
 - Local Ollama calls are centralized into one `ollama.chat` path inside
   `call_llm`.
+- `bot.py` and `telegram_interface.post_init()` now call `warmup_llm_model()` at
+  startup so the configured local model is loaded before the first decision.
 - `OLLAMA_MODEL` is the canonical local-model setting; `LLM_MODEL=local` is
   retained only as a backwards-compatible alias.
 - The AI decision schema accepts `SELL` as a valid `new_trade_decision`.

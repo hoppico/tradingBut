@@ -1,0 +1,3 @@
+The bot is not performing well to report errors in Telegram message. Evaluate why errors are being shown partially in the Telegram message. You may need to use Telegram HTML tags correctly to show errors in a better way to the admin.
+Review this section, and correct it.
+Add proper unit tests, or update the existing related ones.

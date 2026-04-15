@@ -11,6 +11,9 @@ Important points
   to import the Telegram SDK and run polling.
 - In headless mode, a `DummyApp` is provided where `bot.send_message` writes
   to the logger instead of posting to Telegram.
+- Starts the fast `watchdog_loop` alongside the slower `trading_loop` so open
+  lots keep receiving rapid SL protection even when the main decision cycle is
+  waiting on LLM work.
 
 Usage
 Run the script directly: `python bot.py`. The script will pick Telegram or
