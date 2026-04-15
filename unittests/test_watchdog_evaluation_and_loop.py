@@ -298,6 +298,8 @@ async def test_watchdog_loop_closes_profitable_bearish_lot_and_persists(monkeypa
     monkeypatch.setattr(trading_engine.asyncio, "sleep", fake_sleep)
 
     app = MagicMock(bot=AsyncMock())
+    # Ensure verbose messaging is enabled for this test
+    monkeypatch.setitem(config_manager.bot_state, "verbose", True)
 
     with pytest.raises(_StopLoop):
         await trading_engine.watchdog_loop(app)
@@ -371,6 +373,8 @@ async def test_watchdog_loop_closes_loss_zone_lot_from_stop_loss_without_trend_f
     monkeypatch.setattr(trading_engine.asyncio, "sleep", fake_sleep)
 
     app = MagicMock(bot=AsyncMock())
+    # Ensure verbose messaging is enabled for this test
+    monkeypatch.setitem(config_manager.bot_state, "verbose", True)
 
     with pytest.raises(_StopLoop):
         await trading_engine.watchdog_loop(app)
@@ -456,7 +460,8 @@ async def test_watchdog_loop_sends_risk_updates_to_telegram_without_info_logs(mo
 
     assert saved_ledgers
     info_log.assert_not_called()
-    app.bot.send_message.assert_awaited_once()
-    sent_text = app.bot.send_message.await_args.kwargs["text"]
-    assert "Watchdog tightened lot lot_d SL" in sent_text
-    assert "Broker protection updated Lot lot_d" in sent_text
+    # With the new notification policy the watchdog only informs Telegram
+    # when it performs a close and `verbose` is True. This case tightened
+    # SL and updated broker protection but did not close any lot, so no
+    # Telegram message should be sent.
+    app.bot.send_message.assert_not_awaited()

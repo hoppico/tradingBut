@@ -83,8 +83,8 @@ Recent Fixes
   construction to calling `trading_client.get_orders` with kwargs, and as a
   last resort fetches all orders and filters locally. This prevents noisy
   exceptions when different versions of the Alpaca client expose a
-  different API surface.
-
+- Unit tests added to `unittests/test_alpaca_trader_protection_and_order_helpers.py` to cover broker-managed
+  per-lot protection:
 Tests added
 -----------
 - Unit tests added to `unittests/test_alpaca_trader_orders.py` to exercise the
@@ -93,7 +93,7 @@ Tests added
   - `get_orders(status=..., symbols=...)` fallback
   - `get_all_orders()` fallback returning list
   - `get_all_orders()` returning dict mapping symbol->orders
-- Unit tests added to `unittests/test_tradebot_0025.py` to cover broker-managed
+- Unit tests added to `unittests/test_alpaca_trader_protection_and_order_helpers.py` to cover broker-managed
   per-lot protection:
   - stock price normalization and stop-gap enforcement
   - bracket-leg hydration from a filled entry order

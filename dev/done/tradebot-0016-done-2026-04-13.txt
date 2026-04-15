@@ -17,7 +17,7 @@ Changelog:
   - If no cache exists, the function builds a conservative, best-effort `rule_inputs`
     structure derived from the latest market price so deterministic logic and
     enforcement layers can continue operating.
-  - Added unit tests: `unittests/test_tradebot_0020.py`.
+  - Added unit tests: `unittests/test_fetch_technical_market_data.py`.
   - Prevents transient data gaps (e.g. 10/50 or 0/50 bars) from blocking cycles.
 
  - 2026-04-13: Simplified local LLM selection in `llm_prompter`.

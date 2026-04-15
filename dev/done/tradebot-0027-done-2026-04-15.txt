@@ -26,7 +26,7 @@ Update documentations.
 
 - Added and updated tests.
   - `unittests/test_ledger_math.py` now covers residual broker cost-basis reconciliation and the derived broker P&L preference.
-  - `unittests/test_tradebot_0030.py` now covers the `>$0.08` bearish-watchdog close threshold and confirms smaller winners are not force-closed.
+  - `unittests/test_watchdog_evaluation_and_loop.py` now covers the `>$0.08` bearish-watchdog close threshold and confirms smaller winners are not force-closed.
 
 - Updated documentation.
   - `docs/trading_engine.md`
@@ -35,7 +35,7 @@ Update documentations.
 
 - Validation completed.
   - Ran `/home/hoppico/micromamba/envs/tradebot/bin/python -m compileall src unittests bot.py`
-  - Ran `/home/hoppico/micromamba/envs/tradebot/bin/python -m pytest -q unittests/test_ledger_math.py unittests/test_tradebot_0030.py`
+  - Ran `/home/hoppico/micromamba/envs/tradebot/bin/python -m pytest -q unittests/test_ledger_math.py unittests/test_watchdog_evaluation_and_loop.py`
   - Ran `/home/hoppico/micromamba/envs/tradebot/bin/python -m pytest -q`
   - Result: 310 passed.
 

@@ -38,7 +38,7 @@ Add/update proper documentations.
   - `/wdfreq <milliseconds>` updates the runtime watchdog interval and persists it to config.
 - Updated tests:
   - Extended `unittests/test_telegram_interface.py` to cover `/help` and `/wdfreq`.
-  - Added `unittests/test_tradebot_0030.py` to cover watchdog SL tightening, watchdog stop-breach detection, and the live watchdog emergency-close path with mocked Alpaca interactions.
+  - Added `unittests/test_watchdog_evaluation_and_loop.py` to cover watchdog SL tightening, watchdog stop-breach detection, and the live watchdog emergency-close path with mocked Alpaca interactions.
 - Updated documentation:
   - `README.md`
   - `docs/bot.md`

@@ -20,7 +20,7 @@ What I changed
     trading loop continues instead of returning `None`.
 
 - Tests:
-  - Added `unittests/test_tradebot_0020.py` covering cached fallback usage and
+  - Added `unittests/test_fetch_technical_market_data.py` covering cached fallback usage and
     the latest-price fallback when no cache exists.
 
 Validation

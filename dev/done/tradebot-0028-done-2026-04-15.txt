@@ -1,0 +1,39 @@
+tradebot-0028 - Rename unit tests to descriptive names
+
+Description:
+Read the following unit tests and rename them to reflect their actual purpose rather than the ticket-based filename. Update all references across documentation and dev/done notes.
+
+Original Ticket Content:
+Read the following unit tests:
+   unittests/test_tradebot_0020.py
+   unittests/test_tradebot_0022.py
+   unittests/test_tradebot_0023.py
+   unittests/test_tradebot_0025.py
+   unittests/test_tradebot_0030.py
+Rename them based on what they actually test, rather than the ticket name.
+Update wherever they are used.
+Update the documentations as well.
+Run all documentation and make sure nothing is left with dailure.
+
+Changelog:
+
+- 2026-04-15: Renamed unit tests to descriptive names and updated references.
+  - Renamed test files:
+    - `unittests/test_tradebot_0020.py` -> `unittests/test_fetch_technical_market_data.py`
+    - `unittests/test_tradebot_0022.py` -> `unittests/test_submit_new_entry_order_short_availability.py`
+    - `unittests/test_tradebot_0023.py` -> `unittests/test_decision_maker_profit_lock_and_force_close.py`
+    - `unittests/test_tradebot_0025.py` -> `unittests/test_alpaca_trader_protection_and_order_helpers.py`
+    - `unittests/test_tradebot_0030.py` -> `unittests/test_watchdog_evaluation_and_loop.py`
+
+  - Documentation and references updated:
+    - `docs/trading_engine.md`
+    - `docs/alpaca_trader.md`
+    - Updated dev/done changelog files referencing the old test filenames.
+
+  - Removed the todo ticket `dev/todo/tradebot-0028.txt` and added this done file.
+
+Validation:
+  - Ran full test suite using the workspace venv Python.
+    - Result: 310 passed (run duration ~3.16s).
+  - Compilation: `python -m compileall .` completed without syntax errors.
+  - All documentation references updated to the renamed test files.

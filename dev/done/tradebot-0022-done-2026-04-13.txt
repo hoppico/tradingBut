@@ -36,7 +36,7 @@ What I changed
   - Added entry-rule snapshot coverage and adjusted shorting expectations in
     `unittests/test_ledger_math.py`.
   - Added focused regression tests for the new SELL entry helper in
-    `unittests/test_tradebot_0022.py`.
+    `unittests/test_submit_new_entry_order_short_availability.py`.
 
 - Docs
   - Updated `docs/bot_map.md`, `docs/decision_maker.md`,

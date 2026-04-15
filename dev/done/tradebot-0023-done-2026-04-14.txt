@@ -53,7 +53,7 @@ The aim is to collect profit or lock it if achievable.
 - Trail TP expansion threshold lowered from 1.0 ATR to 0.4 ATR.
 
 ### Tests
-- Added `unittests/test_tradebot_0023.py` with 20 tests covering:
+ Added `unittests/test_decision_maker_profit_lock_and_force_close.py` with 20 tests covering:
 	- MIN_PROFIT_PCT_TO_TAKE value verification
 	- Tiered profit-lock: all tiers, ratchet enforcement, short lots
 	- Force-close: all four paths, non-profitable guard

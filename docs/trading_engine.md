@@ -60,7 +60,7 @@ Important notes
 Testing tips
 - Unit-test smaller pieces (e.g., route_trade_decision, _fetch_technical_market_data)
   with mocked Alpaca clients and deterministic price frames.
-- `unittests/test_tradebot_0025.py` covers the broker-protection sync path and
+ - `unittests/test_alpaca_trader_protection_and_order_helpers.py` covers the broker-protection sync path and
   the bracket entry request construction used by `_submit_new_entry_order`.
 
 Resiliency note

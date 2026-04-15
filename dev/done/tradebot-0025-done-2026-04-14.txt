@@ -83,9 +83,9 @@ Implement unit tests
   - Trailing-risk updates, AI risk updates, and post-entry risk assignment now push the revised SL/TP back to Alpaca in the same cycle.
 - Updated `src/config_manager.py` to backfill safe defaults for the new broker-order metadata on persisted ledger lots.
 - Updated comments/docstrings in `src/decision_maker.py` and the broker/trading-flow docs to reflect the broker-managed protection model.
-- Added and updated tests:
-  - Filled `unittests/test_tradebot_0025.py` with coverage for price normalization, stop-gap enforcement, bracket hydration, OCO replacement/creation, open-order classification, and bracket entry construction.
-  - Updated `unittests/test_alpaca_trader_orders.py` and `unittests/test_tradebot_0022.py` to use the new Alpaca helper hooks and bracket wording.
+ - Added and updated tests:
+  - Filled `unittests/test_alpaca_trader_protection_and_order_helpers.py` with coverage for price normalization, stop-gap enforcement, bracket hydration, OCO replacement/creation, open-order classification, and bracket entry construction.
+  - Updated `unittests/test_alpaca_trader_orders.py` and `unittests/test_submit_new_entry_order_short_availability.py` to use the new Alpaca helper hooks and bracket wording.
 - Updated documentation:
   - `docs/alpaca_trader.md`
   - `docs/trading_engine.md`

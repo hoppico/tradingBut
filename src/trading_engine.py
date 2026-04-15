@@ -526,9 +526,19 @@ async def watchdog_loop(app):
                     realized_close_count += 1
 
             # Compose the Telegram update respecting the runtime verbose flag.
+            # Only notify Telegram when the watchdog actually closed a lot
+            # and the runtime verbose flag is enabled. Tightening-only updates
+            # (no closes) should not spam Telegram.
             if getattr(app, "bot", None):
                 try:
                     verbose = bool(config_manager.bot_state.get("verbose", True))
+                    # Only send a message when verbose is enabled and we closed
+                    # at least one lot in this cycle.
+                    if not (verbose and realized_close_count > 0):
+                        # Do not send any Telegram message in other cases.
+                        await asyncio.sleep(frequency_ms / 1000.0)
+                        continue
+
                     tendency_dir = "UNKNOWN"
                     tendency_reason = ""
                     if evaluation and isinstance(evaluation.get("market_tendency"), dict):
@@ -542,21 +552,13 @@ async def watchdog_loop(app):
                         f"Closed: {realized_close_count}"
                     )
 
-                    if verbose:
-                        lines = [header]
-                        if tendency_reason:
-                            lines.append(tendency_reason)
-                        lines.extend(verbose_lines)
-                        message = "\n".join(lines[:12])
-                    else:
-                        # Concise summary: include compact reactions if any,
-                        # otherwise include a short subset of verbose lines.
-                        lines = [header]
-                        if concise_reactions:
-                            lines.extend(concise_reactions)
-                        else:
-                            lines.extend([l for l in verbose_lines[:3]])
-                        message = "\n".join(lines[:8])
+                    # Verbose is True here (guarded above) so compose the verbose
+                    # message lines and send the top portion to Telegram.
+                    lines = [header]
+                    if tendency_reason:
+                        lines.append(tendency_reason)
+                    lines.extend(verbose_lines)
+                    message = "\n".join(lines[:12])
 
                     await app.bot.send_message(
                         chat_id=MY_ID,
