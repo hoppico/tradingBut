@@ -101,6 +101,9 @@ Run the unit tests with `pytest` from the project root:
 
 pytest -q
 
+- A small unit test that verifies the logger handles Unicode output is
+  available at `unittests/test_logging.py`.
+
 Documentation
 -------------
 The `docs/` folder contains per-module documentation. See

@@ -7,15 +7,19 @@ Responsibilities
   (``get_market_data``).
 * Run the main ``trading_loop``: SL/TP checks, rule-based closes,
   trailing risk, AI decision, order submission, Telegram reporting.
-* Run the fast ``watchdog_loop``: closes strong bullish winners,
-    tightens profitable non-bull lots with a fixed trailing stop,
-    and fires immediate SL-driven close orders while the main cycle may be waiting.
+* Run the fast ``watchdog_loop``: refreshes the ledger from the broker,
+  evaluates executable close-price zones for both BUY and SELL lots,
+  tightens profitable stops when momentum stays favorable, and fires
+  immediate close orders when a stop is hit or the short-horizon tendency
+  turns against a profit-zone lot while the main cycle may be waiting.
 
 Dependencies: virtually every other ``src`` module (this is the
 top-level orchestrator).
 """
 
 import asyncio
+import contextvars
+import copy
 import weakref
 import requests
 import pandas as pd
@@ -61,7 +65,6 @@ from src.decision_maker import (
     calculate_realized_lot_profit_details,
     evaluate_exit_levels,
     apply_lot_risk_levels,
-    get_profit_lock_stop_loss,
     get_unrealized_pnl_snapshot,
     normalize_risk_levels,
     build_cycle_decision_context,
@@ -114,9 +117,15 @@ _cached_one_minute_df = None
 _cached_rule_inputs = None
 _cached_tech = None
 _runtime_states = weakref.WeakKeyDictionary()
+_runtime_ledger_context = contextvars.ContextVar(
+    "tradebot_runtime_ledger_context",
+    default=None,
+)
 WATCHDOG_RULE_INPUT_TTL_SECONDS = 10
-WATCHDOG_NON_BULL_PROFIT_CLOSE_THRESHOLD = 0.08
-WATCHDOG_BULL_PROFIT_SL_BUFFER = 0.04
+WATCHDOG_PROFIT_LOCK_THRESHOLD = 0.03
+WATCHDOG_PROFIT_LOCK_DISTANCE = 0.03
+WATCHDOG_REVERSAL_PROFIT_CLOSE_THRESHOLD = 0.08
+WATCHDOG_PROFIT_EPSILON = 1e-6
 
 
 def _get_runtime_state():
@@ -126,7 +135,9 @@ def _get_runtime_state():
     if runtime_state is None:
         runtime_state = {
             "ledger_lock": asyncio.Lock(),
+            "broker_refresh_lock": asyncio.Lock(),
             "shared_ledger": [],
+            "ledger_generation": 0,
             "last_price": 0.0,
             "last_atr_value": 0.0,
             "last_rule_inputs": None,
@@ -136,19 +147,133 @@ def _get_runtime_state():
     return runtime_state
 
 
+def _clone_ledger(ledger):
+    """Return a detached ledger copy safe for cross-task use."""
+    return copy.deepcopy(list(ledger or []))
+
+
+def _bind_runtime_ledger(ledger, generation):
+    """Bind one task-local ledger snapshot to the current async context."""
+    _runtime_ledger_context.set({
+        "ledger": ledger,
+        "generation": int(coerce_float(generation, 0)),
+    })
+    return ledger
+
+
+def _get_bound_runtime_ledger_context():
+    """Return the bound task-local ledger snapshot and its generation."""
+    context = _runtime_ledger_context.get() or {}
+    return context.get("ledger"), int(coerce_float(context.get("generation", 0), 0))
+
+
+def _replace_ledger_contents(target_ledger, source_ledger):
+    """Replace one local ledger list in place with *source_ledger*."""
+    if not isinstance(target_ledger, list):
+        return
+    target_ledger.clear()
+    target_ledger.extend(_clone_ledger(source_ledger))
+
+
+def _select_tighter_stop_loss(side, current_sl, candidate_sl):
+    """Return the tighter of two stop-loss values for the given side."""
+    side = str(side or "BUY").upper()
+    current_sl = coerce_float(current_sl, 0.0)
+    candidate_sl = coerce_float(candidate_sl, 0.0)
+    if candidate_sl <= 0:
+        return current_sl
+    if current_sl <= 0:
+        return candidate_sl
+    if side == "SELL":
+        return min(current_sl, candidate_sl)
+    return max(current_sl, candidate_sl)
+
+
+def _merge_runtime_lot(current_lot, candidate_lot):
+    """Merge a stale local lot onto the latest shared lot without loosening risk."""
+    merged = copy.deepcopy(current_lot)
+    side = str(candidate_lot.get("side", current_lot.get("side", "BUY"))).upper()
+
+    for key, value in candidate_lot.items():
+        if key in {"current_price", "current_price_source", "last_price_sync_at"}:
+            continue
+        if key == "sl":
+            merged["sl"] = round(
+                _select_tighter_stop_loss(side, current_lot.get("sl", 0.0), value),
+                4,
+            )
+            continue
+        if key == "peak_price":
+            current_peak = coerce_float(current_lot.get("peak_price", 0.0), 0.0)
+            candidate_peak = coerce_float(value, 0.0)
+            candidates = [price for price in (current_peak, candidate_peak) if price > 0]
+            if not candidates:
+                merged["peak_price"] = 0.0
+            elif side == "SELL":
+                merged["peak_price"] = min(candidates)
+            else:
+                merged["peak_price"] = max(candidates)
+            continue
+        if key == "peak_profit":
+            merged["peak_profit"] = max(
+                coerce_float(current_lot.get("peak_profit", 0.0), 0.0),
+                coerce_float(value, 0.0),
+            )
+            continue
+        merged[key] = copy.deepcopy(value)
+
+    return merged
+
+
+def _merge_runtime_ledgers(current_shared_ledger, candidate_ledger):
+    """Merge a stale task-local ledger onto the newest shared snapshot.
+
+    When the watchdog and the main loop both touch the ledger between saves,
+    prefer the newer shared structure and only merge overlapping lot updates so
+    a stale task cannot resurrect removed lots or loosen a tighter stop.
+    """
+    current_by_id = {
+        str(lot.get("id")): lot
+        for lot in (current_shared_ledger or [])
+        if isinstance(lot, dict) and lot.get("id") is not None
+    }
+    candidate_by_id = {
+        str(lot.get("id")): lot
+        for lot in (candidate_ledger or [])
+        if isinstance(lot, dict) and lot.get("id") is not None
+    }
+
+    merged = []
+    for lot_id, current_lot in current_by_id.items():
+        candidate_lot = candidate_by_id.get(lot_id)
+        if candidate_lot is None:
+            merged.append(copy.deepcopy(current_lot))
+            continue
+        merged.append(_merge_runtime_lot(current_lot, candidate_lot))
+
+    return merged
+
+
 async def _refresh_shared_broker_state(symbol, current_price, force_broker_ledger=False):
     """Refresh broker state and update the shared in-process ledger in place."""
     runtime_state = _get_runtime_state()
-    async with runtime_state["ledger_lock"]:
+    async with runtime_state["broker_refresh_lock"]:
         if not force_broker_ledger:
             position, refreshed_ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
                 symbol,
                 current_price,
             )
-            shared_ledger = runtime_state["shared_ledger"]
-            shared_ledger.clear()
-            shared_ledger.extend(refreshed_ledger or [])
-            return position, shared_ledger, list(open_orders or []), broker_position_snapshot
+            refreshed_ledger = _clone_ledger(refreshed_ledger or [])
+            async with runtime_state["ledger_lock"]:
+                runtime_state["shared_ledger"] = _clone_ledger(refreshed_ledger)
+                runtime_state["ledger_generation"] += 1
+                generation = runtime_state["ledger_generation"]
+            return (
+                position,
+                _bind_runtime_ledger(refreshed_ledger, generation),
+                list(open_orders or []),
+                broker_position_snapshot,
+            )
 
         # Force a broker-authoritative ledger: read positions + open orders
         # directly and build a minimal ledger that mirrors the broker's aggregate
@@ -172,17 +297,47 @@ async def _refresh_shared_broker_state(symbol, current_price, force_broker_ledge
             refreshed_ledger = build_minimal_ledger_from_position(position, current_price)
         broker_position_snapshot = get_positions_pnl_snapshot(target_positions, current_price)
 
-        shared_ledger = runtime_state["shared_ledger"]
-        shared_ledger.clear()
-        shared_ledger.extend(refreshed_ledger or [])
-        return position, shared_ledger, list(open_orders or []), broker_position_snapshot
+        refreshed_ledger = _clone_ledger(refreshed_ledger or [])
+        async with runtime_state["ledger_lock"]:
+            runtime_state["shared_ledger"] = _clone_ledger(refreshed_ledger)
+            runtime_state["ledger_generation"] += 1
+            generation = runtime_state["ledger_generation"]
+        return (
+            position,
+            _bind_runtime_ledger(refreshed_ledger, generation),
+            list(open_orders or []),
+            broker_position_snapshot,
+        )
 
 
-async def _save_shared_ledger():
-    """Persist the shared in-process ledger with an async write lock."""
+async def _save_shared_ledger(ledger=None):
+    """Persist one task-local ledger back into the shared runtime ledger safely."""
     runtime_state = _get_runtime_state()
+    bound_ledger, bound_generation = _get_bound_runtime_ledger_context()
+    ledger_to_save = ledger if ledger is not None else bound_ledger
+    if ledger_to_save is None:
+        ledger_to_save = runtime_state["shared_ledger"]
+
     async with runtime_state["ledger_lock"]:
+        current_generation = int(runtime_state.get("ledger_generation", 0))
+        current_shared = _clone_ledger(runtime_state["shared_ledger"])
+        candidate_snapshot = _clone_ledger(ledger_to_save)
+
+        if ledger_to_save is bound_ledger and bound_generation != current_generation:
+            next_shared = _merge_runtime_ledgers(current_shared, candidate_snapshot)
+        else:
+            next_shared = candidate_snapshot
+
+        runtime_state["shared_ledger"] = _clone_ledger(next_shared)
+        runtime_state["ledger_generation"] = current_generation + 1
+        next_generation = runtime_state["ledger_generation"]
         await config_manager.save_ledger(runtime_state["shared_ledger"])
+
+    if isinstance(ledger_to_save, list):
+        _replace_ledger_contents(ledger_to_save, next_shared)
+        _bind_runtime_ledger(ledger_to_save, next_generation)
+
+    return _clone_ledger(next_shared)
 
 
 def _clone_rule_inputs(rule_inputs):
@@ -312,14 +467,102 @@ def _classify_watchdog_market_tendency(rule_inputs):
     }
 
 
-def _ledger_has_watchdog_profit_candidate(ledger, current_price):
-    """Return True when any open long lot is profitable enough for review."""
+def _get_watchdog_close_price(lot, current_price, quote_snapshot=None):
+    """Return the executable close-side price for one watchdog lot evaluation."""
+    side = str(lot.get("side", "BUY")).upper()
+    quote_snapshot = quote_snapshot or {}
+    bid_price = coerce_float(quote_snapshot.get("bid_price", 0.0), 0.0)
+    ask_price = coerce_float(quote_snapshot.get("ask_price", 0.0), 0.0)
+
+    if side == "SELL" and ask_price > 0:
+        return ask_price, "WATCHDOG_CLOSE_ASK"
+    if side != "SELL" and bid_price > 0:
+        return bid_price, "WATCHDOG_CLOSE_BID"
+
+    fallback_price = coerce_float(current_price, 0.0)
+    if fallback_price > 0:
+        return fallback_price, "WATCHDOG_BROKER_MARK"
+    return 0.0, "UNAVAILABLE"
+
+
+def _watchdog_profit_meets_threshold(open_profit_value, threshold):
+    """Return True when watchdog open profit clears *threshold* with tolerance."""
+    return open_profit_value >= (coerce_float(threshold, 0.0) - WATCHDOG_PROFIT_EPSILON)
+
+
+def _classify_watchdog_profit_zone(lot, close_price, profit_threshold=WATCHDOG_REVERSAL_PROFIT_CLOSE_THRESHOLD):
+    """Classify a watchdog lot from the executable close-side price."""
+    pnl_value = calculate_lot_profit_value(lot, close_price)
+    if _watchdog_profit_meets_threshold(pnl_value, profit_threshold):
+        return "PROFIT", pnl_value
+    if pnl_value < 0:
+        return "LOSS", pnl_value
+    return "BREAKEVEN", pnl_value
+
+
+def _ledger_has_watchdog_profit_candidate(ledger, current_price, quote_snapshot=None,
+                                          profit_threshold=WATCHDOG_PROFIT_LOCK_THRESHOLD):
+    """Return True when any lot already clears the watchdog profit threshold."""
     for lot in ledger or []:
-        if str(lot.get("side", "BUY")).upper() != "BUY":
-            continue
-        if calculate_lot_profit_value(lot, current_price) > 0:
+        close_price, _ = _get_watchdog_close_price(lot, current_price, quote_snapshot=quote_snapshot)
+        zone, _ = _classify_watchdog_profit_zone(
+            lot,
+            close_price,
+            profit_threshold=profit_threshold,
+        )
+        if zone == "PROFIT":
             return True
     return False
+
+
+def _get_watchdog_broker_profit_state(broker_position_snapshot):
+    """Return the broker-derived profit state captured at watchdog-loop start."""
+    snapshot = broker_position_snapshot or {}
+    qty_abs = abs(coerce_float(snapshot.get("qty_abs", snapshot.get("qty", 0.0)), 0.0))
+    total_profit = coerce_float(
+        snapshot.get("derived_unrealized_pl", snapshot.get("unrealized_pl", 0.0)),
+        0.0,
+    )
+    per_unit_profit = (total_profit / qty_abs) if qty_abs > 0 else 0.0
+    return {
+        "available": qty_abs > 0,
+        "qty_abs": qty_abs,
+        "total_profit": total_profit,
+        "per_unit_profit": per_unit_profit,
+        "source": (
+            snapshot.get("derived_unrealized_pl_source")
+            or snapshot.get("pnl_source")
+            or "BROKER_POSITION"
+        ),
+        "supports_profit_lock": _watchdog_profit_meets_threshold(
+            per_unit_profit,
+            WATCHDOG_PROFIT_LOCK_THRESHOLD,
+        ),
+        "supports_reversal_close": _watchdog_profit_meets_threshold(
+            per_unit_profit,
+            WATCHDOG_REVERSAL_PROFIT_CLOSE_THRESHOLD,
+        ),
+    }
+
+
+def _get_watchdog_profit_lock_stop_loss(lot, close_price, open_profit_value):
+    """Return the watchdog-specific profit-lock stop for one profitable lot.
+
+    The watchdog rule is explicit and separate from the main-cycle ATR-driven
+    trailing logic: once a lot has at least $0.03 of executable open profit and
+    the fast tendency still favors the position, the stop is tightened to lock
+    the current executable profit minus $0.03.
+    """
+    if not _watchdog_profit_meets_threshold(open_profit_value, WATCHDOG_PROFIT_LOCK_THRESHOLD):
+        return None
+
+    side = str(lot.get("side", "BUY")).upper()
+    candidate_sl = 0.0
+    if side == "SELL":
+        candidate_sl = coerce_float(close_price, 0.0) + WATCHDOG_PROFIT_LOCK_DISTANCE
+    else:
+        candidate_sl = coerce_float(close_price, 0.0) - WATCHDOG_PROFIT_LOCK_DISTANCE
+    return round(candidate_sl, 4) if candidate_sl > 0 else None
 
 
 async def _get_watchdog_rule_inputs(symbol, runtime_state):
@@ -373,83 +616,119 @@ def _classify_watchdog_sl_update(lot, next_sl):
     """Return True when *next_sl* tightens the lot's protective stop."""
     side = str(lot.get("side", "BUY")).upper()
     current_sl = coerce_float(lot.get("sl", 0.0), 0.0)
-    if next_sl <= 0:
-        return False
-    if side == "SELL":
-        return current_sl <= 0 or next_sl < current_sl
-    return next_sl > current_sl
+    tightened_sl = _select_tighter_stop_loss(side, current_sl, next_sl)
+    return tightened_sl > 0 and not abs(tightened_sl - current_sl) <= 1e-9
 
 
-def _evaluate_watchdog_positions(ledger, current_price, atr_value, rule_inputs=None):
-    """Return local watchdog SL updates and close candidates for the shared ledger.
+def _evaluate_watchdog_positions(ledger, current_price, atr_value, rule_inputs=None,
+                                 quote_snapshot=None):
+    """Return watchdog stop updates and close candidates for a local ledger snapshot.
 
-        Watchdog policy for long lots:
-        - if open profit is at least $0.08 and the short-horizon tendency is not
-            UP, arm an immediate close to protect the winner against weak momentum;
-        - otherwise, if the lot is profitable and the tendency is UP, trail the
-            stop to current_price - $0.04 without ever loosening an existing stop.
-
-        Loss-zone lots remain untouched unless their existing stop loss is hit.
+    Watchdog policy:
+        - bullish/favorable trailing starts once the executable close-side price is
+            at least $0.03 in profit for the lot, and the stop is tightened to lock
+            the current executable profit minus $0.03;
+        - reversal closes require at least $0.08 of executable profit before the
+            watchdog will immediately exit a lot because the fast tendency flipped;
+    - loss-zone and breakeven lots are left alone unless their existing stop is hit;
+        - BUY lots in the favorable zone stay open only while the fast tendency is UP;
+        - SELL lots in the favorable zone stay open only while the fast tendency is DOWN.
     """
     synced_at = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     tendency_snapshot = _classify_watchdog_market_tendency(rule_inputs)
     result = {
         "ledger_changed": False,
         "updated_lot_ids": [],
+        "close_candidates": [],
         "close_candidate_ids": [],
         "action_logs": [],
         "market_tendency": tendency_snapshot,
     }
+    close_candidates_by_id = {}
 
     for lot in ledger:
-        lot["current_price"] = round(coerce_float(current_price, 0.0), 4)
-        lot["current_price_source"] = "WATCHDOG_BROKER_MARK"
+        close_price, close_price_source = _get_watchdog_close_price(
+            lot,
+            current_price,
+            quote_snapshot=quote_snapshot,
+        )
+        lot["current_price"] = round(coerce_float(close_price, 0.0), 4)
+        lot["current_price_source"] = close_price_source
         lot["last_price_sync_at"] = synced_at
 
         lot_id = str(lot.get("id", "unknown"))
         lot_side = str(lot.get("side", "BUY")).upper()
-        open_profit_value = calculate_lot_profit_value(lot, current_price)
-        in_profit_zone = open_profit_value > 0
-        if lot_side == "BUY" and in_profit_zone:
-            if (
-                open_profit_value >= WATCHDOG_NON_BULL_PROFIT_CLOSE_THRESHOLD
-                and tendency_snapshot["direction"] != "UP"
-            ):
-                result["close_candidate_ids"].append(lot_id)
-                result["action_logs"].append(
-                    f"📉 Watchdog non-bull profit exit armed for lot {lot.get('id', 'unknown')} | "
-                    f"OpenPnL ${open_profit_value:.2f} >= ${WATCHDOG_NON_BULL_PROFIT_CLOSE_THRESHOLD:.2f} | "
-                    f"{tendency_snapshot['reason']}"
-                )
-                continue
+        open_profit_value = calculate_lot_profit_value(lot, close_price)
+        can_lock_profit = _watchdog_profit_meets_threshold(
+            open_profit_value,
+            WATCHDOG_PROFIT_LOCK_THRESHOLD,
+        )
+        can_close_on_reversal = _watchdog_profit_meets_threshold(
+            open_profit_value,
+            WATCHDOG_REVERSAL_PROFIT_CLOSE_THRESHOLD,
+        )
+        tendency_direction = tendency_snapshot.get("direction", "UNKNOWN")
 
-            if tendency_snapshot["direction"] == "UP":
-                # Bullish winners stay open, but the watchdog tightens risk to
-                # current_price - $0.04 and never loosens an existing stop.
-                trailing_profit_sl = round(
-                    max(coerce_float(current_price, 0.0) - WATCHDOG_BULL_PROFIT_SL_BUFFER, 0.0),
-                    4,
+        if can_close_on_reversal:
+            if lot_side == "BUY" and tendency_direction == "DOWN":
+                close_candidates_by_id[lot_id] = {
+                    "lot_id": lot_id,
+                    "reason_code": "trend_reversal_profit_exit",
+                    "reason": (
+                        f"BUY lot has ${open_profit_value:.2f} executable profit (>= ${WATCHDOG_REVERSAL_PROFIT_CLOSE_THRESHOLD:.2f}) and "
+                        f"the watchdog tendency flipped bearish. {tendency_snapshot['reason']}"
+                    ),
+                    "reference_price": close_price,
+                    "reference_price_source": close_price_source,
+                }
+            elif lot_side == "SELL" and tendency_direction == "UP":
+                close_candidates_by_id[lot_id] = {
+                    "lot_id": lot_id,
+                    "reason_code": "trend_reversal_profit_exit",
+                    "reason": (
+                        f"SELL lot has ${open_profit_value:.2f} executable profit (>= ${WATCHDOG_REVERSAL_PROFIT_CLOSE_THRESHOLD:.2f}) and "
+                        f"the watchdog tendency flipped bullish. {tendency_snapshot['reason']}"
+                    ),
+                    "reference_price": close_price,
+                    "reference_price_source": close_price_source,
+                }
+        if can_lock_profit and not close_candidates_by_id.get(lot_id):
+            if (
+                (lot_side == "BUY" and tendency_direction == "UP")
+                or (lot_side == "SELL" and tendency_direction == "DOWN")
+            ):
+                trailing_profit_sl = _get_watchdog_profit_lock_stop_loss(
+                    lot,
+                    close_price,
+                    open_profit_value,
                 )
-                if _classify_watchdog_sl_update(lot, trailing_profit_sl):
-                    lot["sl"] = trailing_profit_sl
+                if trailing_profit_sl is not None and _classify_watchdog_sl_update(lot, trailing_profit_sl):
+                    lot["sl"] = round(trailing_profit_sl, 4)
                     result["ledger_changed"] = True
                     result["updated_lot_ids"].append(lot_id)
                     result["action_logs"].append(
-                        f"🔒 Watchdog trailed lot {lot.get('id', 'unknown')} SL -> ${lot['sl']:.2f} | "
-                        f"Trend {tendency_snapshot['direction']}"
+                        f"🔒 Watchdog locked {lot_side} lot {lot.get('id', 'unknown')} SL -> ${lot['sl']:.2f} | "
+                        f"ExitPx ${close_price:.2f} | Profit ${open_profit_value:.2f} | Trend {tendency_direction}"
                     )
 
-        sl_hit, _ = evaluate_exit_levels(lot, current_price)
+        sl_hit, _ = evaluate_exit_levels(lot, close_price)
         if sl_hit:
-            result["close_candidate_ids"].append(lot_id)
+            close_candidates_by_id[lot_id] = {
+                "lot_id": lot_id,
+                "reason_code": "stop_loss_hit",
+                "reason": f"Stop loss hit at ${close_price:.2f} ({close_price_source}).",
+                "reference_price": close_price,
+                "reference_price_source": close_price_source,
+            }
 
+    result["close_candidates"] = list(close_candidates_by_id.values())
+    result["close_candidate_ids"] = [candidate["lot_id"] for candidate in result["close_candidates"]]
     return result
 
 
 async def watchdog_loop(app):
     """Fast risk loop for stop updates and watchdog-triggered closes."""
     runtime_state = _get_runtime_state()
-    shared_ledger = runtime_state["shared_ledger"]
     symbol = config_manager.TARGET_SYMBOL
 
     while True:
@@ -458,7 +737,12 @@ async def watchdog_loop(app):
             500,
         )), 100)
         try:
-            if not shared_ledger:
+            _, ledger, _, broker_position_snapshot = await _refresh_shared_broker_state(
+                symbol,
+                runtime_state.get("last_price", 0.0),
+                force_broker_ledger=True,
+            )
+            if not ledger:
                 await asyncio.sleep(frequency_ms / 1000.0)
                 continue
 
@@ -476,125 +760,128 @@ async def watchdog_loop(app):
                 await asyncio.sleep(frequency_ms / 1000.0)
                 continue
 
+            quote_snapshot = await get_latest_quote_snapshot(symbol)
+            broker_profit_state = _get_watchdog_broker_profit_state(
+                broker_position_snapshot,
+            )
             watchdog_rule_inputs = None
-            if _ledger_has_watchdog_profit_candidate(shared_ledger, current_price):
+            if (
+                broker_profit_state.get("supports_profit_lock", False)
+                or _ledger_has_watchdog_profit_candidate(
+                    ledger,
+                    current_price,
+                    quote_snapshot=quote_snapshot,
+                    profit_threshold=WATCHDOG_PROFIT_LOCK_THRESHOLD,
+                )
+            ):
                 watchdog_rule_inputs = await _get_watchdog_rule_inputs(symbol, runtime_state)
 
-            # Collect verbose vs concise message fragments so Telegram updates
-            # can respect the runtime `verbose` flag.
             verbose_lines = []
             concise_reactions = []
             realized_close_count = 0
 
-            async with runtime_state["ledger_lock"]:
-                evaluation = _evaluate_watchdog_positions(
-                    shared_ledger,
+            evaluation = _evaluate_watchdog_positions(
+                ledger,
+                current_price,
+                runtime_state.get("last_atr_value", 0.0),
+                rule_inputs=watchdog_rule_inputs,
+                quote_snapshot=quote_snapshot,
+            )
+            if evaluation["ledger_changed"]:
+                await _save_shared_ledger(ledger)
+                broker_protection_result = await sync_ledger_broker_protection(
+                    ledger,
                     current_price,
-                    runtime_state.get("last_atr_value", 0.0),
-                    rule_inputs=watchdog_rule_inputs,
                 )
-                if evaluation["ledger_changed"]:
-                    await config_manager.save_ledger(shared_ledger)
-                    broker_protection_result = await sync_ledger_broker_protection(
-                        shared_ledger,
-                        current_price,
+                verbose_lines.extend(evaluation.get("action_logs", []))
+                verbose_lines.extend(broker_protection_result.get("action_logs", []))
+                concise_reactions.extend(broker_protection_result.get("action_logs", []))
+                if broker_protection_result.get("ledger_changed"):
+                    await _save_shared_ledger(ledger)
+
+            for close_candidate in evaluation.get("close_candidates", []):
+                lot_id = close_candidate["lot_id"]
+                lot = next((entry for entry in ledger if str(entry.get("id")) == lot_id), None)
+                if lot is None:
+                    continue
+
+                cancel_result = await cancel_lot_broker_protection(lot)
+                if cancel_result.get("ledger_changed"):
+                    await _save_shared_ledger(ledger)
+                if cancel_result.get("cancel_pending"):
+                    verbose_lines.append(
+                        f"⏳ Watchdog close deferred for lot {lot_id}; waiting for broker protection to clear."
                     )
-                    # Keep full action logs for verbose mode
-                    verbose_lines.extend(evaluation.get("action_logs", []))
-                    verbose_lines.extend(broker_protection_result.get("action_logs", []))
-                    # For concise mode prefer short broker-protection lines
-                    concise_reactions.extend(broker_protection_result.get("action_logs", []))
-                    if broker_protection_result.get("ledger_changed"):
-                        await config_manager.save_ledger(shared_ledger)
-
-                for lot_id in evaluation.get("close_candidate_ids", []):
-                    lot = next((entry for entry in shared_ledger if str(entry.get("id")) == lot_id), None)
-                    if lot is None:
-                        continue
-
-                    cancel_result = await cancel_lot_broker_protection(lot)
-                    if cancel_result.get("ledger_changed"):
-                        await config_manager.save_ledger(shared_ledger)
-                    if cancel_result.get("cancel_pending"):
-                        verbose_lines.append(
-                            f"⏳ Watchdog close deferred for lot {lot_id}; waiting for broker protection to clear."
-                        )
-                        continue
-                    if cancel_result.get("error"):
-                        verbose_lines.append(
-                            f"⚠️ Watchdog close deferred for lot {lot_id}: {cancel_result['error']}"
-                        )
-                        continue
-
-                    order = await safe_submit_order(
-                        app,
-                        _get_trading_requests_module().MarketOrderRequest(
-                            symbol=symbol,
-                            qty=get_lot_broker_volume(lot),
-                            side=get_exit_order_side(lot),
-                            time_in_force=_get_trading_enums_module().TimeInForce.GTC,
-                            position_id=get_lot_position_ticket(lot),
-                        ),
-                        symbol,
-                        current_price,
-                        context="Watchdog SL Close",
+                    continue
+                if cancel_result.get("error"):
+                    verbose_lines.append(
+                        f"⚠️ Watchdog close deferred for lot {lot_id}: {cancel_result['error']}"
                     )
-                    if not order:
-                        verbose_lines.append(
-                            f"⚠️ Watchdog close rejected for lot {lot_id}; waiting for the next cycle."
-                        )
-                        continue
+                    continue
 
-                    fill_price = await get_order_fill_price(order, fallback_price=current_price)
-                    if fill_price <= 0:
-                        verbose_lines.append(
-                            f"🛑 Watchdog close submitted for lot {lot_id} | awaiting broker fill confirmation."
-                        )
-                        continue
-
-                    realized_details = _get_realized_close_details(lot, fill_price)
-                    if lot in shared_ledger:
-                        shared_ledger.remove(lot)
-                    await config_manager.save_ledger(shared_ledger)
-
-                    if realized_details is None:
-                        verbose_lines.append(
-                            f"🛑 Watchdog closed lot {lot_id} @ ${fill_price:.2f}."
-                        )
-                        continue
-
-                    fee_note = ""
-                    if realized_details.get("estimated_exit_fees", 0) > 0:
-                        fee_note = f" | est. fees ${realized_details['estimated_exit_fees']:.2f}"
-
-                    # Detailed line for verbose mode
-                    verbose_lines.append(format_lot_action_message(
-                        lot,
-                        action_label="CLOSE",
-                        pnl_value=realized_details["net_profit_value"],
-                        pnl_pct=realized_details["net_profit_pct"],
-                        fill_price=fill_price,
-                        realized=True,
-                        note=f"Watchdog SL close{fee_note}",
-                    ))
-
-                    # Concise reaction for non-verbose summaries
-                    concise_reactions.append(
-                        f"✅ Watchdog closed lot {lot_id} | P&L {realized_details['net_profit_value']:+.2f} ({realized_details['net_profit_pct']:+.2f}%)"
+                reference_price = coerce_float(
+                    close_candidate.get("reference_price", current_price),
+                    current_price,
+                )
+                order = await safe_submit_order(
+                    app,
+                    _get_trading_requests_module().MarketOrderRequest(
+                        symbol=symbol,
+                        qty=get_lot_broker_volume(lot),
+                        side=get_exit_order_side(lot),
+                        time_in_force=_get_trading_enums_module().TimeInForce.GTC,
+                        position_id=get_lot_position_ticket(lot),
+                    ),
+                    symbol,
+                    reference_price,
+                    context="Watchdog SL Close",
+                )
+                if not order:
+                    verbose_lines.append(
+                        f"⚠️ Watchdog close rejected for lot {lot_id}; waiting for the next cycle."
                     )
-                    realized_close_count += 1
+                    continue
 
-            # Compose the Telegram update respecting the runtime verbose flag.
-            # Only notify Telegram when the watchdog actually closed a lot
-            # and the runtime verbose flag is enabled. Tightening-only updates
-            # (no closes) should not spam Telegram.
+                fill_price = await get_order_fill_price(order, fallback_price=reference_price)
+                if fill_price <= 0:
+                    verbose_lines.append(
+                        f"🛑 Watchdog close submitted for lot {lot_id} | awaiting broker fill confirmation."
+                    )
+                    continue
+
+                realized_details = _get_realized_close_details(lot, fill_price)
+                if lot in ledger:
+                    ledger.remove(lot)
+                await _save_shared_ledger(ledger)
+
+                if realized_details is None:
+                    verbose_lines.append(
+                        f"🛑 Watchdog closed lot {lot_id} @ ${fill_price:.2f}."
+                    )
+                    continue
+
+                fee_note = ""
+                if realized_details.get("estimated_exit_fees", 0) > 0:
+                    fee_note = f" | est. fees ${realized_details['estimated_exit_fees']:.2f}"
+
+                verbose_lines.append(format_lot_action_message(
+                    lot,
+                    action_label="CLOSE",
+                    pnl_value=realized_details["net_profit_value"],
+                    pnl_pct=realized_details["net_profit_pct"],
+                    fill_price=fill_price,
+                    realized=True,
+                    note=f"Watchdog exit | {close_candidate['reason']}{fee_note}",
+                ))
+                concise_reactions.append(
+                    f"✅ Watchdog closed lot {lot_id} | P&L {realized_details['net_profit_value']:+.2f} ({realized_details['net_profit_pct']:+.2f}%)"
+                )
+                realized_close_count += 1
+
             if getattr(app, "bot", None):
                 try:
                     verbose = bool(config_manager.bot_state.get("verbose", True))
-                    # Only send a message when verbose is enabled and we closed
-                    # at least one lot in this cycle.
                     if not (verbose and realized_close_count > 0):
-                        # Do not send any Telegram message in other cases.
                         await asyncio.sleep(frequency_ms / 1000.0)
                         continue
 
@@ -611,8 +898,6 @@ async def watchdog_loop(app):
                         f"Closed: {realized_close_count}"
                     )
 
-                    # Verbose is True here (guarded above) so compose the verbose
-                    # message lines and send the top portion to Telegram.
                     lines = [header]
                     if tendency_reason:
                         lines.append(tendency_reason)
@@ -1322,7 +1607,7 @@ async def trading_loop(app):
                         decision_context, action_logs, report_reasons,
                     )
                     if decision_context.get("peak_state_changed"):
-                        await config_manager.save_ledger(ledger)
+                        await _save_shared_ledger()
 
                     for lot in ledger:
                         lot_snapshot = decision_context["lot_management_snapshots"].get(

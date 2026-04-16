@@ -21,7 +21,16 @@ Key functions
 Important notes
 - CSV report writes are atomic and schema-migrated by `ensure_report_schema`.
 - The logging queue keeps the event loop from blocking on disk I/O.
+- File log lines now use a bracketed prefix format such as
+  `[2026-04-16 13:18:19,291] - [WARNING] - [TradeBot] - ...` so timestamp,
+  level, and logger name are visually distinct in the system log.
 
 Testing tips
 - Use temporary `BASE_DIR` paths and monkeypatch `config_manager` constants to
   validate `_write_report_rows` and `ensure_report_schema` behavior.
+
+Unicode & encoding
+- Log files are written using UTF-8 encoding by default so emoji and other
+  non-ASCII characters (for example: `🧪`, `🚀`, `漢字`) are supported.
+  A small smoke test exists at `unittests/test_logging.py` which emits a
+  unicode-rich log line and asserts that no encoding-related exception is raised.

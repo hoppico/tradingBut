@@ -31,7 +31,7 @@ from src.utilities import coerce_float
 # ------------------------------------------------------------------ #
 
 formatter = logging.Formatter(
-    '%(asctime)s - %(levelname)s - [%(name)s] - %(message)s',
+    '[%(asctime)s] - [%(levelname)s] - [%(name)s] - %(message)s',
 )
 
 # QueueHandler keeps the async event loop from blocking on file I/O. The main
@@ -81,7 +81,7 @@ def _build_log_file_handler(base_dir=None):
 
     handler = TimedRotatingFileHandler(
         os.path.join(log_dir, "system.log"),
-        when="midnight", interval=1, backupCount=30,
+        when="midnight", interval=1, backupCount=30, encoding="utf-8",
     )
     handler.suffix = "%Y-%m-%d"
     handler.setFormatter(formatter)

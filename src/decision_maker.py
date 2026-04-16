@@ -390,6 +390,36 @@ def get_unrealized_pnl_snapshot(lot, current_price, broker_position_snapshot=Non
         (broker_position_snapshot or {}).get("current_price_source", "BROKER_DATA_MARK")
         if broker_position_snapshot else "BROKER_DATA_MARK"
     )
+
+    # Prefer a lot-specific per-ticket broker snapshot when available. The
+    # broker refresh path may now attach a `positions_by_ticket` map to the
+    # returned snapshot; use that authoritative PnL when present and a
+    # matching `broker_position_ticket` is found on the lot.
+    ticket = lot.get("broker_position_ticket") if isinstance(lot, dict) else None
+    if broker_position_snapshot and isinstance(broker_position_snapshot, dict):
+        positions_map = broker_position_snapshot.get("positions_by_ticket") or {}
+        if ticket is not None:
+            # Keys may be stored as strings; try both
+            pos_snap = positions_map.get(ticket) or positions_map.get(str(ticket))
+            if pos_snap:
+                # Compute per-lot PnL by allocating the per-position derived
+                # unrealized PnL pro-rata by lot quantity.
+                pos_qty = abs(int(coerce_float(pos_snap.get("qty", 0), 0))) or abs(int(coerce_float(pos_snap.get("qty_abs", 0), 0))) or 1
+                total_pos_pl = coerce_float(pos_snap.get("derived_unrealized_pl", pos_snap.get("unrealized_pl", 0.0)), 0.0)
+                per_share = total_pos_pl / max(pos_qty, 1)
+                lot_qty = get_lot_qty(lot)
+                entry_price = get_lot_entry_price(lot, market_price)
+                pnl_value = per_share * lot_qty
+                pnl_pct = (pnl_value / (entry_price * lot_qty) * 100.0) if entry_price > 0 else 0.0
+                return {
+                    "entry_price": entry_price,
+                    "pnl_value": pnl_value,
+                    "pnl_pct": pnl_pct,
+                    "market_price": coerce_float(pos_snap.get("current_price", market_price), market_price),
+                    "market_price_source": pos_snap.get("current_price_source", market_price_source),
+                    "source": "BROKER_POSITION_TICKET",
+                }
+
     if market_price <= 0:
         synced_market_price = coerce_float(lot.get("current_price", 0.0), 0.0)
         if synced_market_price > 0:

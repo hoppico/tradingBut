@@ -70,13 +70,19 @@ Decision & execution flow (high level)
 7. The trading loop treats standing protective exit legs as non-blocking,
   cancels them before discretionary closes, and re-syncs the local ledger with
   the broker after fills, replacements, or rejections.
-8. In parallel, the watchdog loop polls the latest broker price at a much higher
-  cadence, manages profitable local stops, and persists emergency stop-based
-  closes through the same shared in-process ledger state. When a long lot is
-  up at least `$0.08` and the watchdog's fast technical tendency is not bullish,
-  it submits an immediate discretionary exit. Otherwise, profitable long lots
-  with bullish tendency are protected by trailing the SL to
-  `current_price - $0.04`.
+8. In parallel, the watchdog loop refreshes the in-process ledger directly from
+  the broker at the start of every pass, then polls the latest broker mark plus
+  the live close-side quote. Each pass also captures the broker aggregate
+  unrealized P&L snapshot before any fast-rule decisions are made. It classifies
+  each lot from the executable close price, not just the bar close: favorable
+  trailing starts only when at least `$0.03` of executable profit is available,
+  while a trend-reversal close requires at least `$0.08` of executable profit at
+  the actual close-side bid/ask. Loss-zone and breakeven lots are left alone
+  unless their existing stop is hit. Profitable BUY lots stay open only while
+  the fast tendency remains bullish; profitable SELL lots stay open only while
+  the fast tendency remains bearish. In those favorable cases the watchdog
+  tightens the SL to lock the current executable profit minus `$0.03`; otherwise
+  it arms an immediate discretionary exit.
 9. The configured decision model is warmed during startup so local Ollama
   deployments can keep the selected model resident in memory before the first
   trading cycle.
@@ -109,10 +115,12 @@ Key runtime features and safety guards
   same-symbol exposure to the first returned position. It now rebuilds one lot
   per live broker ticket and keeps an aggregate broker snapshot alongside that
   per-ticket ledger.
-- Broker-authoritative ledger totals: every broker refresh re-syncs the shared
-  ledger from the broker and applies any residual aggregate cost-basis delta back
-  into the newest reconcilable lot. This prevents repeating few-cent P&L sanity
-  mismatches from a stale local ledger.
+- Broker-authoritative ledger totals: both the main trading loop and the fast
+  watchdog loop now start from a broker-refreshed ledger snapshot. Refreshes are
+  serialized through the runtime ledger lock/generation model so the watchdog
+  does not race the main loop on the same in-memory lot list, and the shared
+  ledger stays broker-authoritative enough to avoid repeating few-cent P&L
+  sanity mismatches from stale local state.
 - Logging & test isolation: `src/logger.configure_file_logging` lets tests
   rebind file handlers so test-generated errors do not pollute workspace logs.
 

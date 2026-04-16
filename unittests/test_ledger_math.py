@@ -500,6 +500,82 @@ class TestSyncLedgerWithBrokerPosition:
         assert {lot["entry_order_id"] for lot in result} == {"entry:101", "entry:102"}
         assert {lot["risk_order_group_id"] for lot in result} == {"risk:101", "risk:102"}
 
+    def test_get_positions_pnl_snapshot_includes_per_position_details(self):
+        positions = [
+            SimpleNamespace(
+                ticket=301,
+                symbol="OIL",
+                qty=1,
+                side="BUY",
+                avg_entry_price=70.0,
+                current_price=71.0,
+                unrealized_pl=1.0,
+                unrealized_plpc=1.0 / 70.0,
+                sl=69.0,
+                tp=72.0,
+                comment="a",
+            ),
+            SimpleNamespace(
+                ticket=302,
+                symbol="OIL",
+                qty=1,
+                side="BUY",
+                avg_entry_price=72.0,
+                current_price=71.0,
+                unrealized_pl=-1.0,
+                unrealized_plpc=-1.0 / 72.0,
+                sl=71.0,
+                tp=73.0,
+                comment="b",
+            ),
+        ]
+
+        snapshot = mt5_trader.get_positions_pnl_snapshot(positions, 71.0)
+
+        assert snapshot is not None
+        assert snapshot.get("position_count") == 2
+        assert isinstance(snapshot.get("positions"), list)
+        assert isinstance(snapshot.get("positions_by_ticket"), dict)
+        # Ticket keys may be strings in the returned map
+        keys = set(snapshot.get("positions_by_ticket").keys())
+        assert ("301" in keys) or (301 in keys)
+
+    def test_build_minimal_ledger_from_positions_includes_broker_unrealized_pl(self):
+        positions = [
+            SimpleNamespace(
+                ticket=401,
+                symbol="OIL",
+                qty=1,
+                side="BUY",
+                avg_entry_price=70.0,
+                current_price=71.0,
+                unrealized_pl=1.0,
+                unrealized_plpc=1.0 / 70.0,
+                sl=69.0,
+                tp=72.0,
+                comment="trade_a",
+            ),
+            SimpleNamespace(
+                ticket=402,
+                symbol="OIL",
+                qty=1,
+                side="BUY",
+                avg_entry_price=71.0,
+                current_price=71.0,
+                unrealized_pl=0.0,
+                unrealized_plpc=0.0,
+                sl=70.0,
+                tp=73.0,
+                comment="trade_b",
+            ),
+        ]
+
+        ledger = mt5_trader.build_minimal_ledger_from_positions(positions, 71.0)
+        assert len(ledger) == 2
+        # Each lot should carry the broker-provided per-ticket unrealized PnL
+        assert ledger[0].get("broker_unrealized_pl") == pytest.approx(1.0)
+        assert ledger[1].get("broker_unrealized_pl") == pytest.approx(0.0)
+
     @pytest.mark.asyncio
     async def test_refresh_broker_state_aggregates_multiple_positions_for_symbol(self, monkeypatch):
         positions = [

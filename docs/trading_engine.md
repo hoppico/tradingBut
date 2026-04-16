@@ -22,16 +22,29 @@ Key functions & concepts
   - save ledger and log reports
 - **watchdog_loop** (async): a fast parallel risk loop that runs every
   `bot_state['watchdog_frequency_ms']` milliseconds (default `500ms`) to:
-  - fetch the latest broker market price while the main loop may be waiting on
-    slower LLM or network work
-  - close a profitable long immediately once unrealized profit reaches `$0.08`
-    and the watchdog's fast tendency snapshot is not bullish (`UP`)
-  - otherwise, if a long lot is in the profit zone and the watchdog
-    tendency is bullish, trail its SL to `current_price - $0.04`
-    without ever loosening an existing stop
-  - immediately submit a discretionary close when the locally stored SL is hit
-  - persist the revised lot data through a shared in-process ledger lock so the
-    watchdog and the main loop do not race on `ledger.json`
+  - refresh the in-process ledger directly from the broker at the start of each
+    watchdog pass so local lots do not drift away from MT5 state between the
+    slower main-cycle refreshes
+  - read the broker aggregate unrealized P&L snapshot at the start of each
+    watchdog pass so fast rule checks are based on fresh broker profit data,
+    not only stale local ledger state
+  - fetch the latest broker market price plus the live close-side quote while
+    the main loop may be waiting on slower LLM or network work
+  - classify each lot from the executable close price, not just the bar close:
+    favorable trailing starts once at least `$0.03` of executable profit is
+    available, while an immediate reversal close requires at least `$0.08` of
+    executable profit at the actual close-side bid/ask
+  - do nothing to loss-zone or breakeven lots except keep their local snapshot
+    current and immediately submit a close if the stored SL is hit
+  - keep profitable BUY lots open only while the watchdog tendency is bullish,
+    and profitable SELL lots open only while the tendency is bearish; in those
+    favorable cases it tightens the SL to lock the current executable profit
+    minus `$0.03` without loosening an existing stop
+  - immediately close a profit-zone lot when the fast tendency flips against its
+    side (bearish for BUY, bullish for SELL) once the executable profit is at
+    least `$0.08`
+  - persist revised lot data through the runtime ledger lock/generation model so
+    the watchdog and the main loop do not race on the same in-memory ledger
 
 Important notes
 - The loop respects `config_manager.bot_state` flags (is_paused, is_trading,
@@ -56,16 +69,22 @@ Important notes
   active symbol, the shared ledger is rebuilt as one lot per live broker
   position so Telegram summaries, close decisions, and P&L sanity checks all
   reason about the real broker exposure.
-- The watchdog and the main loop share one in-process ledger object. Broker
-  refreshes update that shared list in place, and persisted writes are
-  serialized with an async lock before `ledger.json` is rewritten.
+  - When the broker exposes per-ticket unrealized P&L, the refresh path now
+    exposes those per-position snapshots (ticket-level) and the ledger builder
+    attaches a `broker_unrealized_pl` value to the corresponding lot. The
+    trading engine and the watchdog will prefer the broker's per-ticket PnL
+    for reporting and fast decisions while still preserving per-lot SL/TP
+    protection metadata.
+- The watchdog and the main loop still share one runtime ledger, but they now
+  exchange cloned snapshots and serialize broker refreshes/writes through the
+  runtime ledger lock plus a generation counter. This prevents direct in-place
+  list mutation races while either task is iterating over its own local view.
 - Discretionary closes now defer submission until broker protection has been
   cleared for the affected lot, and they pass that lot's explicit
   `broker_position_ticket` back down to MT5 so the intended hedge-ticket is the
   one that closes.
-- Cycle-start broker refresh now also forces any residual local cost-basis
-  delta back into the ledger using the broker aggregate position cost basis.
-  This keeps the local lots broker-authoritative enough to avoid repeated
+- Cycle-start broker refresh, plus the new watchdog-start broker refresh, keep
+  the local lots broker-authoritative enough to avoid repeated
   `PnL sanity check FAILED` warnings from a stale few-cent mismatch.
 - Telegram update summaries fetch account equity directly from MT5 each cycle,
   while position counts come from the freshly reconciled broker-authoritative

@@ -1,0 +1,43 @@
+tradebot-0045 - Prefer per-ticket broker PnL and update ledger from broker
+
+Regarding this warning in the logs:
+{
+[2026-04-16 18:47:15,516] - [WARNING] - [TradeBot] - PnL sanity check FAILED: lot sum $-0.08 vs broker $-0.00 (diff -0.08, abs $0.08 > tol $0.02) using BROKER_POSITION_CURRENT_PRICE @ $95.2340. Trusting broker aggregate position P&L for totals while the lot ledger is reconciled.
+}
+
+- the broker reports individually PnL for each order, fetch it individually.
+- Trust the broker always, and act based on what the broker returns. Update the ledger based on Broker response.
+- Update corresponding unit tests
+- Update docs
+
+--- Implementation / Changelog
+
+2026-04-16: Implement per-position PnL snapshots and ledger updates
+
+- mt5_trader.get_positions_pnl_snapshot: now returns per-position snapshots
+  in `positions` and a ticket-indexed `positions_by_ticket` map so callers
+  can access broker-authoritative per-ticket PnL.
+- mt5_trader.build_minimal_ledger_from_positions: when building lots from
+  broker positions, attach `broker_unrealized_pl` and `broker_unrealized_pl_source`
+  to each lot (and preserve broker mark price when present).
+- mt5_trader.sync_ledger_with_broker_position: best-effort attaches
+  per-lot `broker_unrealized_pl` (allocated pro-rata by lot qty) for single-position
+  reconciliation cases so the ledger exposes the broker-provided PnL.
+- decision_maker.get_unrealized_pnl_snapshot: when a broker snapshot includes
+  `positions_by_ticket`, prefer the per-ticket derived unrealized PnL and
+  allocate it to the lot (pro-rata by qty) for reporting and fast-loop use.
+- Tests: Added assertions to `unittests/test_ledger_math.py` to verify that
+  per-position snapshots are exposed and that `build_minimal_ledger_from_positions`
+  attaches `broker_unrealized_pl` values.
+- Docs: Updated `docs/mt5_trader.md` and `docs/trading_engine.md` to document
+  per-ticket PnL exposure and ledger behavior.
+
+Notes / Next steps
+
+- The changes are conservative and preserve existing cost-basis reconciliation
+  logic (legacy average-entry repairs and residual cost-basis sync). Per-ticket
+  PnL exposure is best-effort and non-fatal: attaching per-lot broker PnL will
+  not abort reconciliation if an error occurs.
+- Recommend adding CI-run integration tests that exercise `refresh_broker_state`
+  against a mocked MT5 adapter returning multiple ticket snapshots to validate
+  the live behavior under hedging-mode conditions.

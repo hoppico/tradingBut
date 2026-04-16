@@ -1,3 +1,5 @@
+Tradebot-0044 - Broker-refreshed watchdog sync, quote-aware profit zones, and bracketed logs
+
 In this ticket, several issue must be solved:
 1- In the logs, the admin is seeing these messages:
 {
@@ -13,7 +15,7 @@ In this ticket, several issue must be solved:
 }
 In every loop, either by watchdog or main loop, the ledger should be directly updated according to broker. So, mismatch doesn't make sense. In the beginning of either of the loops, for each open position, fetch the data from the broker and update the ledger. Be careful to avoid race between the main loop and the watchdog.
 
-2- The orders are being closed by watchdog while they are in the loss zone. 
+2- The orders are being closed by watchdog while they are in the loss zone.
 a- make sure the loss zone and the profit zone are correctly defined based on the opening price of an order (position)
 b- profit zone is the zone where is the lot is closed, at least +8 cents is gained. Note that the opening price and the closing price are different. So, to calculate the profit or loss zone, fetch the price which will be charged for closing!
 c- for the orders (positions, lots) in the loss zone, the watchdog must do nothing. Only updates the local ledger for that order.
@@ -21,4 +23,24 @@ d- for BUY orders in the profit zone, the watchdog must evaluate the market base
 
 d- for SELL orders in the profit zone, the watchdog must evaluate the market based on indicators. If the indicators indicate a bullish trend, the positions should be closed immediately. If the trend is bearish, the position should stay open while its SL must be decreased slightly to guarantee the profit.
 
+e- update tests, add new tests if necessary
+f- update docs
+
 3- In the logs, the WARNING, INFO, and ERROR words should be in brackets []. Do the same for the time and date, inside brackets like: [2026-04-16 13:18:19,291] - [WARNING] .....
+
+---
+Done: 2026-04-16
+
+Changelog / Implementation notes:
+- Reworked `src/trading_engine.py` so both the main loop and the watchdog start from broker-refreshed ledger snapshots. The runtime state now serializes broker refreshes and shared-ledger commits with a lock plus generation tracking so the watchdog does not mutate the same in-memory lot list that the main loop is iterating.
+- Updated the watchdog to classify lot state from the executable close-side quote rather than a generic mark price. Profit zone now begins only when at least `$0.08` would still be realized at the actual close-side bid/ask, with a float-safe threshold guard for the exact eight-cent boundary.
+- Updated watchdog management logic for both directions: loss-zone and breakeven lots are left alone unless their stop is hit; profitable BUY lots stay open only while the fast tendency is bullish and then receive a profit-lock SL; profitable SELL lots stay open only while the fast tendency is bearish and then receive a lower profit-lock SL; tendency reversal against a profit-zone lot now arms an immediate close.
+- Switched the file logger format in `src/logger.py` to `[timestamp] - [LEVEL] - [TradeBot] - message`, matching the requested bracketed log style.
+- Replaced the watchdog regression suite with quote-aware coverage in `unittests/test_watchdog_evaluation_and_loop.py`, including BUY/SELL profit-zone behavior, loss-zone handling, broker-refresh-at-loop-start coverage, and watchdog close/defer scenarios.
+- Added `unittests/test_logger_format.py` to lock the new bracketed log prefix format in place.
+- Updated `docs/bot_map.md`, `docs/trading_engine.md`, and `docs/logger.md` to document the broker-refreshed watchdog flow, executable close-price profit-zone definition, runtime ledger synchronization model, and the new log format.
+- Validation completed:
+  - `python -m compileall bot.py src unittests`
+  - `python -m pytest -q` -> `334 passed in 13.38s`
+
+No follow-up ticket is required for this task.

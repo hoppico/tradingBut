@@ -23,6 +23,10 @@ Key functions
 - **get_position_qty / get_position_entry_price**: Broker position helpers.
 - **get_position_current_price**: Derive a broker-consistent mark price.
 - **get_position_pnl_snapshot**: Aggregate P&L snapshot from the broker position.
+  - **get_positions_pnl_snapshot**: Aggregate P&L snapshot for multiple same-symbol
+    positions. This now exposes a `positions` list and a `positions_by_ticket`
+    map so callers can obtain broker-authoritative per-ticket unrealized P&L
+    without relying only on locally-computed lot sums.
 - **build_internal_lot**: Create an internal ledger lot from an execution fill.
 - **get_latest_market_price** (async): Fetch the latest bar close from MT5.
 - **get_latest_quote_snapshot** (async): Fetch the latest bid/ask quote.
@@ -66,6 +70,10 @@ Important notes
   - a broker-authoritative ledger that mirrors the live MT5 tickets
   - an aggregate broker position snapshot used for account-level P&L and sanity
     checks across all same-symbol positions
+  - per-position PnL snapshots (`positions` / `positions_by_ticket`) when the
+    broker returns multiple tickets; the ledger builder will attach
+    `broker_unrealized_pl` to lots derived from those tickets so reporting and
+    fast-loop decisions can prefer the broker's per-ticket PnL.
 - `safe_submit_order` lazily imports `telegram_interface.send_telegram_error`
   to avoid circular imports.
 

@@ -1246,7 +1246,11 @@ def aggregate_positions(positions, fallback_price=0.0):
 
 def get_positions_pnl_snapshot(positions, fallback_price=0.0):
     """Return an aggregate P&L snapshot for one symbol's broker positions."""
-    aggregate_position = aggregate_positions(positions, fallback_price)
+    target_positions = [position for position in (positions or []) if get_position_qty(position) != 0]
+    if not target_positions:
+        return None
+
+    aggregate_position = aggregate_positions(target_positions, fallback_price)
     if aggregate_position is None:
         return None
 
@@ -1254,7 +1258,25 @@ def get_positions_pnl_snapshot(positions, fallback_price=0.0):
     if snapshot is None:
         return None
 
-    snapshot["position_count"] = len([position for position in (positions or []) if get_position_qty(position) != 0])
+    # Build per-position snapshots so callers can access ticket-level PnL
+    per_positions = []
+    positions_by_ticket = {}
+    for pos in target_positions:
+        pos_snap = get_position_pnl_snapshot(pos, fallback_price)
+        if pos_snap is None:
+            continue
+        per_positions.append(pos_snap)
+        ticket = _extract_position_ticket(_get_object_value(pos, "ticket"))
+        if ticket is not None:
+            # Use stringified ticket keys to be robust against different position
+            # object types (SDK objects vs dicts) during tests and mocks.
+            positions_by_ticket[str(ticket)] = pos_snap
+
+    snapshot["positions"] = per_positions
+    snapshot["positions_by_ticket"] = positions_by_ticket
+    snapshot["position_count"] = len(per_positions)
+    # Keep qty in the top-level snapshot consistent with returned per-position qtys
+    snapshot["qty"] = sum(int(coerce_float(p.get("qty", 0), 0)) for p in per_positions) if per_positions else snapshot.get("qty", 0)
     snapshot["pnl_source"] = (
         "BROKER_POSITIONS_AGGREGATE"
         if snapshot.get("position_count", 0) > 1
@@ -1848,6 +1870,32 @@ def sync_ledger_with_broker_position(position, current_price):
             synced_at=sync_timestamp,
         )
 
+    # When the broker provides a position object, it usually includes an
+    # authoritative `unrealized_pl` for the position. Distribute that value
+    # onto each ledger lot (pro-rata by lot qty) so downstream reporting
+    # and quick lookups can prefer the broker's per-ticket PnL when available.
+    try:
+        pos_snap = get_position_pnl_snapshot(position, broker_market_price or current_price)
+    except Exception:
+        pos_snap = None
+
+    if pos_snap is not None and ledger:
+        try:
+            total_pos_qty = abs(get_position_qty(position))
+            total_pos_qty = int(max(1, total_pos_qty))
+            total_pl = coerce_float(pos_snap.get("derived_unrealized_pl", pos_snap.get("unrealized_pl", 0.0)), 0.0)
+            per_share = total_pl / total_pos_qty if total_pos_qty else 0.0
+            for lot in ledger:
+                lot_qty = get_lot_qty(lot)
+                lot_pl = per_share * lot_qty
+                lot["broker_unrealized_pl"] = round(lot_pl, 6)
+                lot["broker_unrealized_pl_source"] = pos_snap.get(
+                    "derived_unrealized_pl_source", pos_snap.get("pnl_source", "BROKER_POSITION")
+                )
+        except Exception:
+            # Best-effort only; do not abort reconciliation on per-lot PnL attach.
+            pass
+
     config_manager._save_ledger_sync(ledger)
     return ledger
 
@@ -1940,6 +1988,26 @@ def build_minimal_ledger_from_positions(positions, current_price):
             lot["peak_profit"] = coerce_float(existing_lot.get("peak_profit", 0.0), 0.0)
 
         _apply_lot_protection_metadata(lot, _build_position_protection_metadata(position))
+        # Attach per-position PnL snapshot when available so the ledger can
+        # present broker-authoritative per-ticket unrealized P&L without
+        # depending solely on locally-computed lot values.
+        try:
+            pos_snap = get_position_pnl_snapshot(position, current_price)
+        except Exception:
+            pos_snap = None
+        if pos_snap is not None:
+            lot["broker_unrealized_pl"] = coerce_float(
+                pos_snap.get("derived_unrealized_pl", pos_snap.get("unrealized_pl", 0.0)),
+                0.0,
+            )
+            lot["broker_unrealized_pl_source"] = pos_snap.get(
+                "derived_unrealized_pl_source", pos_snap.get("pnl_source", "BROKER_POSITION")
+            )
+            # Preserve broker-provided mark when present
+            lot["current_price"] = coerce_float(pos_snap.get("current_price", market_price), market_price)
+            lot["current_price_source"] = pos_snap.get("current_price_source", market_price_source)
+            lot["last_price_sync_at"] = sync_timestamp
+
         _sync_lot_market_snapshot(
             lot,
             market_price,
