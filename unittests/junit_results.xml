@@ -1,0 +1,2665 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="112" skipped="0" tests="342" time="6.109" timestamp="2026-04-16T19:40:18.972859+01:00" hostname="EMEA2-wWStCSao4"><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestMinProfitPctToTake" name="test_value_is_lowered" time="0.013" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestTieredProfitLockStop" name="test_returns_none_when_not_profitable" time="0.009" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestTieredProfitLockStop" name="test_small_profit_locks_30_pct" time="0.006" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestTieredProfitLockStop" name="test_medium_profit_locks_45_pct" time="0.007" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestTieredProfitLockStop" name="test_large_profit_locks_55_pct" time="0.006" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestTieredProfitLockStop" name="test_very_large_profit_locks_65_pct" time="0.008" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestTieredProfitLockStop" name="test_lock_fraction_increases_with_profit" time="0.008" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestTieredProfitLockStop" name="test_ratchet_never_loosens_long" time="0.006" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestTieredProfitLockStop" name="test_short_lot_lock" time="0.008" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestForceCloseNewPaths" name="test_hard_reversal_at_low_profit" time="0.008" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestForceCloseNewPaths" name="test_soft_reversal_plus_weakening" time="0.008" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestForceCloseNewPaths" name="test_diminishing_profit_path" time="0.008" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestForceCloseNewPaths" name="test_classic_peak_pullback_lower_threshold" time="0.007" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestForceCloseNewPaths" name="test_no_force_close_when_not_profitable" time="0.007" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestProfitPriorityManagement" name="test_scorecard_reversal_closes_at_min_profit" time="0.009" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestProfitPriorityManagement" name="test_weakening_momentum_closes_profitable_lot" time="0.008" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestProfitPriorityManagement" name="test_low_profit_held_with_strong_trend" time="0.007" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestProfitPriorityManagement" name="test_small_profit_with_hard_reversal_closes" time="0.008" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestProfitPriorityManagement" name="test_trail_sl_applied_at_lower_atr_multiple" time="0.007" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestRatchetIntegration" name="test_apply_lot_risk_levels_preserves_ratchet" time="0.007" /><testcase classname="unittests.test_decision_maker_profit_lock_and_force_close.TestRatchetIntegration" name="test_enforce_ratchet_on_short" time="0.006" /><testcase classname="unittests.test_decision_maker_rules" name="test_build_weighted_confluence_reversal_buy_setup_triggers" time="0.009" /><testcase classname="unittests.test_decision_maker_rules" name="test_build_signal_score_state_reflects_reversal_override" time="0.007" /><testcase classname="unittests.test_decision_maker_rules" name="test_discretionary_close_blocked_when_gross_profit_below_fee_multiplier" time="0.006"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x000001D200C833F0&gt;
+
+    def test_discretionary_close_blocked_when_gross_profit_below_fee_multiplier(monkeypatch):
+        # Simulate a lot with a decent gross profit but artificially large
+        # estimated regulatory fees so gross_profit &lt; 1.1 * fees while still
+        # clearing the nominal required buffer (fees + small pct buffer).
+        lot = {
+            "id": "bigfee",
+            "side": "BUY",
+            "qty": 1,
+            "entry": 100.0,
+            "entry_fill_price": 100.0,
+            "sl": 99.0,
+            "tp": 120.0,
+            "time": datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        }
+    
+        # Current price produces gross profit = $10.30
+        current_price = 110.30
+    
+        rule_inputs = {
+            "atr": 0.5,
+            "adx": 12.0,
+            "di_plus": 2.0,
+            "di_minus": 1.0,
+            "ema_signal": "BULLISH",
+            "macd_signal": "BULLISH",
+            "macd_hist_slope": 0.1,
+            "rsi": 60.0,
+        }
+    
+        # Force estimated regulatory fees to $10.00 so required buffer = 10.00 + pct_buffer
+        monkeypatch.setattr(decision_maker, 'estimate_exit_regulatory_fees', lambda l, p: 10.0)
+    
+        snapshot = decision_maker.evaluate_lot_management_snapshot(
+            lot, current_price, rule_inputs, {"overall": "BUY"}
+        )
+    
+        # Gross profit is 10.30, estimated fees 10.00, fee multiplier 1.1 =&gt; 11.0
+        # The fee-ratio check should block discretionary profit-taking despite
+        # the gross profit clearing the base required buffer (10.00 + pct buffer).
+&gt;       assert snapshot["pnl"] == pytest.approx(10.30, abs=0.001)
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_decision_maker_rules.py:100: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 10.3
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_fetch_technical_market_data" name="test_fetch_technical_uses_cached_when_available" time="0.013" /><testcase classname="unittests.test_fetch_technical_market_data" name="test_fetch_technical_builds_price_fallback_when_no_cache" time="0.013" /><testcase classname="unittests.test_ledger_math.TestCalculateLotProfit" name="test_buy_profit" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestCalculateLotProfit object at 0x000001D200B01090&gt;
+
+    def test_buy_profit(self):
+        lot = _lot(side="BUY", entry=100.0)
+&gt;       assert decision_maker.calculate_lot_profit(lot, 105.0) == pytest.approx(5.0)
+                                                                  ^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:62: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 5.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestCalculateLotProfit" name="test_buy_loss" time="0.006"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestCalculateLotProfit object at 0x000001D200B011D0&gt;
+
+    def test_buy_loss(self):
+        lot = _lot(side="BUY", entry=100.0)
+&gt;       assert decision_maker.calculate_lot_profit(lot, 97.0) == pytest.approx(-3.0)
+                                                                 ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:66: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = -3.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestCalculateLotProfit" name="test_sell_profit" time="0.006"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestCalculateLotProfit object at 0x000001D200AA8E90&gt;
+
+    def test_sell_profit(self):
+        lot = _lot(side="SELL", entry=100.0)
+&gt;       assert decision_maker.calculate_lot_profit(lot, 95.0) == pytest.approx(5.0)
+                                                                 ^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:70: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 5.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestCalculateLotProfit" name="test_sell_loss" time="0.010"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestCalculateLotProfit object at 0x000001D200AA90F0&gt;
+
+    def test_sell_loss(self):
+        lot = _lot(side="SELL", entry=100.0)
+&gt;       assert decision_maker.calculate_lot_profit(lot, 103.0) == pytest.approx(-3.0)
+                                                                  ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:74: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = -3.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestCalculateLotProfit" name="test_breakeven" time="0.006"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestCalculateLotProfit object at 0x000001D200AFBAD0&gt;
+
+    def test_breakeven(self):
+        lot = _lot(side="BUY", entry=50.0)
+&gt;       assert decision_maker.calculate_lot_profit(lot, 50.0) == pytest.approx(0.0)
+                                                                 ^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 0.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestCalculateLotProfit" name="test_missing_entry_uses_exit" time="0.007"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestCalculateLotProfit object at 0x000001D200A82F10&gt;
+
+    def test_missing_entry_uses_exit(self):
+        lot = {"side": "BUY"}
+&gt;       assert decision_maker.calculate_lot_profit(lot, 99.0) == pytest.approx(0.0)
+                                                                 ^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:82: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 0.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestCalculateLotProfitValue" name="test_qty_multiplied" time="0.008"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestCalculateLotProfitValue object at 0x000001D200B01310&gt;
+
+    def test_qty_multiplied(self):
+        lot = _lot(side="BUY", entry=100.0, qty=3)
+&gt;       assert decision_maker.calculate_lot_profit_value(lot, 102.0) == pytest.approx(6.0)
+                                                                        ^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:92: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 6.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestCalculateLotProfitValue" name="test_qty_1" time="0.008"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestCalculateLotProfitValue object at 0x000001D200B01450&gt;
+
+    def test_qty_1(self):
+        lot = _lot(side="BUY", entry=100.0, qty=1)
+&gt;       assert decision_maker.calculate_lot_profit_value(lot, 105.0) == pytest.approx(5.0)
+                                                                        ^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 5.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestCalculateRealizedLotProfitDetails" name="test_fill_driven_loss_uses_actual_execution_and_exit_fees" time="0.006"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestCalculateRealizedLotProfitDetails object at 0x000001D200B016D0&gt;
+
+    def test_fill_driven_loss_uses_actual_execution_and_exit_fees(self):
+        quoted_price = 70.12
+        filled_price = 69.92
+        lot = _lot(side="BUY", entry=70.0, qty=10)
+    
+        details = decision_maker.calculate_realized_lot_profit_details(lot, filled_price)
+    
+        expected_fees = (
+            (filled_price * 10 * config_manager.SEC_FEE_RATE)
+            + min(10 * config_manager.FINRA_TAF_PER_SHARE, config_manager.FINRA_TAF_MAX)
+        )
+        assert quoted_price &gt; filled_price
+&gt;       assert details["gross_profit_value"] == pytest.approx(-0.8)
+                                                ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:112: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = -0.8
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestGetLotQty" name="test_normal" time="0.008" /><testcase classname="unittests.test_ledger_math.TestGetLotQty" name="test_missing_defaults_to_1" time="0.008" /><testcase classname="unittests.test_ledger_math.TestGetLotQty" name="test_zero_becomes_1" time="0.007" /><testcase classname="unittests.test_ledger_math.TestGetLotQty" name="test_float_truncated" time="0.009" /><testcase classname="unittests.test_ledger_math.TestGetLedgerNetQty" name="test_single_buy" time="0.009" /><testcase classname="unittests.test_ledger_math.TestGetLedgerNetQty" name="test_single_sell" time="0.008" /><testcase classname="unittests.test_ledger_math.TestGetLedgerNetQty" name="test_mixed" time="0.006" /><testcase classname="unittests.test_ledger_math.TestGetLedgerNetQty" name="test_empty_ledger" time="0.008" /><testcase classname="unittests.test_ledger_math.TestGetPositionSide" name="test_all_buy" time="0.007" /><testcase classname="unittests.test_ledger_math.TestGetPositionSide" name="test_all_sell" time="0.006" /><testcase classname="unittests.test_ledger_math.TestGetPositionSide" name="test_mixed" time="0.007" /><testcase classname="unittests.test_ledger_math.TestGetPositionSide" name="test_empty" time="0.010" /><testcase classname="unittests.test_ledger_math.TestEvaluateExitLevels" name="test_buy_sl_hit" time="0.007" /><testcase classname="unittests.test_ledger_math.TestEvaluateExitLevels" name="test_buy_tp_hit" time="0.009" /><testcase classname="unittests.test_ledger_math.TestEvaluateExitLevels" name="test_buy_no_hit" time="0.008" /><testcase classname="unittests.test_ledger_math.TestEvaluateExitLevels" name="test_sell_sl_hit" time="0.008" /><testcase classname="unittests.test_ledger_math.TestEvaluateExitLevels" name="test_sell_tp_hit" time="0.008" /><testcase classname="unittests.test_ledger_math.TestEvaluateExitLevels" name="test_zero_sl_never_triggers" time="0.009" /><testcase classname="unittests.test_ledger_math.TestEvaluateExitLevels" name="test_zero_tp_never_triggers" time="0.009" /><testcase classname="unittests.test_ledger_math.TestGetExitOrderSide" name="test_buy_exits_with_sell" time="0.007" /><testcase classname="unittests.test_ledger_math.TestGetExitOrderSide" name="test_sell_exits_with_buy" time="0.006" /><testcase classname="unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition" name="test_position_zero_clears_ledger" time="0.016" /><testcase classname="unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition" name="test_position_none_qty_clears" time="0.015" /><testcase classname="unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition" name="test_adds_lots_when_ledger_behind" time="0.016" /><testcase classname="unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition" name="test_new_manual_lot_prefers_broker_entry_fill_hint" time="0.018"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition object at 0x000001D200AA9CD0&gt;
+tmp_path = WindowsPath('C:/Users/ZolfaghH/AppData/Local/Temp/pytest-of-ZolfaghH/pytest-39/test_new_manual_lot_prefers_br0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x000001D200D732A0&gt;
+
+    def test_new_manual_lot_prefers_broker_entry_fill_hint(self, tmp_path, monkeypatch):
+        config_manager._save_ledger_sync([])
+        mt5_trader._queue_entry_fill_hint("BUY", 70.87)
+        position = MagicMock()
+        position.qty = "1"
+        position.avg_entry_price = "70.50"
+    
+        result = mt5_trader.sync_ledger_with_broker_position(position, 70.50)
+    
+        assert len(result) == 1
+&gt;       assert result[0]["entry"] == pytest.approx(70.87)
+                                     ^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:275: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 70.87
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition" name="test_new_manual_lot_can_resolve_delayed_fill_by_order_id" time="0.020"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition object at 0x000001D200AFB410&gt;
+tmp_path = WindowsPath('C:/Users/ZolfaghH/AppData/Local/Temp/pytest-of-ZolfaghH/pytest-39/test_new_manual_lot_can_resolv0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x000001D200DE2F90&gt;
+
+    def test_new_manual_lot_can_resolve_delayed_fill_by_order_id(self, tmp_path, monkeypatch):
+        config_manager._save_ledger_sync([])
+        mt5_trader._queue_entry_fill_hint("BUY", 0.0, order_id="order-123")
+        position = MagicMock()
+        position.qty = "1"
+        position.avg_entry_price = "70.50"
+    
+        refreshed_order = MagicMock()
+        refreshed_order.filled_avg_price = "70.87"
+        mock_client = MagicMock()
+        mock_client.get_order_by_id.return_value = refreshed_order
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
+    
+        result = mt5_trader.sync_ledger_with_broker_position(position, 70.50)
+    
+        assert len(result) == 1
+&gt;       assert result[0]["entry"] == pytest.approx(70.87)
+                                     ^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:293: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 70.87
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition" name="test_persists_current_price_snapshot_on_each_open_lot" time="0.015"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition object at 0x000001D200A83CE0&gt;
+tmp_path = WindowsPath('C:/Users/ZolfaghH/AppData/Local/Temp/pytest-of-ZolfaghH/pytest-39/test_persists_current_price_sn0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x000001D200DE0EC0&gt;
+
+    def test_persists_current_price_snapshot_on_each_open_lot(self, tmp_path, monkeypatch):
+        config_manager._save_ledger_sync([])
+        position = MagicMock()
+        position.qty = "2"
+        position.side = "long"
+        position.avg_entry_price = "70.50"
+        position.current_price = "71.25"
+    
+        result = mt5_trader.sync_ledger_with_broker_position(position, 70.0)
+    
+        assert len(result) == 2
+&gt;       assert all(lot["current_price"] == pytest.approx(71.25) for lot in result)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:309: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+unittests\test_ledger_math.py:309: in &lt;genexpr&gt;
+    assert all(lot["current_price"] == pytest.approx(71.25) for lot in result)
+                                       ^^^^^^^^^^^^^^^^^^^^
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 71.25
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition" name="test_repairs_legacy_manual_lots_built_from_running_position_averages" time="0.018"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition object at 0x000001D200A83DF0&gt;
+tmp_path = WindowsPath('C:/Users/ZolfaghH/AppData/Local/Temp/pytest-of-ZolfaghH/pytest-39/test_repairs_legacy_manual_lot0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x000001D200DE1940&gt;
+
+    def test_repairs_legacy_manual_lots_built_from_running_position_averages(self, tmp_path, monkeypatch):
+        legacy_manual_lots = [
+            {
+                "id": "manual_1",
+                "side": "BUY",
+                "qty": 1,
+                "entry": 127.63,
+                "entry_fill_price": 127.63,
+                "entry_order_id": None,
+                "sl": 125.13,
+                "tp": 126.05,
+                "peak_price": 127.63,
+                "peak_profit": 0.0,
+                "time": "2026-04-10 17:08:59",
+                "entry_price_source": "LEGACY_POSITION_AVG",
+            },
+            {
+                "id": "manual_2",
+                "side": "BUY",
+                "qty": 1,
+                "entry": 127.66,
+                "entry_fill_price": 127.66,
+                "entry_order_id": None,
+                "sl": 125.13,
+                "tp": 126.05,
+                "peak_price": 127.66,
+                "peak_profit": 0.0,
+                "time": "2026-04-10 17:09:30",
+                "entry_price_source": "LEGACY_POSITION_AVG",
+            },
+            {
+                "id": "manual_3",
+                "side": "BUY",
+                "qty": 1,
+                "entry": 127.663333,
+                "entry_fill_price": 127.663333,
+                "entry_order_id": None,
+                "sl": 125.13,
+                "tp": 126.05,
+                "peak_price": 127.663333,
+                "peak_profit": 0.0,
+                "time": "2026-04-10 17:09:56",
+                "entry_price_source": "LEGACY_POSITION_AVG",
+            },
+            {
+                "id": "manual_4",
+                "side": "BUY",
+                "qty": 1,
+                "entry": 127.4925,
+                "entry_fill_price": 127.4925,
+                "entry_order_id": None,
+                "sl": 125.13,
+                "tp": 126.05,
+                "peak_price": 127.4925,
+                "peak_profit": 0.0,
+                "time": "2026-04-10 17:29:32",
+                "entry_price_source": "LEGACY_POSITION_AVG",
+            },
+            {
+                "id": "manual_5",
+                "side": "BUY",
+                "qty": 1,
+                "entry": 127.392,
+                "entry_fill_price": 127.392,
+                "entry_order_id": None,
+                "sl": 125.13,
+                "tp": 126.05,
+                "peak_price": 127.392,
+                "peak_profit": 0.0,
+                "time": "2026-04-10 17:29:45",
+                "entry_price_source": "LEGACY_POSITION_AVG",
+            },
+        ]
+        config_manager._save_ledger_sync(legacy_manual_lots)
+    
+        position = MagicMock()
+        position.qty = "5"
+        position.side = "long"
+        position.avg_entry_price = "127.392"
+        position.cost_basis = "636.96"
+        position.current_price = "126.48"
+        position.unrealized_pl = "-4.56"
+        position.unrealized_plpc = str(-4.56 / 636.96)
+    
+        repaired = mt5_trader.sync_ledger_with_broker_position(position, 126.48)
+        broker_snapshot = mt5_trader.get_position_pnl_snapshot(position, 126.48)
+        pnl_sanity = decision_maker.validate_position_pnl_alignment(
+            repaired,
+            126.48,
+            broker_snapshot,
+        )
+    
+&gt;       assert [lot["entry_fill_price"] for lot in repaired] == pytest.approx(
+            [127.63, 127.69, 127.67, 126.98, 126.99],
+            abs=1e-4,
+        )
+
+unittests\test_ledger_math.py:405: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = [127.63, 127.69, 127.67, 126.98, 126.99]
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition" name="test_reconciles_residual_cost_basis_delta_from_broker_on_each_sync" time="0.015"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition object at 0x000001D200AB6450&gt;
+tmp_path = WindowsPath('C:/Users/ZolfaghH/AppData/Local/Temp/pytest-of-ZolfaghH/pytest-39/test_reconciles_residual_cost_0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x000001D200DE2660&gt;
+
+    def test_reconciles_residual_cost_basis_delta_from_broker_on_each_sync(self, tmp_path, monkeypatch):
+        lot = mt5_trader.build_internal_lot(
+            "BUY",
+            1,
+            124.33,
+            lot_id="lot_cost_basis_sync",
+            entry_order_id="entry-1",
+            sl=123.80,
+            tp=125.20,
+        )
+        config_manager._save_ledger_sync([lot])
+    
+        position = MagicMock()
+        position.qty = "1"
+        position.side = "long"
+        position.avg_entry_price = "124.30"
+        position.cost_basis = "124.30"
+        position.current_price = "124.2717"
+        position.unrealized_pl = "-0.03"
+        position.unrealized_plpc = str(-0.03 / 124.30)
+    
+        repaired = mt5_trader.sync_ledger_with_broker_position(position, 124.2717)
+        broker_snapshot = mt5_trader.get_position_pnl_snapshot(position, 124.2717)
+        pnl_sanity = decision_maker.validate_position_pnl_alignment(
+            repaired,
+            124.2717,
+            broker_snapshot,
+        )
+    
+&gt;       assert repaired[0]["entry_fill_price"] == pytest.approx(124.30)
+                                                  ^^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:442: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 124.3
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition" name="test_trims_lots_when_ledger_ahead" time="0.027" /><testcase classname="unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition" name="test_negative_qty_means_sell" time="0.014" /><testcase classname="unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition" name="test_build_minimal_ledger_from_positions_tracks_each_broker_ticket" time="0.013" /><testcase classname="unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition" name="test_get_positions_pnl_snapshot_includes_per_position_details" time="0.006" /><testcase classname="unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition" name="test_build_minimal_ledger_from_positions_includes_broker_unrealized_pl" time="0.010"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition object at 0x000001D200B49550&gt;
+
+    def test_build_minimal_ledger_from_positions_includes_broker_unrealized_pl(self):
+        positions = [
+            SimpleNamespace(
+                ticket=401,
+                symbol="OIL",
+                qty=1,
+                side="BUY",
+                avg_entry_price=70.0,
+                current_price=71.0,
+                unrealized_pl=1.0,
+                unrealized_plpc=1.0 / 70.0,
+                sl=69.0,
+                tp=72.0,
+                comment="trade_a",
+            ),
+            SimpleNamespace(
+                ticket=402,
+                symbol="OIL",
+                qty=1,
+                side="BUY",
+                avg_entry_price=71.0,
+                current_price=71.0,
+                unrealized_pl=0.0,
+                unrealized_plpc=0.0,
+                sl=70.0,
+                tp=73.0,
+                comment="trade_b",
+            ),
+        ]
+    
+        ledger = mt5_trader.build_minimal_ledger_from_positions(positions, 71.0)
+        assert len(ledger) == 2
+        # Each lot should carry the broker-provided per-ticket unrealized PnL
+&gt;       assert ledger[0].get("broker_unrealized_pl") == pytest.approx(1.0)
+                                                        ^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:576: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 1.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestSyncLedgerWithBrokerPosition" name="test_refresh_broker_state_aggregates_multiple_positions_for_symbol" time="0.006"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_ledger_math.TestPerLotOpenPnlTracking" name="test_two_lots_use_their_own_fill_prices_not_broker_average_entry" time="0.007"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestPerLotOpenPnlTracking object at 0x000001D200B025D0&gt;
+
+    def test_two_lots_use_their_own_fill_prices_not_broker_average_entry(self):
+        lot_a = mt5_trader.build_internal_lot(
+            "BUY", 1, 70.0, lot_id="lot_a", entry_order_id="ord_a", sl=68.5, tp=73.0,
+        )
+        lot_b = mt5_trader.build_internal_lot(
+            "BUY", 1, 80.0, lot_id="lot_b", entry_order_id="ord_b", sl=78.5, tp=83.0,
+        )
+        position = MagicMock()
+        position.symbol = "USO"
+        position.qty = "2"
+        position.avg_entry_price = "75.0"
+        position.current_price = "78.0"
+        position.unrealized_pl = "6.0"
+        position.unrealized_plpc = "0.04"
+        broker_snapshot = mt5_trader.get_position_pnl_snapshot(position, 78.0)
+    
+        lot_a_snapshot = decision_maker.evaluate_lot_management_snapshot(
+            lot_a,
+            78.0,
+            self._rule_inputs(),
+            self._score_state("BUY"),
+            broker_position_snapshot=broker_snapshot,
+        )
+        lot_b_snapshot = decision_maker.evaluate_lot_management_snapshot(
+            lot_b,
+            78.0,
+            self._rule_inputs(),
+            self._score_state("BUY"),
+            broker_position_snapshot=broker_snapshot,
+        )
+    
+&gt;       assert broker_snapshot["entry_price"] == pytest.approx(75.0)
+                                                 ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:676: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 75.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestPerLotOpenPnlTracking" name="test_open_lot_pnl_sum_matches_broker_unrealized_pl_for_two_100_share_lots" time="0.010"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestPerLotOpenPnlTracking object at 0x000001D200B02710&gt;
+
+    def test_open_lot_pnl_sum_matches_broker_unrealized_pl_for_two_100_share_lots(self):
+        ledger = [
+            mt5_trader.build_internal_lot(
+                "BUY", 100, 70.0, lot_id="lot_a", entry_order_id="ord_a", sl=68.5, tp=78.0,
+            ),
+            mt5_trader.build_internal_lot(
+                "BUY", 100, 80.0, lot_id="lot_b", entry_order_id="ord_b", sl=78.5, tp=88.0,
+            ),
+        ]
+        position = MagicMock()
+        position.symbol = "USO"
+        position.qty = "200"
+        position.avg_entry_price = "75.0"
+        position.current_price = "75.25"
+        position.unrealized_pl = "50.0"
+        position.unrealized_plpc = str(50.0 / (75.0 * 200.0))
+        broker_snapshot = mt5_trader.get_position_pnl_snapshot(position, 0.0)
+    
+        pnl_sanity = decision_maker.validate_position_pnl_alignment(
+            ledger,
+            999.0,
+            broker_snapshot,
+        )
+    
+        assert pnl_sanity["is_valid"] is True
+&gt;       assert pnl_sanity["valuation_price"] == pytest.approx(75.25)
+                                                ^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:711: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 75.25
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestPerLotOpenPnlTracking" name="test_pnl_sanity_prefers_cost_basis_derived_broker_pnl_over_rounded_field" time="0.007"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestPerLotOpenPnlTracking object at 0x000001D200AA9F30&gt;
+
+    def test_pnl_sanity_prefers_cost_basis_derived_broker_pnl_over_rounded_field(self):
+        ledger = [
+            mt5_trader.build_internal_lot(
+                "BUY", 100, 70.0, lot_id="lot_a", entry_order_id="ord_a", sl=68.5, tp=78.0,
+            ),
+            mt5_trader.build_internal_lot(
+                "BUY", 100, 80.0, lot_id="lot_b", entry_order_id="ord_b", sl=78.5, tp=88.0,
+            ),
+        ]
+        position = MagicMock()
+        position.symbol = "USO"
+        position.qty = "200"
+        position.avg_entry_price = "75.0"
+        position.cost_basis = "15000.0"
+        position.current_price = "75.2515"
+        position.unrealized_pl = "50.27"
+        position.unrealized_plpc = str(50.27 / 15000.0)
+    
+        broker_snapshot = mt5_trader.get_position_pnl_snapshot(position, 0.0)
+        pnl_sanity = decision_maker.validate_position_pnl_alignment(
+            ledger,
+            999.0,
+            broker_snapshot,
+        )
+    
+        assert broker_snapshot["derived_unrealized_pl_source"] == "BROKER_POSITION_COST_BASIS"
+&gt;       assert broker_snapshot["derived_unrealized_pl"] == pytest.approx(50.3)
+                                                           ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:742: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 50.3
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestPerLotOpenPnlTracking" name="test_pnl_sanity_check_raises_on_material_mismatch" time="0.007" /><testcase classname="unittests.test_ledger_math.TestPerLotOpenPnlTracking" name="test_internal_ledger_keeps_distinct_sl_tp_per_lot" time="0.010"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestPerLotOpenPnlTracking object at 0x000001D200B4C170&gt;
+
+    def test_internal_ledger_keeps_distinct_sl_tp_per_lot(self):
+        lot_a = mt5_trader.build_internal_lot(
+            "BUY", 1, 70.0, lot_id="lot_a", entry_order_id="ord_a", sl=69.1, tp=71.8,
+        )
+        lot_b = mt5_trader.build_internal_lot(
+            "BUY", 1, 74.0, lot_id="lot_b", entry_order_id="ord_b", sl=72.8, tp=76.6,
+        )
+    
+        config_manager._save_ledger_sync([lot_a, lot_b])
+        reloaded = config_manager.load_ledger()
+    
+&gt;       assert reloaded[0]["sl"] == pytest.approx(69.1)
+                                    ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:784: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 69.1
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestPerLotOpenPnlTracking" name="test_profit_zone_sl_ratchet_never_lowers_and_profitable_sl_exit_triggers" time="0.007"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestPerLotOpenPnlTracking object at 0x000001D200A83F00&gt;
+
+    def test_profit_zone_sl_ratchet_never_lowers_and_profitable_sl_exit_triggers(self):
+        lot = mt5_trader.build_internal_lot(
+            "BUY", 1, 100.0, lot_id="lot_profit", entry_order_id="ord_profit", sl=97.5, tp=106.0,
+        )
+    
+        raised_sl = decision_maker.get_profit_lock_stop_loss(lot, 104.0, 1.0)
+        assert raised_sl is not None
+        assert raised_sl &gt; lot["entry_fill_price"]
+        lot["sl"] = raised_sl
+    
+        attempted_lower_sl, updated_tp = decision_maker.apply_lot_risk_levels(
+            lot,
+            raised_sl - 2.0,
+            108.0,
+            103.5,
+            1.0,
+        )
+    
+&gt;       assert attempted_lower_sl == pytest.approx(raised_sl)
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:813: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 101.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestLotHeldSeconds" name="test_recent_lot" time="0.006" /><testcase classname="unittests.test_ledger_math.TestLotHeldSeconds" name="test_missing_time" time="0.006" /><testcase classname="unittests.test_ledger_math.TestLotHeldSeconds" name="test_old_lot" time="0.007" /><testcase classname="unittests.test_ledger_math.TestComputePeakProfitSnapshot" name="test_buy_in_profit" time="0.005"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestComputePeakProfitSnapshot object at 0x000001D200B02AD0&gt;
+
+    def test_buy_in_profit(self):
+        lot = _lot(side="BUY", entry=100.0, peak_price=100.0)
+        snap = decision_maker.compute_peak_profit_snapshot(lot, 103.0, 0.5)
+&gt;       assert snap["pnl"] == pytest.approx(3.0)
+                              ^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:851: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 3.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestComputePeakProfitSnapshot" name="test_sell_in_profit" time="0.008"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestComputePeakProfitSnapshot object at 0x000001D200B02C10&gt;
+
+    def test_sell_in_profit(self):
+        lot = _lot(side="SELL", entry=100.0, peak_price=100.0)
+        snap = decision_maker.compute_peak_profit_snapshot(lot, 97.0, 0.5)
+&gt;       assert snap["pnl"] == pytest.approx(3.0)
+                              ^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:858: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 3.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestComputePeakProfitSnapshot" name="test_updates_peak_price" time="0.007"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestComputePeakProfitSnapshot object at 0x000001D200AAA190&gt;
+
+    def test_updates_peak_price(self):
+        lot = _lot(side="BUY", entry=100.0, peak_price=101.0)
+        decision_maker.compute_peak_profit_snapshot(lot, 103.0, 0.5)
+&gt;       assert lot["peak_price"] == pytest.approx(103.0)
+                                    ^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:863: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 103.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestGetHistoryStats" name="test_empty_history" time="0.008" /><testcase classname="unittests.test_ledger_math.TestGetHistoryStats" name="test_counts_buy_submit" time="0.008" /><testcase classname="unittests.test_ledger_math.TestGetHistoryStats" name="test_counts_close_submit" time="0.007" /><testcase classname="unittests.test_ledger_math.TestGetHistoryStats" name="test_hold_lines_not_counted" time="0.008" /><testcase classname="unittests.test_ledger_math.TestBuildSignalScoreState" name="test_strong_buy" time="0.009" /><testcase classname="unittests.test_ledger_math.TestBuildSignalScoreState" name="test_strong_sell" time="0.010" /><testcase classname="unittests.test_ledger_math.TestBuildSignalScoreState" name="test_neutral_mixed" time="0.007" /><testcase classname="unittests.test_ledger_math.TestBuildSignalScoreState" name="test_unavailable_without_tech" time="0.010" /><testcase classname="unittests.test_ledger_math.TestBuildSignalScoreState" name="test_oversold_rsi_is_not_counted_as_bearish" time="0.007" /><testcase classname="unittests.test_ledger_math.TestBuildEntryRuleSnapshot" name="test_reversal_buy_setup_allows_early_entry" time="0.007" /><testcase classname="unittests.test_ledger_math.TestBuildEntryRuleSnapshot" name="test_countertrend_reversal_requires_confirmed_bullish_momentum" time="0.005" /><testcase classname="unittests.test_ledger_math.TestBuildEntryRuleSnapshot" name="test_recent_trade_timestamps_no_longer_block_consecutive_buy_entries" time="0.007" /><testcase classname="unittests.test_ledger_math.TestBuildEntryRuleSnapshot" name="test_sell_hard_blocked_when_short_entries_are_unavailable" time="0.008" /><testcase classname="unittests.test_ledger_math.TestBuildEntryRuleSnapshot" name="test_sell_ready_when_short_entries_are_available" time="0.007" /><testcase classname="unittests.test_ledger_math.TestSanitizeAiPayload" name="test_sell_converted_to_hold" time="0.007" /><testcase classname="unittests.test_ledger_math.TestSanitizeAiPayload" name="test_sell_allowed_when_enabled" time="0.007" /><testcase classname="unittests.test_ledger_math.TestSanitizeAiPayload" name="test_buy_blocked_at_capacity" time="0.007" /><testcase classname="unittests.test_ledger_math.TestSanitizeAiPayload" name="test_close_action_on_known_lot" time="0.009" /><testcase classname="unittests.test_ledger_math.TestSanitizeAiPayload" name="test_unknown_lot_id_ignored" time="0.007" /><testcase classname="unittests.test_ledger_math.TestSanitizeAiPayload" name="test_sell_action_on_buy_lot_becomes_close" time="0.007" /><testcase classname="unittests.test_ledger_math.TestSanitizeAiPayload" name="test_detailed_reasoning_backfills_short_reason" time="0.006" /><testcase classname="unittests.test_ledger_math.TestEnforceAiTradeDecision" name="test_sell_converted_to_hold" time="0.008" /><testcase classname="unittests.test_ledger_math.TestEnforceAiTradeDecision" name="test_sell_allowed_when_enabled_and_shortable" time="0.010" /><testcase classname="unittests.test_ledger_math.TestEnforceAiTradeDecision" name="test_forced_buy_on_strong_buy" time="0.008" /><testcase classname="unittests.test_ledger_math.TestEnforceAiTradeDecision" name="test_buy_blocked_when_hard_blocked" time="0.010" /><testcase classname="unittests.test_ledger_math.TestEnforceAiTradeDecision" name="test_authoritative_snapshot_forces_lot_close" time="0.007" /><testcase classname="unittests.test_ledger_math.TestEnforceAiTradeDecision" name="test_loss_zone_close_is_rejected_without_catastrophe" time="0.007" /><testcase classname="unittests.test_ledger_math.TestEnforceAiTradeDecision" name="test_ai_close_allowed_for_manual_lot" time="0.008" /><testcase classname="unittests.test_ledger_math.TestEnforceAiTradeDecision" name="test_buy_downgraded_when_scorecard_not_buy" time="0.007" /><testcase classname="unittests.test_ledger_math.TestEnforceAiTradeDecision" name="test_reversal_override_forces_buy_even_if_scorecard_is_sell" time="0.008" /><testcase classname="unittests.test_ledger_math.TestEnforceAiTradeDecision" name="test_open_loss_zone_lot_blocks_new_buy_layering" time="0.008" /><testcase classname="unittests.test_ledger_math.TestEnforceAiTradeDecision" name="test_open_loss_zone_allows_new_sell_on_strong_sell_when_shortable" time="0.009" /><testcase classname="unittests.test_ledger_math.TestEnforceAiTradeDecision" name="test_strong_buy_override_hard_block" time="0.009" /><testcase classname="unittests.test_ledger_math.TestEnforceAiTradeDecision" name="test_open_loss_zone_allows_new_buy_on_strong_buy" time="0.011" /><testcase classname="unittests.test_ledger_math.TestEnforceAiTradeDecision" name="test_open_loss_zone_allows_new_buy_on_scalp" time="0.008" /><testcase classname="unittests.test_ledger_math.TestEnforceAiTradeDecision" name="test_profit_lock_ratchet_rejects_lower_stop_from_ai" time="0.008"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestEnforceAiTradeDecision object at 0x000001D200B21010&gt;
+
+    def test_profit_lock_ratchet_rejects_lower_stop_from_ai(self):
+        lot = _lot(lot_id="lot1", side="BUY", entry=100.0, sl=101.4, tp=104.0)
+        payload = {
+            "new_trade_decision": "HOLD",
+            "manage_open_positions": {
+                "lot1": {"action": "UPDATE", "sl": 100.8, "tp": 104.0},
+            },
+            "reason": "Model tried to widen the stop.",
+        }
+    
+        result = decision_maker.enforce_ai_trade_decision(
+            payload,
+            self._entry_snapshot(),
+            [lot],
+            self._score_state("BUY"),
+            lot_management_snapshots={
+                "lot1": {
+                    "recommended_action": "HOLD",
+                    "profit_lock_sl": 101.6,
+                    "loss_zone": False,
+                    "catastrophic_loss_close_allowed": False,
+                },
+            },
+        )
+    
+        assert result["manage_open_positions"]["lot1"]["action"] == "UPDATE"
+&gt;       assert result["manage_open_positions"]["lot1"]["sl"] == pytest.approx(101.6)
+                                                                ^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:1611: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 101.6
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestEvaluateLotManagementSnapshot" name="test_missing_market_price_preserves_lot" time="0.011" /><testcase classname="unittests.test_ledger_math.TestEvaluateLotManagementSnapshot" name="test_small_gross_profit_holds_until_net_buffer_is_cleared" time="0.009" /><testcase classname="unittests.test_ledger_math" name="test_trailing_risk_applies_profit_lock_to_ledger" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">def test_trailing_risk_applies_profit_lock_to_ledger():
+        # When a lot is profitable and held, the trailing-profit lock should
+        # propose a stop loss above the entry and trading_engine-like logic
+        # should be able to apply it to the ledger.
+        lot = mt5_trader.build_internal_lot(
+            "BUY", 1, 100.0, lot_id="trail_lot", sl=97.0, tp=105.0,
+        )
+    
+        rule_inputs = {
+            "atr": 1.0,
+            "adx": 22.0,
+            "di_plus": 20.0,
+            "di_minus": 18.0,
+            "ema_signal": "BULLISH",
+            "macd_signal": "BULLISH",
+            "macd_hist_slope": 0.1,
+            "rsi_divergence_flag": False,
+            "adx_slope": 0.2,
+        }
+    
+        score_state = {"overall": "BUY"}
+    
+        snapshot = decision_maker.evaluate_lot_management_snapshot(
+            lot, 104.0, rule_inputs, score_state,
+        )
+    
+        assert snapshot["profit_zone"] is True
+        assert snapshot["trail_sl"] is not None
+        # Proposed trailing stop should be above the lot entry fill
+        assert snapshot["trail_sl"] &gt; lot["entry_fill_price"]
+    
+        # Simulate trading_engine's normalize and application
+        new_sl, new_tp = decision_maker.normalize_risk_levels(
+            snapshot["trail_sl"], snapshot.get("trail_tp") or lot["tp"],
+            104.0, rule_inputs["atr"], side="BUY",
+        )
+        assert new_sl &gt; lot["entry_fill_price"]
+    
+        # Apply to ledger (what trading_engine does) and persist
+        lot["sl"], lot["tp"] = new_sl, new_tp
+&gt;       assert lot["sl"] == pytest.approx(new_sl)
+                            ^^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:1697: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 101.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math" name="test_trailing_risk_ratchets_up_when_profit_increases" time="0.010" /><testcase classname="unittests.test_ledger_math.TestParseAiPayload" name="test_valid_json" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestParseAiPayload object at 0x000001D200B03C50&gt;
+
+    def test_valid_json(self):
+        raw = json.dumps({
+            "new_trade_decision": "BUY",
+            "new_trade_sl": 99.0,
+            "new_trade_tp": 102.0,
+            "manage_open_positions": {},
+            "reason": "test reason",
+        })
+        result = llm_prompter.parse_ai_payload(raw, [], False)
+        assert result["new_trade_decision"] == "BUY"
+&gt;       assert result["new_trade_sl"] == pytest.approx(99.0)
+                                         ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:1751: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 99.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestParseAiPayload" name="test_json_in_code_fence" time="0.008" /><testcase classname="unittests.test_ledger_math.TestParseAiPayload" name="test_sell_sanitized_to_hold" time="0.009" /><testcase classname="unittests.test_ledger_math.TestParseAiPayload" name="test_expression_sl_evaluated" time="0.010"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestParseAiPayload object at 0x000001D200AAAFD0&gt;
+
+    def test_expression_sl_evaluated(self):
+        raw = '{"new_trade_decision": "BUY", "new_trade_sl": 70 - 0.5, "new_trade_tp": 70 + 1.0, "manage_open_positions": {}, "reason": "math"}'
+        result = llm_prompter.parse_ai_payload(raw, [], False)
+&gt;       assert result["new_trade_sl"] == pytest.approx(69.5)
+                                         ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:1778: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 69.5
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestParseAiPayload" name="test_missing_commas_and_detailed_reasoning_are_repaired" time="0.010" /><testcase classname="unittests.test_ledger_math.TestExtractJsonObject" name="test_simple_json" time="0.011" /><testcase classname="unittests.test_ledger_math.TestExtractJsonObject" name="test_json_with_surrounding_text" time="0.009" /><testcase classname="unittests.test_ledger_math.TestExtractJsonObject" name="test_nested_json" time="0.009" /><testcase classname="unittests.test_ledger_math.TestExtractJsonObject" name="test_code_fence" time="0.009" /><testcase classname="unittests.test_ledger_math.TestExtractJsonObject" name="test_no_json" time="0.011" /><testcase classname="unittests.test_ledger_math.TestExtractJsonObject" name="test_none_input" time="0.009" /><testcase classname="unittests.test_ledger_math.TestSafeEvalNumericExpression" name="test_addition" time="0.008"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestSafeEvalNumericExpression object at 0x000001D200BB0190&gt;
+
+    def test_addition(self):
+&gt;       assert llm_prompter.safe_eval_numeric_expression("70 + 0.5") == pytest.approx(70.5)
+                                                                        ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:1831: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 70.5
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestSafeEvalNumericExpression" name="test_subtraction" time="0.008"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestSafeEvalNumericExpression object at 0x000001D200BB02D0&gt;
+
+    def test_subtraction(self):
+&gt;       assert llm_prompter.safe_eval_numeric_expression("100 - 1.5") == pytest.approx(98.5)
+                                                                         ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:1834: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 98.5
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestSafeEvalNumericExpression" name="test_multiplication" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestSafeEvalNumericExpression object at 0x000001D200AAB360&gt;
+
+    def test_multiplication(self):
+&gt;       assert llm_prompter.safe_eval_numeric_expression("3 * 4") == pytest.approx(12.0)
+                                                                     ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:1837: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 12.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestSafeEvalNumericExpression" name="test_division" time="0.010"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestSafeEvalNumericExpression object at 0x000001D200AAB490&gt;
+
+    def test_division(self):
+&gt;       assert llm_prompter.safe_eval_numeric_expression("10 / 4") == pytest.approx(2.5)
+                                                                      ^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:1840: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 2.5
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestSafeEvalNumericExpression" name="test_negative" time="0.008"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_ledger_math.TestSafeEvalNumericExpression object at 0x000001D200BA2450&gt;
+
+    def test_negative(self):
+&gt;       assert llm_prompter.safe_eval_numeric_expression("-5") == pytest.approx(-5.0)
+                                                                  ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_ledger_math.py:1843: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = -5.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_ledger_math.TestSafeEvalNumericExpression" name="test_rejects_function_call" time="0.008" /><testcase classname="unittests.test_ledger_math.TestSafeEvalNumericExpression" name="test_rejects_attribute_access" time="0.006" /><testcase classname="unittests.test_llm_prompter" name="test_call_llm_local" time="0.008"><failure message="AttributeError: &lt;module 'ollama'&gt; has no attribute 'chat'">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x000001D200DC0130&gt;
+
+    def test_call_llm_local(monkeypatch):
+        monkeypatch.delenv('LLM_MODEL', raising=False)
+        monkeypatch.delenv('LLM model', raising=False)
+        monkeypatch.setenv('OLLAMA_MODEL', 'gemma4:e4b')
+        monkeypatch.setitem(config_manager.bot_state, 'llm_engine', 'local')
+    
+        fake_gemini_client = MagicMock()
+        monkeypatch.setattr(llm_prompter, 'gemini_client', fake_gemini_client)
+    
+        captured = {}
+    
+        def fake_chat(model=None, messages=None, format=None, options=None, keep_alive=None):
+            captured['model'] = model
+            captured['messages'] = messages
+            captured['format'] = format
+            captured['options'] = options
+            captured['keep_alive'] = keep_alive
+            return {
+                'message': {
+                    'content': '{"new_trade_decision":"HOLD","new_trade_sl":0.0,"new_trade_tp":0.0,"manage_open_positions":{},"reason":"ok","detailed_reasoning":"ok"}'
+                }
+            }
+    
+&gt;       monkeypatch.setattr(llm_prompter.ollama, 'chat', fake_chat)
+E       AttributeError: &lt;module 'ollama'&gt; has no attribute 'chat'
+
+unittests\test_llm_prompter.py:39: AttributeError</failure></testcase><testcase classname="unittests.test_llm_prompter" name="test_call_llm_local_alias_uses_ollama_model" time="0.007"><failure message="AttributeError: &lt;module 'ollama'&gt; has no attribute 'chat'">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x000001D201F3D6A0&gt;
+
+    def test_call_llm_local_alias_uses_ollama_model(monkeypatch):
+        monkeypatch.setenv('LLM_MODEL', 'local')
+        monkeypatch.setenv('OLLAMA_MODEL', 'gemma4:e4b')
+    
+        captured = {}
+    
+        def fake_chat(model=None, messages=None, format=None, options=None, keep_alive=None):
+            captured['model'] = model
+            captured['keep_alive'] = keep_alive
+            return {
+                'message': {
+                    'content': '{"new_trade_decision":"HOLD","new_trade_sl":0.0,"new_trade_tp":0.0,"manage_open_positions":{},"reason":"ok","detailed_reasoning":"ok"}'
+                }
+            }
+    
+&gt;       monkeypatch.setattr(llm_prompter.ollama, 'chat', fake_chat)
+E       AttributeError: &lt;module 'ollama'&gt; has no attribute 'chat'
+
+unittests\test_llm_prompter.py:67: AttributeError</failure></testcase><testcase classname="unittests.test_llm_prompter" name="test_call_llm_with_named_model" time="0.009"><failure message="AttributeError: &lt;module 'ollama'&gt; has no attribute 'chat'">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x000001D201F3ED60&gt;
+
+    def test_call_llm_with_named_model(monkeypatch):
+        # Explicit named models still route through Ollama chat.
+        monkeypatch.setenv('LLM_MODEL', 'pshohel/gemini-3-pro-preview')
+    
+        captured = {}
+    
+        def fake_chat(model, messages=None, format=None, options=None, keep_alive=None):
+            captured['model'] = model
+            captured['keep_alive'] = keep_alive
+            return {
+                'message': {
+                    'content': '{"new_trade_decision":"BUY","new_trade_sl":1.23,"new_trade_tp":4.56,"manage_open_positions":{},"reason":"ok","detailed_reasoning":"ok"}'
+                }
+            }
+    
+&gt;       monkeypatch.setattr(llm_prompter.ollama, 'chat', fake_chat)
+E       AttributeError: &lt;module 'ollama'&gt; has no attribute 'chat'
+
+unittests\test_llm_prompter.py:91: AttributeError</failure></testcase><testcase classname="unittests.test_llm_prompter" name="test_call_llm_accepts_object_style_ollama_response" time="0.008"><failure message="AttributeError: &lt;module 'ollama'&gt; has no attribute 'chat'">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x000001D200DC34D0&gt;
+
+    def test_call_llm_accepts_object_style_ollama_response(monkeypatch):
+        class DummyMessage:
+            content = '{"new_trade_decision":"HOLD","new_trade_sl":0.0,"new_trade_tp":0.0,"manage_open_positions":{},"reason":"ok","detailed_reasoning":"ok"}'
+    
+        class DummyResponse:
+            message = DummyMessage()
+    
+&gt;       monkeypatch.setattr(llm_prompter.ollama, 'chat', lambda **kwargs: DummyResponse())
+E       AttributeError: &lt;module 'ollama'&gt; has no attribute 'chat'
+
+unittests\test_llm_prompter.py:107: AttributeError</failure></testcase><testcase classname="unittests.test_llm_prompter" name="test_warmup_llm_model_uses_ollama_generate_and_ps" time="0.011"><failure message="AttributeError: &lt;module 'ollama'&gt; has no attribute 'generate'">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x000001D201F3D080&gt;
+
+    def test_warmup_llm_model_uses_ollama_generate_and_ps(monkeypatch):
+        monkeypatch.setenv('OLLAMA_MODEL', 'gemma4:e4b')
+        monkeypatch.setitem(config_manager.bot_state, 'llm_engine', 'local')
+    
+        captured = {}
+    
+        def fake_generate(model=None, prompt=None, options=None, keep_alive=None):
+            captured['model'] = model
+            captured['prompt'] = prompt
+            captured['options'] = options
+            captured['keep_alive'] = keep_alive
+            return {'response': 'OK'}
+    
+        def fake_ps():
+            return {'models': [{'name': 'gemma4:e4b'}]}
+    
+&gt;       monkeypatch.setattr(llm_prompter.ollama, 'generate', fake_generate)
+E       AttributeError: &lt;module 'ollama'&gt; has no attribute 'generate'
+
+unittests\test_llm_prompter.py:130: AttributeError</failure></testcase><testcase classname="unittests.test_llm_prompter" name="test_get_ollama_keep_alive_strips_wrapped_numeric_strings" time="0.007" /><testcase classname="unittests.test_logger_format" name="test_formatter_wraps_timestamp_and_level_in_brackets" time="0.011" /><testcase classname="unittests.test_logging" name="test_logging_writes_unicode_no_error" time="0.007"><failure message="AttributeError: module 'src.logger' has no attribute 'info'">def test_logging_writes_unicode_no_error():
+        """Emit a unicode-rich log line and ensure no exceptions are raised.
+    
+        This test intentionally keeps its assertion trivial — it passes if the
+        logging call does not raise. The background QueueListener will flush the
+        record to the UTF-8 file handler configured by `src.logger`.
+        """
+&gt;       logger.info("Unit test: writing unicode to log — emoji: #x1F9EA#x1F9BE#x1F680 — 漢字")
+        ^^^^^^^^^^^
+E       AttributeError: module 'src.logger' has no attribute 'info'
+
+unittests\test_logging.py:12: AttributeError</failure></testcase><testcase classname="unittests.test_mocked_apis.TestGetSentimentScoreMocked" name="test_positive_dominates" time="0.010" /><testcase classname="unittests.test_mocked_apis.TestGetSentimentScoreMocked" name="test_negative_dominates" time="0.009" /><testcase classname="unittests.test_mocked_apis.TestGetSentimentScoreMocked" name="test_neutral_when_tied" time="0.009" /><testcase classname="unittests.test_mocked_apis.TestGetSentimentScoreMocked" name="test_no_headlines" time="0.008" /><testcase classname="unittests.test_mocked_apis.TestGetSentimentScoreMocked" name="test_pipeline_none" time="0.009" /><testcase classname="unittests.test_mocked_apis.TestEscapeTelegramHtml" name="test_escapes_angle_brackets" time="0.008" /><testcase classname="unittests.test_mocked_apis.TestEscapeTelegramHtml" name="test_escapes_ampersand" time="0.009" /><testcase classname="unittests.test_mocked_apis.TestEscapeTelegramHtml" name="test_preserves_normal_text" time="0.007" /><testcase classname="unittests.test_mocked_apis.TestIsShortableSymbol" name="test_shortable" time="0.009" /><testcase classname="unittests.test_mocked_apis.TestIsShortableSymbol" name="test_not_shortable" time="0.008" /><testcase classname="unittests.test_mocked_apis.TestIsShortableSymbol" name="test_not_easy_to_borrow" time="0.008" /><testcase classname="unittests.test_mocked_apis.TestIsShortableSymbol" name="test_api_failure_returns_false" time="0.008" /><testcase classname="unittests.test_mocked_apis.TestSafeSubmitOrder" name="test_successful_order" time="0.009"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestSafeSubmitOrder" name="test_rejected_order_returns_none" time="0.011"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestSafeSubmitOrder" name="test_exception_returns_none" time="0.010"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestSafeSubmitOrder" name="test_retries_advanced_order_stop_threshold_once" time="0.012"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestSafeSubmitOrder" name="test_retries_advanced_order_take_profit_threshold_once" time="0.016"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestCancelLotBrokerProtection" name="test_waits_for_cancel_to_clear_before_removing_metadata" time="0.013"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestCancelLotBrokerProtection" name="test_keeps_metadata_when_cancel_is_still_pending" time="0.011"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestGetOrderFillPrice" name="test_prefers_broker_fill_over_quote_fallback" time="0.016"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestGetLatestMarketPrice" name="test_returns_fallback_and_logs_price_sync_error" time="0.010"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestFetchTechnicalMarketData" name="test_requests_latest_bars_using_end_timestamp" time="0.008"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestFetchTechnicalMarketData" name="test_reindexes_sparse_minute_bars_before_rule_inputs" time="0.012"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestGetMarketDataVolatileFlow" name="test_fetches_sentiment_even_in_volatile_regime" time="0.013"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestRouteTradeDecision" name="test_volatile_regime_still_uses_llm_with_scalp_advisory" time="0.012"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestRouteTradeDecision" name="test_normal_regime_keeps_standard_ai_path" time="0.011"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestBuildInternalLot" name="test_builds_distinct_per_lot_risk_state" time="0.013"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_mocked_apis.TestBuildInternalLot object at 0x000001D200BB2490&gt;
+
+    def test_builds_distinct_per_lot_risk_state(self):
+        lot = mt5_trader.build_internal_lot(
+            "BUY",
+            1,
+            70.25,
+            entry_order_id="order-123",
+            sl=69.40,
+            tp=72.10,
+            lot_id="lot-1",
+            created_at="2026-04-10 09:30:00",
+        )
+    
+        assert lot["id"] == "lot-1"
+&gt;       assert lot["entry"] == pytest.approx(70.25)
+                               ^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_mocked_apis.py:655: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 70.25
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_mocked_apis.TestCmdStatusUsesPerLotPnl" name="test_reports_distinct_per_lot_pnls_even_when_broker_position_is_aggregate" time="0.010"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestCmdStatusUsesPerLotPnl" name="test_reports_pnl_sanity_alert_when_lot_sum_mismatches_broker" time="0.010"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mocked_apis.TestCompactTechnicalSummary" name="test_from_rule_inputs" time="0.011" /><testcase classname="unittests.test_mocked_apis.TestCompactTechnicalSummary" name="test_unavailable" time="0.010" /><testcase classname="unittests.test_mocked_apis.TestCompactSentimentSummary" name="test_with_snapshot" time="0.012" /><testcase classname="unittests.test_mocked_apis.TestCompactSentimentSummary" name="test_without_snapshot" time="0.011" /><testcase classname="unittests.test_mocked_apis.TestFormatProfitLabel" name="test_gain" time="0.009" /><testcase classname="unittests.test_mocked_apis.TestFormatProfitLabel" name="test_loss" time="0.010" /><testcase classname="unittests.test_mocked_apis.TestFormatProfitLabel" name="test_flat" time="0.010" /><testcase classname="unittests.test_mocked_apis.TestIsExecutedTradeReportDecision" name="test_buy_submit" time="0.010" /><testcase classname="unittests.test_mocked_apis.TestIsExecutedTradeReportDecision" name="test_close_submit" time="0.008" /><testcase classname="unittests.test_mocked_apis.TestIsExecutedTradeReportDecision" name="test_hold" time="0.016" /><testcase classname="unittests.test_mocked_apis.TestIsExecutedTradeReportDecision" name="test_manage" time="0.010" /><testcase classname="unittests.test_mocked_apis.TestNormalizeNumericFields" name="test_evaluates_expression" time="0.010" /><testcase classname="unittests.test_mocked_apis.TestNormalizeNumericFields" name="test_preserves_plain_numbers" time="0.009" /><testcase classname="unittests.test_mocked_apis.TestInsertMissingCommas" name="test_inserts_comma" time="0.011" /><testcase classname="unittests.test_mocked_apis.TestFormatReasoningMessage" name="test_includes_detailed_sentences" time="0.014" /><testcase classname="unittests.test_mocked_apis.TestFormatReasoningMessage" name="test_no_change_when_valid" time="0.011" /><testcase classname="unittests.test_mt5_broker_fill_modes" name="test_market_execution_fill_modes_expand_flag_mask_to_concrete_candidates" time="0.008" /><testcase classname="unittests.test_mt5_broker_fill_modes" name="test_submit_market_order_retries_after_invalid_fill" time="0.010" /><testcase classname="unittests.test_mt5_broker_fill_modes" name="test_submit_market_order_adjusts_invalid_inline_stops_with_order_check" time="0.009" /><testcase classname="unittests.test_mt5_broker_fill_modes" name="test_send_position_sltp_adjusts_invalid_stops_with_order_check" time="0.009" /><testcase classname="unittests.test_mt5_broker_fill_modes" name="test_submit_market_order_honors_explicit_position_id" time="0.011" /><testcase classname="unittests.test_mt5_broker_fill_modes" name="test_submit_market_order_prechecks_no_money_with_margin_details" time="0.009" /><testcase classname="unittests.test_mt5_trader_orders" name="test_get_open_orders_request_filter" time="0.009" /><testcase classname="unittests.test_mt5_trader_orders" name="test_get_open_orders_kwarg_fallback" time="0.010" /><testcase classname="unittests.test_mt5_trader_orders" name="test_get_open_orders_get_all_orders_fallback_list" time="0.009" /><testcase classname="unittests.test_mt5_trader_orders" name="test_get_open_orders_get_all_orders_fallback_dict" time="0.012" /><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestBrokerOrderPriceHelpers" name="test_normalize_stock_order_price_respects_broker_sub_penny_rules" time="0.008"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_mt5_trader_protection_and_order_helpers.TestBrokerOrderPriceHelpers object at 0x000001D200BB3D90&gt;
+
+    def test_normalize_stock_order_price_respects_broker_sub_penny_rules(self):
+&gt;       assert mt5_trader.normalize_stock_order_price(70.123) == pytest.approx(70.12)
+                                                                 ^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_mt5_trader_protection_and_order_helpers.py:118: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 70.12
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestBrokerOrderPriceHelpers" name="test_build_minimal_ledger_from_position_preserves_broker_protection" time="0.010"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_mt5_trader_protection_and_order_helpers.TestBrokerOrderPriceHelpers object at 0x000001D200BB3ED0&gt;
+
+    def test_build_minimal_ledger_from_position_preserves_broker_protection(self):
+        ledger = mt5_trader.build_minimal_ledger_from_position(
+            SimpleNamespace(
+                ticket=7001,
+                qty=0.01,
+                side="BUY",
+                avg_entry_price=70.0,
+                sl=69.1,
+                tp=71.8,
+                comment="tradebot_entry",
+            ),
+            70.5,
+        )
+    
+        assert len(ledger) == 1
+        assert ledger[0]["qty"] == 1
+&gt;       assert ledger[0]["broker_volume"] == pytest.approx(0.01)
+                                             ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_mt5_trader_protection_and_order_helpers.py:137: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 0.01
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestBrokerOrderPriceHelpers" name="test_prepare_broker_protective_prices_enforces_long_stop_gap" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_mt5_trader_protection_and_order_helpers.TestBrokerOrderPriceHelpers object at 0x000001D200BCD220&gt;
+
+    def test_prepare_broker_protective_prices_enforces_long_stop_gap(self):
+        prices = mt5_trader.prepare_broker_protective_prices(
+            "BUY", 70.0, 70.0, 70.0,
+        )
+    
+&gt;       assert prices["sl"] == pytest.approx(69.99)
+                               ^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_mt5_trader_protection_and_order_helpers.py:151: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 69.99
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestBrokerOrderPriceHelpers" name="test_prepare_broker_protective_prices_enforces_short_stop_gap" time="0.013"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_mt5_trader_protection_and_order_helpers.TestBrokerOrderPriceHelpers object at 0x000001D200BCD0F0&gt;
+
+    def test_prepare_broker_protective_prices_enforces_short_stop_gap(self):
+        prices = mt5_trader.prepare_broker_protective_prices(
+            "SELL", 70.0, 70.0, 70.0,
+        )
+    
+&gt;       assert prices["sl"] == pytest.approx(70.01)
+                               ^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_mt5_trader_protection_and_order_helpers.py:160: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 70.01
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestBrokerOrderPriceHelpers" name="test_prepare_broker_protective_prices_enforces_long_take_profit_gap" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_mt5_trader_protection_and_order_helpers.TestBrokerOrderPriceHelpers object at 0x000001D200BE5FD0&gt;
+
+    def test_prepare_broker_protective_prices_enforces_long_take_profit_gap(self):
+        prices = mt5_trader.prepare_broker_protective_prices(
+            "BUY", 70.0, 69.95, 70.01,
+            minimum_stop_gap=0.02,
+        )
+    
+&gt;       assert prices["sl"] == pytest.approx(69.95)
+                               ^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_mt5_trader_protection_and_order_helpers.py:170: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 69.95
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestBrokerOrderPriceHelpers" name="test_prepare_broker_protective_prices_enforces_short_take_profit_gap" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_mt5_trader_protection_and_order_helpers.TestBrokerOrderPriceHelpers object at 0x000001D200B99E10&gt;
+
+    def test_prepare_broker_protective_prices_enforces_short_take_profit_gap(self):
+        prices = mt5_trader.prepare_broker_protective_prices(
+            "SELL", 70.0, 70.05, 69.99,
+            minimum_stop_gap=0.02,
+        )
+    
+&gt;       assert prices["sl"] == pytest.approx(70.05)
+                               ^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_mt5_trader_protection_and_order_helpers.py:179: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 70.05
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestOpenOrderClassification" name="test_lot_metadata_identifiers_are_json_serializable" time="0.008" /><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestOpenOrderClassification" name="test_split_open_orders_by_role_keeps_protection_non_blocking" time="0.008" /><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestLotBrokerProtectionSync" name="test_sync_lot_broker_protection_hydrates_bracket_legs" time="0.007"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestLotBrokerProtectionSync" name="test_sync_lot_broker_protection_replaces_existing_oco_prices" time="0.009"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestLotBrokerProtectionSync" name="test_sync_lot_broker_protection_creates_oco_for_legacy_lot" time="0.008"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestLotBrokerProtectionSync" name="test_sync_lot_broker_protection_tracks_broker_adjusted_prices" time="0.008"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestLotBrokerProtectionSync" name="test_sync_lot_broker_protection_links_existing_related_order" time="0.009"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestBracketEntrySubmission" name="test_submit_new_entry_order_uses_bracket_order" time="0.009"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestBracketEntrySubmission" name="test_submit_new_entry_order_uses_broker_default_entry_volume" time="0.008"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestBracketEntrySubmission" name="test_submit_new_entry_order_buffers_market_stop_gap" time="0.008"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestBracketEntrySubmission" name="test_submit_new_entry_order_buffers_market_take_profit_gap" time="0.009"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_mt5_trader_protection_and_order_helpers.TestBracketEntrySubmission" name="test_submit_new_entry_order_uses_conservative_quote_base" time="0.012"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_prompt_rules" name="test_llm_prompt_contains_trailing_stop_guidance" time="0.011" /><testcase classname="unittests.test_prompt_rules" name="test_llm_prompt_contains_loss_zone_close_rule" time="0.009" /><testcase classname="unittests.test_prompt_rules" name="test_llm_prompt_contains_atr_tp_sentence" time="0.012" /><testcase classname="unittests.test_prompt_rules" name="test_llm_prompt_contains_htf_filtering" time="0.010" /><testcase classname="unittests.test_prompt_rules" name="test_llm_prompt_contains_scorecard_close_instruction" time="0.009" /><testcase classname="unittests.test_prompt_rules" name="test_llm_prompt_contains_sell_gate_instruction" time="0.009" /><testcase classname="unittests.test_sentiment.TestIsUsoRollWindow" name="test_within_roll_window" time="0.008" /><testcase classname="unittests.test_sentiment.TestIsUsoRollWindow" name="test_outside_roll_window" time="0.008" /><testcase classname="unittests.test_sentiment.TestIsUsoRollWindow" name="test_boundary_day_5" time="0.008" /><testcase classname="unittests.test_sentiment.TestIsUsoRollWindow" name="test_boundary_day_12" time="0.007" /><testcase classname="unittests.test_sentiment.TestIsUsoRollWindow" name="test_day_4_outside" time="0.007" /><testcase classname="unittests.test_sentiment.TestIsUsoRollWindow" name="test_day_13_outside" time="0.007" /><testcase classname="unittests.test_sentiment.TestParseSentimentFinBertLLM" name="test_positive_finbert_bias" time="0.009" /><testcase classname="unittests.test_sentiment.TestParseSentimentFinBertLLM" name="test_negative_finbert_bias" time="0.008" /><testcase classname="unittests.test_sentiment.TestParseSentimentFinBertLLM" name="test_neutral_finbert_bias" time="0.007" /><testcase classname="unittests.test_sentiment.TestParseSentimentFinBertLLM" name="test_bullish_llm_sentiment" time="0.014" /><testcase classname="unittests.test_sentiment.TestParseSentimentFinBertLLM" name="test_bearish_llm_sentiment" time="0.007" /><testcase classname="unittests.test_sentiment.TestParseSentimentFinBertLLM" name="test_neutral_llm_sentiment" time="0.008" /><testcase classname="unittests.test_sentiment.TestParseSentimentFinBertLLM" name="test_low_confidence_no_extra_point" time="0.006" /><testcase classname="unittests.test_sentiment.TestParseSentimentFinBertLLM" name="test_combined_finbert_and_llm" time="0.009" /><testcase classname="unittests.test_sentiment.TestParseSentimentRawNews" name="test_inventory_build_bearish" time="0.007" /><testcase classname="unittests.test_sentiment.TestParseSentimentRawNews" name="test_inventory_draw_bullish" time="0.007" /><testcase classname="unittests.test_sentiment.TestParseSentimentRawNews" name="test_inventory_draw_keyword" time="0.008" /><testcase classname="unittests.test_sentiment.TestParseSentimentRawNews" name="test_opec_cut_bullish" time="0.008" /><testcase classname="unittests.test_sentiment.TestParseSentimentRawNews" name="test_supply_increase_bearish" time="0.007" /><testcase classname="unittests.test_sentiment.TestParseSentimentRawNews" name="test_pipeline_outage_bullish" time="0.007" /><testcase classname="unittests.test_sentiment.TestParseSentimentRawNews" name="test_sanctions_bullish" time="0.008" /><testcase classname="unittests.test_sentiment.TestParseSentimentRawNews" name="test_macro_shock_on_attack" time="0.008" /><testcase classname="unittests.test_sentiment.TestParseSentimentRawNews" name="test_macro_shock_on_escalation" time="0.008" /><testcase classname="unittests.test_sentiment.TestParseSentimentRawNews" name="test_surprise_build_triggers_shock" time="0.009" /><testcase classname="unittests.test_sentiment.TestParseSentimentRawNews" name="test_roll_date_in_headline" time="0.009" /><testcase classname="unittests.test_sentiment.TestParseSentimentRawNews" name="test_large_barrel_surprise_triggers_shock" time="0.008" /><testcase classname="unittests.test_sentiment.TestParseSentimentRawNews" name="test_small_barrel_no_shock" time="0.007" /><testcase classname="unittests.test_sentiment.TestParseSentimentScoreClamping" name="test_score_clamped_at_4" time="0.007" /><testcase classname="unittests.test_sentiment.TestParseSentimentScoreClamping" name="test_score_clamped_at_minus_4" time="0.007" /><testcase classname="unittests.test_sentiment.TestParseSentimentBiasField" name="test_bullish_bias" time="0.006" /><testcase classname="unittests.test_sentiment.TestParseSentimentBiasField" name="test_bearish_bias" time="0.007" /><testcase classname="unittests.test_sentiment.TestParseSentimentBiasField" name="test_neutral_bias" time="0.008" /><testcase classname="unittests.test_sentiment.TestParseSentimentEdgeCases" name="test_all_none_inputs" time="0.007" /><testcase classname="unittests.test_sentiment.TestParseSentimentEdgeCases" name="test_empty_headline" time="0.009" /><testcase classname="unittests.test_sentiment.TestParseSentimentEdgeCases" name="test_empty_news_list" time="0.009" /><testcase classname="unittests.test_signal_scorecard_fallback" name="test_fallback_uses_classify_rsi_state_oversold" time="0.015" /><testcase classname="unittests.test_signal_scorecard_fallback" name="test_fallback_uses_classify_rsi_state_overbought" time="0.010" /><testcase classname="unittests.test_submit_new_entry_order_short_availability" name="test_submit_new_entry_order_submits_short_when_available" time="0.011"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_submit_new_entry_order_short_availability" name="test_submit_new_entry_order_skips_short_when_unavailable" time="0.010"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_technical_analysis.TestCoerceFloat" name="test_valid_int" time="0.008" /><testcase classname="unittests.test_technical_analysis.TestCoerceFloat" name="test_valid_float_string" time="0.014"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_technical_analysis.TestCoerceFloat object at 0x000001D200C31D10&gt;
+
+    def test_valid_float_string(self):
+&gt;       assert utilities.coerce_float("3.14", 0.0) == pytest.approx(3.14)
+                                                      ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:47: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 3.14
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestCoerceFloat" name="test_nan_returns_fallback" time="0.008" /><testcase classname="unittests.test_technical_analysis.TestCoerceFloat" name="test_inf_returns_fallback" time="0.008" /><testcase classname="unittests.test_technical_analysis.TestCoerceFloat" name="test_none_returns_fallback" time="0.007" /><testcase classname="unittests.test_technical_analysis.TestCoerceFloat" name="test_garbage_string_returns_fallback" time="0.008" /><testcase classname="unittests.test_technical_analysis.TestCoerceFloat" name="test_negative_infinity" time="0.012" /><testcase classname="unittests.test_technical_analysis.TestCoerceFloat" name="test_empty_string" time="0.011" /><testcase classname="unittests.test_technical_analysis.TestComputeVwapValue" name="test_returns_positive_float_for_valid_df" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestComputeVwapValue object at 0x000001D200C31E50&gt;
+
+    def test_returns_positive_float_for_valid_df(self):
+&gt;       df = _make_ohlcv(100)
+             ^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:74: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 100, base = 70.0, spread = 0.5, tz = 'America/New_York'
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestComputeVwapValue" name="test_none_when_no_volume_column" time="0.012"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestComputeVwapValue object at 0x000001D200C31F90&gt;
+
+    def test_none_when_no_volume_column(self):
+&gt;       df = _make_ohlcv(100).drop(columns=["volume"])
+             ^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:80: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 100, base = 70.0, spread = 0.5, tz = 'America/New_York'
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestComputeVwapValue" name="test_none_when_df_is_none" time="0.013" /><testcase classname="unittests.test_technical_analysis.TestComputeVwapValue" name="test_works_with_utc_index" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestComputeVwapValue object at 0x000001D200BCEEA0&gt;
+
+    def test_works_with_utc_index(self):
+&gt;       df = _make_ohlcv(100, tz="UTC")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:87: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 100, base = 70.0, spread = 0.5, tz = 'UTC'
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestComputeVwapValue" name="test_works_without_timezone" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestComputeVwapValue object at 0x000001D200C50B90&gt;
+
+    def test_works_without_timezone(self):
+&gt;       df = _make_ohlcv(100, tz=None)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:93: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 100, base = 70.0, spread = 0.5, tz = None
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestComputeVwapValue" name="test_returns_none_for_empty_df" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestComputeVwapValue object at 0x000001D200B9AAD0&gt;
+
+    def test_returns_none_for_empty_df(self):
+&gt;       df = _make_ohlcv(0)
+             ^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:99: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 0, base = 70.0, spread = 0.5, tz = 'America/New_York'
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestComputeTechnicalSignals" name="test_full_summary_with_enough_bars" time="0.010"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestComputeTechnicalSignals object at 0x000001D200C320D0&gt;
+
+    def test_full_summary_with_enough_bars(self):
+&gt;       df = _make_ohlcv(200)
+             ^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:109: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 200, base = 70.0, spread = 0.5, tz = 'America/New_York'
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestComputeTechnicalSignals" name="test_insufficient_bars_message" time="0.010"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestComputeTechnicalSignals object at 0x000001D200C32210&gt;
+
+    def test_insufficient_bars_message(self):
+&gt;       df = _make_ohlcv(10)
+             ^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:119: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 10, base = 70.0, spread = 0.5, tz = 'America/New_York'
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestComputeTechnicalSignals" name="test_none_df" time="0.010" /><testcase classname="unittests.test_technical_analysis.TestComputeTechnicalSignals" name="test_rsi_value_in_range" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestComputeTechnicalSignals object at 0x000001D200BCF100&gt;
+
+    def test_rsi_value_in_range(self):
+&gt;       df = _make_ohlcv(200)
+             ^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:128: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 200, base = 70.0, spread = 0.5, tz = 'America/New_York'
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestIndicatorClassifiers" name="test_classify_rsi_state[30.0-OVERSOLD]" time="0.010" /><testcase classname="unittests.test_technical_analysis.TestIndicatorClassifiers" name="test_classify_rsi_state[33.0-OVERSOLD]" time="0.010" /><testcase classname="unittests.test_technical_analysis.TestIndicatorClassifiers" name="test_classify_rsi_state[50.0-NEUTRAL]" time="0.009" /><testcase classname="unittests.test_technical_analysis.TestIndicatorClassifiers" name="test_classify_rsi_state[58.0-BULLISH]" time="0.012" /><testcase classname="unittests.test_technical_analysis.TestIndicatorClassifiers" name="test_classify_rsi_state[70.0-OVERBOUGHT]" time="0.010" /><testcase classname="unittests.test_technical_analysis.TestIndicatorClassifiers" name="test_classify_stochastic_state[20.0-OVERSOLD]" time="0.009" /><testcase classname="unittests.test_technical_analysis.TestIndicatorClassifiers" name="test_classify_stochastic_state[50.0-NEUTRAL]" time="0.011" /><testcase classname="unittests.test_technical_analysis.TestIndicatorClassifiers" name="test_classify_stochastic_state[80.0-OVERBOUGHT]" time="0.010" /><testcase classname="unittests.test_technical_analysis.TestBuildMarketRuleInputs" name="test_returns_dict_with_required_keys" time="0.012"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestBuildMarketRuleInputs object at 0x000001D200C32850&gt;
+
+    def test_returns_dict_with_required_keys(self):
+&gt;       df = _make_ohlcv(200)
+             ^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:170: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 200, base = 70.0, spread = 0.5, tz = 'America/New_York'
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestBuildMarketRuleInputs" name="test_rsi_within_bounds" time="0.010"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestBuildMarketRuleInputs object at 0x000001D200C32990&gt;
+
+    def test_rsi_within_bounds(self):
+&gt;       df = _make_ohlcv(200)
+             ^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:188: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 200, base = 70.0, spread = 0.5, tz = 'America/New_York'
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestBuildMarketRuleInputs" name="test_trend_regime_values" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestBuildMarketRuleInputs object at 0x000001D200BCF6F0&gt;
+
+    def test_trend_regime_values(self):
+&gt;       df = _make_ohlcv(200)
+             ^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:193: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 200, base = 70.0, spread = 0.5, tz = 'America/New_York'
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestBuildMarketRuleInputs" name="test_ema_signal_values" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestBuildMarketRuleInputs object at 0x000001D200BCF820&gt;
+
+    def test_ema_signal_values(self):
+&gt;       df = _make_ohlcv(200)
+             ^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:198: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 200, base = 70.0, spread = 0.5, tz = 'America/New_York'
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestBuildMarketRuleInputs" name="test_returns_none_for_insufficient_bars" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestBuildMarketRuleInputs object at 0x000001D200C8E0F0&gt;
+
+    def test_returns_none_for_insufficient_bars(self):
+&gt;       df = _make_ohlcv(10)
+             ^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:203: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 10, base = 70.0, spread = 0.5, tz = 'America/New_York'
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestBuildMarketRuleInputs" name="test_returns_none_for_none" time="0.009" /><testcase classname="unittests.test_technical_analysis.TestBuildMarketRuleInputs" name="test_exposes_shared_indicator_states" time="0.010"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestBuildMarketRuleInputs object at 0x000001D200B9B130&gt;
+
+    def test_exposes_shared_indicator_states(self):
+&gt;       df = _make_ohlcv(200)
+             ^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:210: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 200, base = 70.0, spread = 0.5, tz = 'America/New_York'
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestDetectMarketRegime" name="test_flags_volatile_when_atr_bbw_and_volume_spike_together" time="0.010"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_technical_analysis.TestDetectMarketRegime object at 0x000001D200C32AD0&gt;
+
+    def test_flags_volatile_when_atr_bbw_and_volume_spike_together(self):
+        result = technical_analysis.detect_market_regime({
+            "atr": 1.8,
+            "atr_avg": 1.0,
+            "bb_width": 2.1,
+            "bb_width_avg": 1.0,
+            "bb_width_slope": 0.25,
+            "volume": 3200.0,
+            "volume_avg": 1000.0,
+        })
+    
+        assert result["market_regime"] == technical_analysis.MARKET_REGIME_VOLATILE
+&gt;       assert result["atr_ratio"] == pytest.approx(1.8)
+                                      ^^^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:229: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 1.8
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestDetectMarketRegime" name="test_stays_normal_without_volatility_breakout" time="0.009" /><testcase classname="unittests.test_technical_analysis.TestComputeHigherTfContext" name="test_returns_dict_with_required_keys" time="0.010"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestComputeHigherTfContext object at 0x000001D200C32D50&gt;
+
+    def test_returns_dict_with_required_keys(self):
+&gt;       df = _make_ohlcv(100, base=70.0)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:256: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 100, base = 70.0, spread = 0.5, tz = 'America/New_York'
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestComputeHigherTfContext" name="test_returns_none_for_short_df" time="0.008"><failure message="AttributeError: module 'numpy' has no attribute 'random'">self = &lt;unittests.test_technical_analysis.TestComputeHigherTfContext object at 0x000001D200C32E90&gt;
+
+    def test_returns_none_for_short_df(self):
+&gt;       df = _make_ohlcv(10)
+             ^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:263: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+n = 10, base = 70.0, spread = 0.5, tz = 'America/New_York'
+
+    def _make_ohlcv(n=200, base=70.0, spread=0.5, tz="America/New_York"):
+        """Return an OHLCV DataFrame with *n* 1-minute bars."""
+&gt;       rng = np.random.default_rng(42)
+              ^^^^^^^^^
+E       AttributeError: module 'numpy' has no attribute 'random'
+
+unittests\test_technical_analysis.py:23: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestComputeHigherTfContext" name="test_returns_none_for_none" time="0.009" /><testcase classname="unittests.test_technical_analysis.TestExtractAtrValue" name="test_extracts_from_valid_string" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_technical_analysis.TestExtractAtrValue object at 0x000001D200C32FD0&gt;
+
+    def test_extracts_from_valid_string(self):
+        summary = "- Volatility (ATR 14): $0.1234"
+&gt;       assert decision_maker.extract_atr_value(summary) == pytest.approx(0.1234)
+                                                            ^^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:277: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 0.1234
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestExtractAtrValue" name="test_returns_none_for_no_match" time="0.009" /><testcase classname="unittests.test_technical_analysis.TestExtractAtrValue" name="test_returns_none_for_none" time="0.008" /><testcase classname="unittests.test_technical_analysis.TestExtractAtrValue" name="test_integer_atr" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_technical_analysis.TestExtractAtrValue object at 0x000001D200BCFBB0&gt;
+
+    def test_integer_atr(self):
+        summary = "- Volatility (ATR 14): $5"
+&gt;       assert decision_maker.extract_atr_value(summary) == pytest.approx(5.0)
+                                                            ^^^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:287: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 5.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestGetAdjustedRiskBuffers" name="test_uses_atr_when_available" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_technical_analysis.TestGetAdjustedRiskBuffers object at 0x000001D200C33250&gt;
+
+    def test_uses_atr_when_available(self):
+        risk, reward = decision_maker.get_adjusted_risk_buffers(100.0, 0.5)
+&gt;       assert risk == pytest.approx(1.0)  # 2x ATR
+                       ^^^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:297: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 1.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestGetAdjustedRiskBuffers" name="test_fallback_when_no_atr" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_technical_analysis.TestGetAdjustedRiskBuffers object at 0x000001D200C33390&gt;
+
+    def test_fallback_when_no_atr(self):
+        risk, reward = decision_maker.get_adjusted_risk_buffers(100.0, 0.0)
+&gt;       assert risk == pytest.approx(0.8)  # 0.008 * 100
+                       ^^^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:302: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 0.8
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestGetAdjustedRiskBuffers" name="test_roll_date_reduces_buffers" time="0.008"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_technical_analysis.TestGetAdjustedRiskBuffers object at 0x000001D200BCFCE0&gt;
+
+    def test_roll_date_reduces_buffers(self):
+        risk, reward = decision_maker.get_adjusted_risk_buffers(100.0, 0.5, roll_date_active=True)
+&gt;       assert risk == pytest.approx(0.8)  # 1.0 * 0.8
+                       ^^^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:307: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 0.8
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestGetAdjustedRiskBuffers" name="test_zero_price" time="0.008" /><testcase classname="unittests.test_technical_analysis.TestGetDefaultRiskLevels" name="test_buy_side" time="0.008" /><testcase classname="unittests.test_technical_analysis.TestGetDefaultRiskLevels" name="test_sell_side" time="0.012" /><testcase classname="unittests.test_technical_analysis.TestGetDefaultRiskLevels" name="test_zero_price" time="0.011" /><testcase classname="unittests.test_technical_analysis.TestNormalizeRiskLevels" name="test_valid_buy_levels_pass_through" time="0.014"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_technical_analysis.TestNormalizeRiskLevels object at 0x000001D200C33750&gt;
+
+    def test_valid_buy_levels_pass_through(self):
+        # sl &lt; price, tp &gt; price, tp &gt; sl → should be kept
+        sl, tp = decision_maker.normalize_risk_levels(99.0, 102.0, 100.0, 0.5, side="BUY")
+&gt;       assert sl == pytest.approx(99.0, abs=0.01)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:345: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 99.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestNormalizeRiskLevels" name="test_invalid_buy_sl_replaced_with_default" time="0.010" /><testcase classname="unittests.test_technical_analysis.TestNormalizeRiskLevels" name="test_invalid_sell_levels_replaced" time="0.011" /><testcase classname="unittests.test_technical_analysis.TestNormalizeRiskLevels" name="test_zero_sl_gets_default" time="0.011" /><testcase classname="unittests.test_technical_analysis.TestExecuteScalpStrategy" name="test_buys_when_volatile_oversold_band_touch_and_spread_is_tight" time="0.009"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">self = &lt;unittests.test_technical_analysis.TestExecuteScalpStrategy object at 0x000001D200C339D0&gt;
+
+    def test_buys_when_volatile_oversold_band_touch_and_spread_is_tight(self):
+        payload = decision_maker.execute_scalp_strategy(
+            rule_inputs={
+                "market_regime": technical_analysis.MARKET_REGIME_VOLATILE,
+                "market_regime_reason": "ATR and BBW breakout",
+                "price": 70.00,
+                "atr": 0.40,
+                "rsi": 28.5,
+                "bollinger_lower": 70.03,
+                "price_touches_lower_band": True,
+            },
+            entry_rule_snapshot={"buy_hard_blocked": False},
+            ledger=[],
+            lot_management_snapshots={},
+            quote_snapshot={
+                "bid_price": 69.98,
+                "ask_price": 70.00,
+                "spread": 0.02,
+            },
+        )
+    
+        assert payload["new_trade_decision"] == "BUY"
+        assert payload["execution_mode"] == "SCALP_FAST_PATH"
+        assert payload["llm_bypassed"] is True
+        assert payload["new_trade_sl"] &lt; 70.0
+        assert payload["new_trade_tp"] &gt; 70.0
+&gt;       assert payload["scalp_quote_spread"] == pytest.approx(0.02)
+                                                ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_technical_analysis.py:397: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 0.02
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_technical_analysis.TestExecuteScalpStrategy" name="test_holds_when_scalp_spread_is_too_wide" time="0.008" /><testcase classname="unittests.test_technical_analysis.TestExecuteScalpStrategy" name="test_inverted_sl_tp_gets_defaults" time="0.009" /><testcase classname="unittests.test_telegram_interface" name="test_format_lot_action_includes_expectation" time="0.009" /><testcase classname="unittests.test_telegram_interface" name="test_cmd_help_mentions_watchdog_command" time="0.008"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_telegram_interface" name="test_cmd_setwdfreq_updates_runtime_config" time="0.008"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_test_runner" name="test_parse_passed_only" time="0.008" /><testcase classname="unittests.test_test_runner" name="test_parse_failed_and_error_names" time="0.008" /><testcase classname="unittests.test_watchdog_evaluation_and_loop" name="test_watchdog_evaluation_trails_profitable_bullish_buy_lot_after_three_cents" time="0.011"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">def test_watchdog_evaluation_trails_profitable_bullish_buy_lot_after_three_cents():
+        lot = mt5_trader.build_internal_lot(
+            "BUY",
+            1,
+            70.0,
+            lot_id="lot_buy_up",
+            sl=69.0,
+            tp=72.0,
+        )
+    
+        result = trading_engine._evaluate_watchdog_positions(
+            [lot],
+            70.07,
+            0.2,
+            rule_inputs=_bullish_rule_inputs(),
+            quote_snapshot={"bid_price": 70.05, "ask_price": 70.07},
+        )
+    
+        assert result["ledger_changed"] is True
+        assert result["updated_lot_ids"] == ["lot_buy_up"]
+        assert result["close_candidate_ids"] == []
+&gt;       assert lot["current_price"] == pytest.approx(70.05)
+                                       ^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_watchdog_evaluation_and_loop.py:113: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 70.05
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_watchdog_evaluation_and_loop" name="test_watchdog_evaluation_does_not_trail_bullish_buy_lot_below_three_cents" time="0.008"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">def test_watchdog_evaluation_does_not_trail_bullish_buy_lot_below_three_cents():
+        lot = mt5_trader.build_internal_lot(
+            "BUY",
+            1,
+            70.0,
+            lot_id="lot_buy_small_profit",
+            sl=69.0,
+            tp=72.0,
+        )
+    
+        result = trading_engine._evaluate_watchdog_positions(
+            [lot],
+            70.04,
+            0.2,
+            rule_inputs=_bullish_rule_inputs(),
+            quote_snapshot={"bid_price": 70.02, "ask_price": 70.04},
+        )
+    
+        assert result["ledger_changed"] is False
+        assert result["updated_lot_ids"] == []
+        assert result["close_candidate_ids"] == []
+&gt;       assert lot["sl"] == pytest.approx(69.0)
+                            ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_watchdog_evaluation_and_loop.py:139: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 69.0
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_watchdog_evaluation_and_loop" name="test_watchdog_evaluation_uses_executable_exit_price_for_profit_zone_threshold" time="0.008"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">def test_watchdog_evaluation_uses_executable_exit_price_for_profit_zone_threshold():
+        lot = mt5_trader.build_internal_lot(
+            "BUY",
+            1,
+            70.0,
+            lot_id="lot_buy_threshold",
+            sl=69.5,
+            tp=72.0,
+        )
+    
+        result = trading_engine._evaluate_watchdog_positions(
+            [lot],
+            70.10,
+            0.2,
+            rule_inputs=_bearish_rule_inputs(),
+            quote_snapshot={"bid_price": 70.07, "ask_price": 70.10},
+        )
+    
+        assert result["close_candidate_ids"] == []
+        assert result["ledger_changed"] is False
+&gt;       assert lot["current_price"] == pytest.approx(70.07)
+                                       ^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_watchdog_evaluation_and_loop.py:162: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 70.07
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_watchdog_evaluation_and_loop" name="test_watchdog_evaluation_closes_profitable_bearish_buy_lot_after_eight_cents" time="0.008" /><testcase classname="unittests.test_watchdog_evaluation_and_loop" name="test_watchdog_evaluation_keeps_profit_zone_lot_open_when_tendency_is_neutral" time="0.009" /><testcase classname="unittests.test_watchdog_evaluation_and_loop" name="test_watchdog_evaluation_keeps_loss_zone_lot_open_until_stop_loss_hits" time="0.008" /><testcase classname="unittests.test_watchdog_evaluation_and_loop" name="test_watchdog_evaluation_closes_loss_zone_lot_when_stop_loss_hits" time="0.008" /><testcase classname="unittests.test_watchdog_evaluation_and_loop" name="test_watchdog_evaluation_trails_profitable_bearish_sell_lot_after_eight_cents" time="0.007"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">def test_watchdog_evaluation_trails_profitable_bearish_sell_lot_after_eight_cents():
+        lot = mt5_trader.build_internal_lot(
+            "SELL",
+            1,
+            70.0,
+            lot_id="lot_sell_down",
+            sl=70.8,
+            tp=68.0,
+        )
+    
+        result = trading_engine._evaluate_watchdog_positions(
+            [lot],
+            69.88,
+            0.2,
+            rule_inputs=_bearish_rule_inputs(),
+            quote_snapshot={"bid_price": 69.88, "ask_price": 69.90},
+        )
+    
+        assert result["close_candidate_ids"] == []
+        assert result["ledger_changed"] is True
+        assert result["updated_lot_ids"] == ["lot_sell_down"]
+&gt;       assert lot["current_price"] == pytest.approx(69.90)
+                                       ^^^^^^^^^^^^^^^^^^^^
+
+unittests\test_watchdog_evaluation_and_loop.py:273: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 69.9
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_watchdog_evaluation_and_loop" name="test_watchdog_broker_profit_state_uses_per_unit_thresholds" time="0.008"><failure message="AttributeError: module 'numpy' has no attribute 'isscalar'">def test_watchdog_broker_profit_state_uses_per_unit_thresholds():
+        state = trading_engine._get_watchdog_broker_profit_state({
+            "qty_abs": 2,
+            "derived_unrealized_pl": 0.10,
+            "derived_unrealized_pl_source": "BROKER_POSITION_COST_BASIS",
+        })
+    
+        assert state["available"] is True
+&gt;       assert state["per_unit_profit"] == pytest.approx(0.05)
+                                           ^^^^^^^^^^^^^^^^^^^
+
+unittests\test_watchdog_evaluation_and_loop.py:286: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:802: in _is_numpy_array
+    return _as_numpy_array(obj) is not None
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+obj = 0.05
+
+    def _as_numpy_array(obj: object) -&gt; ndarray | None:
+        """
+        Return an ndarray if the given object is implicitly convertible to ndarray,
+        and numpy is already imported, otherwise None.
+        """
+        np: Any = sys.modules.get("numpy")
+        if np is not None:
+            # avoid infinite recursion on numpy scalars, which have __array__
+&gt;           if np.isscalar(obj):
+               ^^^^^^^^^^^
+E           AttributeError: module 'numpy' has no attribute 'isscalar'
+
+C:\Users\ZolfaghH\AppData\Local\miniconda3\Lib\site-packages\_pytest\python_api.py:813: AttributeError</failure></testcase><testcase classname="unittests.test_watchdog_evaluation_and_loop" name="test_watchdog_evaluation_closes_profitable_bullish_sell_lot_after_eight_cents" time="0.009" /><testcase classname="unittests.test_watchdog_evaluation_and_loop" name="test_watchdog_loop_refreshes_broker_ledger_before_evaluation" time="0.009"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_watchdog_evaluation_and_loop" name="test_watchdog_loop_fetches_rule_inputs_from_broker_profit_snapshot" time="0.008"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_watchdog_evaluation_and_loop" name="test_watchdog_loop_closes_loss_zone_lot_from_stop_loss_without_trend_fetch" time="0.007"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_watchdog_evaluation_and_loop" name="test_watchdog_loop_closes_profit_zone_reversal_lot" time="0.010"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase><testcase classname="unittests.test_watchdog_evaluation_and_loop" name="test_watchdog_loop_defers_close_while_protective_cancel_is_pending" time="0.010"><failure message="Failed: async def functions are not natively supported.&#10;You need to install a suitable plugin for your async framework, for example:&#10;  - anyio&#10;  - pytest-asyncio&#10;  - pytest-tornasync&#10;  - pytest-trio&#10;  - pytest-twisted">async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted</failure></testcase></testsuite></testsuites>

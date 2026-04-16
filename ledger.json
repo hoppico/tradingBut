@@ -19,11 +19,11 @@
         "peak_price": 95.266,
         "peak_profit": 0.0,
         "time": "2026-04-16 18:58:55",
-        "broker_unrealized_pl": -0.0031200000000001227,
+        "broker_unrealized_pl": -0.008120000000000127,
         "broker_unrealized_pl_source": "BROKER_POSITION_COST_BASIS",
-        "current_price": 94.954,
+        "current_price": 94.454,
         "current_price_source": "BROKER_POSITION_CURRENT_PRICE",
-        "last_price_sync_at": "2026-04-16 19:14:19"
+        "last_price_sync_at": "2026-04-16 19:43:55"
     },
     {
         "id": "broker_53816601",
@@ -45,10 +45,36 @@
         "peak_price": 95.226,
         "peak_profit": 0.0,
         "time": "2026-04-16 18:59:09",
-        "broker_unrealized_pl": -0.0027200000000000557,
+        "broker_unrealized_pl": -0.00772000000000006,
         "broker_unrealized_pl_source": "BROKER_POSITION_COST_BASIS",
-        "current_price": 94.954,
+        "current_price": 94.454,
         "current_price_source": "BROKER_POSITION_CURRENT_PRICE",
-        "last_price_sync_at": "2026-04-16 19:14:19"
+        "last_price_sync_at": "2026-04-16 19:43:55"
+    },
+    {
+        "id": "broker_53816709",
+        "side": "BUY",
+        "qty": 1,
+        "broker_volume": 0.01,
+        "entry": 95.086,
+        "entry_fill_price": 95.086,
+        "entry_order_id": "entry:53816709",
+        "broker_position_ticket": 53816709,
+        "entry_price_source": "BROKER_POSITION",
+        "sl": 92.94,
+        "tp": 97.148,
+        "risk_order_group_id": "risk:53816709",
+        "risk_order_class": "OCO",
+        "risk_client_order_id": "tradebot_2026041",
+        "tp_order_id": "tp:53816709",
+        "sl_order_id": "sl:53816709",
+        "peak_price": 95.086,
+        "peak_profit": 0.0,
+        "time": "2026-04-16 19:25:28",
+        "broker_unrealized_pl": -0.006320000000000103,
+        "broker_unrealized_pl_source": "BROKER_POSITION_COST_BASIS",
+        "current_price": 94.454,
+        "current_price_source": "BROKER_POSITION_CURRENT_PRICE",
+        "last_price_sync_at": "2026-04-16 19:43:55"
     }
 ]

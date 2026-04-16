@@ -53,6 +53,7 @@ genai_mod = _ensure_optional_module("google.genai")
 telegram_mod = _ensure_optional_module("telegram")
 telegram_ext_mod = _ensure_optional_module("telegram.ext")
 mt5_mod = _ensure_optional_module("MetaTrader5", force_stub=not USE_REAL_MT5)
+ollama_mod = _ensure_optional_module("ollama")
 
 
 if not hasattr(genai_mod, "Client"):

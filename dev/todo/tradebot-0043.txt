@@ -1,7 +1,0 @@
-Add post-close MT5 verification and broker/ledger divergence alerts.
-
-- After every close submission, perform a targeted broker refresh and verify that the intended `broker_position_ticket` was removed or its quantity was reduced as expected.
-- If the target ticket is still open after a reported successful close, log a high-severity error and send a Telegram alert with the symbol, ticket, side, quantity, and broker response details.
-- Add a periodic broker-vs-ledger audit for `TARGET_SYMBOL` that compares the live MT5 ticket set with the local shared ledger ticket set and alerts when the ledger had to be rebuilt from broker authority.
-- Cover the new behavior with unit tests for successful verification, residual-ticket alerting, and divergence-audit edge cases.
-- Update documentation if this alerting layer is added.

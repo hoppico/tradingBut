@@ -756,6 +756,8 @@ async def get_ai_decision(app, price, tech, news_txt, news_raw,
     # avoid proposing new short entries and not to return 'SELL' for new entries.
     base_prompt = f"""You are a crude-oil trader focused on the continuous oil market ({TARGET_SYMBOL}) and operating in LONG-ONLY mode. This deployment does NOT allow new short SELL entries. The model MUST NOT output 'SELL' as a `new_trade_decision`. Only output 'BUY' or 'HOLD' for new_trade_decision. Manage existing positions (including any legacy short SELL lots) using 'CLOSE', 'HOLD', or 'UPDATE' but do not suggest new short entries.
 
+OUTPUT FORMAT (MANDATORY): Return STRICTLY one JSON object only — no markdown, no code fences, no additional commentary. All numeric fields must be fully evaluated decimals (no formulas or expressions). When there are open positions, the `manage_open_positions` object MUST include every open lot id exactly once. If there are no open positions, `manage_open_positions` MUST be exactly {{}}.
+
 CRITICAL RULE HIERARCHY:
 1. Hard blocks are absolute: if buy_hard_blocked=true then BUY is forbidden.
 2. Use ENTRY FILTER STATUS and SIGNAL SCORECARD together. The deterministic engine has already reconciled contradictions into weighted confluence, reversal flags, and lot snapshots.

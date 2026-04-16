@@ -1199,14 +1199,19 @@ def build_signal_score_state(rule_inputs=None, sentiment_snapshot=None, tech_sum
     bearish_signals = []
     neutral_signals = []
 
-    if rsi_val < 30:
+    # Use the canonical RSI regime labels from technical_analysis.classify_rsi_state
+    # so the fallback parsing stays consistent with the core TA thresholds.
+    rsi_state = classify_rsi_state(rsi_val).upper()
+    if rsi_state == "OVERSOLD":
         bullish_signals.append("RSI oversold")
-    elif rsi_val > 70:
+    elif rsi_state == "OVERBOUGHT":
         bearish_signals.append("RSI overbought")
-    elif rsi_val >= 50:
-        bullish_signals.append("RSI above 50")
+    elif rsi_state == "BULLISH":
+        bullish_signals.append("RSI bullish regime")
+    elif rsi_state == "BEARISH":
+        bearish_signals.append("RSI bearish regime")
     else:
-        bearish_signals.append("RSI below 50")
+        neutral_signals.append("RSI neutral")
 
     if "Bullish (EMA9 > EMA21)" in tech_summary:
         bullish_signals.append("EMA bullish cross")

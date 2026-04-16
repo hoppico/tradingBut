@@ -38,6 +38,11 @@ Core orchestration
 
 - `llm_prompter.py`: build structured prompts, call the selected LLM provider,
   parse and sanitise JSON responses (robust repair heuristics included).
+  The LLM prompt now includes an explicit `OUTPUT FORMAT` section that
+  mandates the model return a single JSON object (no markdown/code fences),
+  requires all numeric fields to be evaluated decimals (no formulas), and
+  instructs that `manage_open_positions` must include every open lot id or be
+  exactly {{}} when no open positions exist.
 
 - `mt5_broker.py`: low-level MetaTrader5 adapter — exposes compatibility
   request/enums/client objects, resolves broker symbols, normalizes MT5 data,
