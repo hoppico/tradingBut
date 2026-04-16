@@ -69,7 +69,7 @@ Important notes
     precedence.
 - The local ledger remains the authoritative per-lot risk snapshot even though
   broker-side bracket/OCO orders are now synchronized from those same SL/TP
-  values. The trading engine mirrors this module's outputs to Alpaca after
+  values. The trading engine mirrors this module's outputs to the broker after
   normalisation and trailing updates.
 - Shorting policy is configurable and authoritative at the cycle level:
   `build_cycle_decision_context` resolves short-entry availability once per
@@ -84,7 +84,7 @@ Important notes
    module computes a `profit_lock_sl` that sits above the original entry
    price (a breakeven-plus buffer). The trading engine applies the
    snapshot's `trail_sl` to the local ledger each cycle and then synchronises
-   the resulting level to Alpaca's broker-side protective legs. Once a
+   the resulting level to the broker-side protective state. Once a
    profitable stop is raised, the ratchet is strict — the stop will never be
    loosened by subsequent automation or AI suggestions.
 

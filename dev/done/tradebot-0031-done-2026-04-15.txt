@@ -1,0 +1,44 @@
+tradebot-0031 - Periodic unit-test runner and /test admin command
+
+Every 30 minutes, the bot must run all the unit tests and report in a telegram
+message to the admin that the sanity checks shows the bot is healthy. For the
+report, it should only show the number of tests passed, failed or had errors.
+ONLY it should show the name of tests which failed or had error in the
+Telegram message.
+It should also write the same thing in the system logs in the logs/ directory.
+Add an admin command as well, named /test to call it as well.
+
+
+==== Changelog (2026-04-15) ====
+- Added `src/test_runner.py`:
+  - `parse_pytest_output()` parses pytest textual output for counts and
+    failing/error test names.
+  - `_run_pytest_subprocess()` runs `pytest` in a subprocess using the
+    same Python interpreter as the bot.
+  - `run_and_report_once(bot)` runs tests once, sends a concise Telegram
+    message to the admin and writes the same summary to `logs/system.log`.
+  - `schedule_periodic_test_runner(bot, interval_seconds=1800)` is the
+    coroutine used to continuously run the suite every 30 minutes.
+
+- Added admin command `/test` (src/telegram_interface.py: `cmd_test`) to
+  trigger an on-demand test run; handler schedules the run as a background
+  task so the Telegram command returns immediately.
+
+- Scheduled the periodic runner from the regular Telegram startup path
+  (`post_init`) and from the headless startup path (bot.py headless mode)
+  so the feature works both when Telegram is available and in headless mode.
+
+- Added unit tests: `unittests/test_test_runner.py` to validate pytest
+  output parsing logic (fast, deterministic, and not reliant on running
+  the whole suite).
+
+- Documentation: updated [docs/bot_map.md](docs/bot_map.md) to document the
+  periodic sanity checks and the `/test` admin command.
+
+- Ran full test suite after implementing changes: `318 passed`.
+
+If further work is desired:
+- Make the interval configurable via `config.json` (suggested new ticket).
+- Add an option to include full pytest output in logs when verbose mode is
+  enabled, or to attach the failing test tracebacks to the Telegram report
+  for faster triage (opt-in due to message size limits).

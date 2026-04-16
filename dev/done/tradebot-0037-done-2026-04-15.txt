@@ -1,0 +1,87 @@
+tradebot-0037 - Migrate the broker backend from Alpaca to MetaTrader5
+
+I am moving from Alpaca to MetaTrader5.
+Review the documentations, find everything we do in Alpaca, and know all the functionalities the bot has, and use.
+Then go the src directory and open the py files one by one to re-implement with the python package MetaTrader5.
+
+This is for your inspiration how to use MetaTrader5:
+{
+import MetaTrader5 as mt5
+import pandas as pd
+
+# 1. Initialize connection to the MT5 terminal
+# (The MT5 app must be open and running in the background!)
+if not mt5.initialize():
+    print("Initialize failed. Error code:", mt5.last_error())
+    quit()
+
+print("✅ Successfully connected to MT5 Terminal!")
+
+# 2. Get Account Information
+account_info = mt5.account_info()
+if account_info != None:
+    print(f"Account Balance: {account_info.balance} {account_info.currency}")
+    print(f"Account Equity: {account_info.equity}")
+else:
+    print("Failed to get account info.")
+
+# 3. Define the Oil Symbol 
+# Note: Brokers use different tickers for Oil. 
+# It might be "XTIUSD", "WTI", "USOIL", or "BCOUSD". Check your MT5 market watch window!
+symbol = "USOUSD" 
+
+# 4. Request the latest price
+# We must 'select' the symbol in the Market Watch first
+mt5.symbol_select(symbol, True) 
+
+last_tick = mt5.symbol_info_tick(symbol)
+if last_tick != None:
+    print(f"\nLive Data for {symbol}:")
+    print(f"Bid: {last_tick.bid}")
+    print(f"Ask: {last_tick.ask}")
+else:
+    print(f"Failed to get price for {symbol}. Are you sure this is the right ticker for your broker?")
+
+# 5. Shut down connection to free up memory
+mt5.shutdown()
+}
+
+Update the docs.
+Update the unit tests.
+Run tests until everything is file.
+
+
+==== Changelog (2026-04-15) ====
+- Added `src/mt5_broker.py` as a dedicated MetaTrader5 adapter layer.
+  - Exposes compatibility request/enums objects (`MarketOrderRequest`, `LimitOrderRequest`, `OrderSide`, `TimeFrame`, etc.).
+  - Resolves logical strategy symbols to broker-facing MT5 symbols through `MT5_SYMBOL` / `BROKER_SYMBOL`.
+  - Normalizes MT5 account, position, order, bar, and quote data into the shapes expected by the existing bot code.
+  - Maps new entries to MT5 market orders with inline SL/TP and maps protection sync updates to MT5 position-level SL/TP changes.
+
+- Updated `src/alpaca_trader.py` to become an MT5-backed compatibility facade instead of importing the Alpaca SDK directly.
+  - Preserved the existing public function surface so the rest of the codebase and tests did not need a broad rename.
+  - Kept the ledger math, protection sync, fill-hint handling, and broker reconciliation logic intact while swapping the transport layer.
+
+- Updated core runtime modules for the broker migration.
+  - `src/trading_engine.py`: removed direct Alpaca data imports, now uses MT5 compatibility types and broker terminology in runtime messages.
+  - `src/decision_maker.py`: removed the direct Alpaca enum import and now uses the broker compatibility enum.
+  - `src/config_manager.py`: added `BROKER_SYMBOL` / `MT5_SYMBOL` support while keeping `TARGET_SYMBOL` for strategy/reporting.
+  - `src/telegram_interface.py`: updated user-facing status and P&L wording from Alpaca-specific language to broker-neutral language.
+  - `src/__init__.py`: documented the new `mt5_broker` module and the compatibility role of `alpaca_trader`.
+
+- Updated test infrastructure and broker-facing assertions.
+  - `unittests/conftest.py`: added lightweight stubs for `MetaTrader5`, `google.genai`, and `telegram` so tests can import broker/UI modules without live SDKs.
+  - `unittests/test_mocked_apis.py`: updated stale status-message assertions that still expected Alpaca wording.
+
+- Updated documentation for the migration.
+  - `README.md`
+  - `docs/alpaca_trader.md`
+  - `docs/mt5_broker.md` (new)
+  - `docs/bot_map.md`
+  - `docs/trading_engine.md`
+  - `docs/decision_maker.md`
+
+- Validation completed.
+  - `python -m compileall src unittests` succeeded.
+  - Focused broker/market-data pytest slice passed: `77 passed`.
+  - Full unit test suite passed: `321 passed`.

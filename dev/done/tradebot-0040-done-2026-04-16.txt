@@ -1,0 +1,26 @@
+Tradebot-0040 - MT5 broker-state reconciliation and ticket-targeted closes
+
+- The amount of Equity the admin sees in the Telegram, is not a current value. Make sure in each loop, the bot fetches a correct value from the broker, and shows it correctly.
+- The bot is not keep track of the op0en positions from the broker side. While it shows the admin that there are only one positions, in the broker side, multiple positions are open
+- The bot is not closing the positions correctly. The positions are staying open in the broker, and this is critically dangerous! Find out how the current bot closes the orders, then investigate online to see how to close the open positions, and then sees why this mismatch was happening! Correct this critical issue.
+- Make sure that the bot takes care of local ledger, and it is totally synced with the broker side.
+- Write the unit test or update the exiting ones to avoid these critical issues.
+- Update documentations in this regards.
+
+---
+Done: 2026-04-16
+
+Changelog / Implementation notes:
+- Reworked MT5 broker refresh so same-symbol hedging positions are no longer collapsed to the first returned ticket. The bot now builds one broker-authoritative ledger lot per live MT5 position ticket and keeps an aggregate broker snapshot for P&L checks.
+- Added persistent `broker_position_ticket` handling across broker-built lots and legacy-ledger loads so each lot can be mapped back to the exact live MT5 position.
+- Updated close-order submission paths to pass explicit `position_id` values from the lot through `trading_engine.py` into `mt5_broker.py`, so broker closes target the intended MT5 hedge ticket instead of an arbitrary same-symbol position.
+- Preserved synthetic broker-protection metadata (`entry:<ticket>`, `risk:<ticket>`, `tp:<ticket>`, `sl:<ticket>`) for broker-originated lots so protection sync and fill helpers keep working after broker-authoritative refreshes.
+- Updated documentation in `README.md`, `docs/bot_map.md`, `docs/mt5_broker.md`, `docs/mt5_trader.md`, and `docs/trading_engine.md` to describe the live-equity refresh path, per-ticket ledger sync, and explicit MT5 position-targeted closes.
+- Added regression coverage in `unittests/test_mt5_broker_fill_modes.py`, `unittests/test_mt5_trader_protection_and_order_helpers.py`, and `unittests/test_ledger_math.py` for explicit position-id closes, broker-protected lots, and multi-position broker refresh aggregation.
+- Validation completed:
+  - `python -m compileall bot.py src unittests`
+  - `python -m pytest -q` -> `330 passed in 8.79s`
+- Read-only live MT5 verification after the patch showed current account data coming from the broker with `symbol=OIL`, `equity=99426.66`, `balance=100087.44`, and `position_count=25`, confirming the bot now has the right broker model to reconcile against.
+
+If further work is desired:
+- See `dev/todo/tradebot-0043.txt` for an optional follow-up that adds post-close ticket verification and broker/ledger divergence alerts.

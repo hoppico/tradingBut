@@ -1,5 +1,5 @@
 """
-Tests that mock external APIs (Alpaca, Telegram, Ollama/Gemini, FinBERT)
+Tests that mock external APIs (broker, Telegram, Ollama/Gemini, FinBERT)
 to verify the bot's integration glue without network calls.
 """
 import json
@@ -14,7 +14,7 @@ from src import utilities
 from src import sentiment_analyzer
 from src import decision_maker
 from src import llm_prompter
-from src import alpaca_trader
+from src import mt5_trader
 from src import logger as logger_module
 from src import telegram_interface
 from src import trading_engine
@@ -109,7 +109,7 @@ class TestEscapeTelegramHtml:
 
 
 # ===================================================================
-# is_shortable_symbol  —  mocked Alpaca client
+# is_shortable_symbol  —  mocked broker client
 # ===================================================================
 
 class TestIsShortableSymbol:
@@ -122,8 +122,8 @@ class TestIsShortableSymbol:
         mock_client = MagicMock()
         mock_client.get_account.return_value = mock_account
         mock_client.get_asset.return_value = mock_asset
-        monkeypatch.setattr(alpaca_trader, "trading_client", mock_client)
-        assert alpaca_trader.is_shortable_symbol() is True
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
+        assert mt5_trader.is_shortable_symbol() is True
 
     def test_not_shortable(self, monkeypatch):
         mock_account = MagicMock()
@@ -134,8 +134,8 @@ class TestIsShortableSymbol:
         mock_client = MagicMock()
         mock_client.get_account.return_value = mock_account
         mock_client.get_asset.return_value = mock_asset
-        monkeypatch.setattr(alpaca_trader, "trading_client", mock_client)
-        assert alpaca_trader.is_shortable_symbol() is False
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
+        assert mt5_trader.is_shortable_symbol() is False
 
     def test_not_easy_to_borrow(self, monkeypatch):
         mock_account = MagicMock()
@@ -146,14 +146,14 @@ class TestIsShortableSymbol:
         mock_client = MagicMock()
         mock_client.get_account.return_value = mock_account
         mock_client.get_asset.return_value = mock_asset
-        monkeypatch.setattr(alpaca_trader, "trading_client", mock_client)
-        assert alpaca_trader.is_shortable_symbol() is False
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
+        assert mt5_trader.is_shortable_symbol() is False
 
     def test_api_failure_returns_false(self, monkeypatch):
         mock_client = MagicMock()
         mock_client.get_account.side_effect = Exception("API down")
-        monkeypatch.setattr(alpaca_trader, "trading_client", mock_client)
-        assert alpaca_trader.is_shortable_symbol() is False
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
+        assert mt5_trader.is_shortable_symbol() is False
 
 
 # ===================================================================
@@ -168,12 +168,12 @@ class TestSafeSubmitOrder:
         mock_client = MagicMock()
         mock_client.submit_order.return_value = mock_order
         mock_client.get_all_positions.return_value = []
-        monkeypatch.setattr(alpaca_trader, "trading_client", mock_client)
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
 
         mock_app = MagicMock()
         mock_app.bot = AsyncMock()
         order_req = MagicMock()
-        result = await alpaca_trader.safe_submit_order(mock_app, order_req, "USO", price=70.0)
+        result = await mt5_trader.safe_submit_order(mock_app, order_req, "USO", price=70.0)
         assert result is not None
 
     @pytest.mark.asyncio
@@ -184,12 +184,12 @@ class TestSafeSubmitOrder:
         mock_client = MagicMock()
         mock_client.submit_order.return_value = mock_order
         mock_client.get_all_positions.return_value = []
-        monkeypatch.setattr(alpaca_trader, "trading_client", mock_client)
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
 
         mock_app = MagicMock()
         mock_app.bot = AsyncMock()
         order_req = MagicMock()
-        result = await alpaca_trader.safe_submit_order(mock_app, order_req, "USO", price=70.0)
+        result = await mt5_trader.safe_submit_order(mock_app, order_req, "USO", price=70.0)
         assert result is None
 
     @pytest.mark.asyncio
@@ -197,12 +197,12 @@ class TestSafeSubmitOrder:
         mock_client = MagicMock()
         mock_client.submit_order.side_effect = Exception("network error")
         mock_client.get_all_positions.return_value = []
-        monkeypatch.setattr(alpaca_trader, "trading_client", mock_client)
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
 
         mock_app = MagicMock()
         mock_app.bot = AsyncMock()
         order_req = MagicMock()
-        result = await alpaca_trader.safe_submit_order(mock_app, order_req, "USO", price=70.0)
+        result = await mt5_trader.safe_submit_order(mock_app, order_req, "USO", price=70.0)
         assert result is None
 
     @pytest.mark.asyncio
@@ -234,14 +234,14 @@ class TestSafeSubmitOrder:
         mock_client = MagicMock()
         mock_client.submit_order.side_effect = [first_error, successful_order]
         mock_client.get_all_positions.return_value = []
-        monkeypatch.setattr(alpaca_trader, "trading_client", mock_client)
-        monkeypatch.setattr(alpaca_trader, "get_order_fill_price", AsyncMock(return_value=0.0))
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
+        monkeypatch.setattr(mt5_trader, "get_order_fill_price", AsyncMock(return_value=0.0))
 
         mock_app = MagicMock()
         mock_app.bot = AsyncMock()
         order_req = DummyOrderRequest()
 
-        result = await alpaca_trader.safe_submit_order(
+        result = await mt5_trader.safe_submit_order(
             mock_app,
             order_req,
             "USO",
@@ -282,14 +282,14 @@ class TestSafeSubmitOrder:
         mock_client = MagicMock()
         mock_client.submit_order.side_effect = [first_error, successful_order]
         mock_client.get_all_positions.return_value = []
-        monkeypatch.setattr(alpaca_trader, "trading_client", mock_client)
-        monkeypatch.setattr(alpaca_trader, "get_order_fill_price", AsyncMock(return_value=0.0))
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
+        monkeypatch.setattr(mt5_trader, "get_order_fill_price", AsyncMock(return_value=0.0))
 
         mock_app = MagicMock()
         mock_app.bot = AsyncMock()
         order_req = DummyOrderRequest()
 
-        result = await alpaca_trader.safe_submit_order(
+        result = await mt5_trader.safe_submit_order(
             mock_app,
             order_req,
             "USO",
@@ -300,6 +300,78 @@ class TestSafeSubmitOrder:
         assert result == successful_order
         assert mock_client.submit_order.call_count == 2
         assert order_req.take_profit.limit_price == pytest.approx(124.29)
+
+
+class TestCancelLotBrokerProtection:
+    @pytest.mark.asyncio
+    async def test_waits_for_cancel_to_clear_before_removing_metadata(self, monkeypatch):
+        lot = mt5_trader.build_internal_lot(
+            "BUY",
+            1,
+            70.0,
+            lot_id="lot_cancel",
+            sl=69.0,
+            tp=72.0,
+        )
+        lot["tp_order_id"] = "tp-1"
+        lot["risk_order_group_id"] = "grp-1"
+        lot["risk_order_class"] = "OCO"
+
+        mock_client = MagicMock()
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
+
+        open_order_snapshots = [
+            [{"id": "tp-1"}, {"id": "grp-1"}],
+            [],
+        ]
+
+        def fake_get_open_orders_for_symbol(_symbol):
+            return open_order_snapshots.pop(0) if open_order_snapshots else []
+
+        sleep_mock = AsyncMock()
+
+        monkeypatch.setattr(mt5_trader, "get_open_orders_for_symbol", fake_get_open_orders_for_symbol)
+        monkeypatch.setattr(mt5_trader.asyncio, "sleep", sleep_mock)
+
+        result = await mt5_trader.cancel_lot_broker_protection(lot)
+
+        assert result["cancel_pending"] is False
+        assert result["broker_changed"] is True
+        assert result["ledger_changed"] is True
+        assert lot["tp_order_id"] is None
+        assert lot["risk_order_group_id"] is None
+        sleep_mock.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_keeps_metadata_when_cancel_is_still_pending(self, monkeypatch):
+        lot = mt5_trader.build_internal_lot(
+            "BUY",
+            1,
+            70.0,
+            lot_id="lot_cancel_pending",
+            sl=69.0,
+            tp=72.0,
+        )
+        lot["tp_order_id"] = "tp-2"
+        lot["risk_order_group_id"] = "grp-2"
+        lot["risk_order_class"] = "OCO"
+
+        mock_client = MagicMock()
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
+        monkeypatch.setattr(mt5_trader, "PROTECTIVE_CANCEL_SETTLE_ATTEMPTS", 1)
+        monkeypatch.setattr(
+            mt5_trader,
+            "get_open_orders_for_symbol",
+            lambda _symbol: [{"id": "tp-2"}, {"id": "grp-2"}],
+        )
+
+        result = await mt5_trader.cancel_lot_broker_protection(lot)
+
+        assert result["cancel_pending"] is True
+        assert result["ledger_changed"] is False
+        assert lot["tp_order_id"] == "tp-2"
+        assert lot["risk_order_group_id"] == "grp-2"
+        assert "pending" in result["error"]
 
 
 class TestGetOrderFillPrice:
@@ -315,9 +387,9 @@ class TestGetOrderFillPrice:
 
         mock_client = MagicMock()
         mock_client.get_order_by_id.return_value = refreshed_order
-        monkeypatch.setattr(alpaca_trader, "trading_client", mock_client)
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
 
-        fill_price = await alpaca_trader.get_order_fill_price(submitted_order, fallback_price=70.12)
+        fill_price = await mt5_trader.get_order_fill_price(submitted_order, fallback_price=70.12)
 
         assert fill_price == pytest.approx(69.92)
         assert fill_price != pytest.approx(70.12)
@@ -328,11 +400,11 @@ class TestGetLatestMarketPrice:
     async def test_returns_fallback_and_logs_price_sync_error(self, monkeypatch):
         mock_data_client = MagicMock()
         mock_data_client.get_stock_bars.side_effect = Exception("feed down")
-        monkeypatch.setattr(alpaca_trader, "data_client", mock_data_client)
+        monkeypatch.setattr(mt5_trader, "data_client", mock_data_client)
         error_log = MagicMock()
-        monkeypatch.setattr(alpaca_trader.logger, "error", error_log)
+        monkeypatch.setattr(mt5_trader.logger, "error", error_log)
 
-        result = await alpaca_trader.get_latest_market_price("USO", fallback_price=70.25)
+        result = await mt5_trader.get_latest_market_price("USO", fallback_price=70.25)
 
         assert result == pytest.approx(70.25)
         error_log.assert_called_once()
@@ -568,7 +640,7 @@ class TestRouteTradeDecision:
 
 class TestBuildInternalLot:
     def test_builds_distinct_per_lot_risk_state(self):
-        lot = alpaca_trader.build_internal_lot(
+        lot = mt5_trader.build_internal_lot(
             "BUY",
             1,
             70.25,
@@ -594,7 +666,7 @@ class TestCmdStatusUsesPerLotPnl:
         account.equity = "10000.00"
         mock_client = MagicMock()
         mock_client.get_account.return_value = account
-        monkeypatch.setattr(alpaca_trader, "trading_client", mock_client)
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
 
         position = MagicMock()
         position.symbol = "USO"
@@ -603,17 +675,17 @@ class TestCmdStatusUsesPerLotPnl:
         position.current_price = "78.0"
         position.unrealized_pl = "6.0"
         position.unrealized_plpc = "0.04"
-        position_snapshot = alpaca_trader.get_position_pnl_snapshot(position, 90.0)
-        lot_a = alpaca_trader.build_internal_lot("BUY", 1, 70.0, lot_id="lot_a", sl=69.0, tp=80.0)
-        lot_b = alpaca_trader.build_internal_lot("BUY", 1, 80.0, lot_id="lot_b", sl=78.0, tp=84.0)
+        position_snapshot = mt5_trader.get_position_pnl_snapshot(position, 90.0)
+        lot_a = mt5_trader.build_internal_lot("BUY", 1, 70.0, lot_id="lot_a", sl=69.0, tp=80.0)
+        lot_b = mt5_trader.build_internal_lot("BUY", 1, 80.0, lot_id="lot_b", sl=78.0, tp=84.0)
 
         monkeypatch.setattr(
-            alpaca_trader,
+            mt5_trader,
             "refresh_broker_state",
             AsyncMock(return_value=(position, [lot_a, lot_b], [], position_snapshot)),
         )
         monkeypatch.setattr(
-            alpaca_trader,
+            mt5_trader,
             "get_latest_market_price",
             AsyncMock(return_value=78.0),
         )
@@ -633,12 +705,12 @@ class TestCmdStatusUsesPerLotPnl:
         assert "EntryFill: $80.00" in sent_text
 
     @pytest.mark.asyncio
-    async def test_reports_pnl_sanity_alert_when_lot_sum_mismatches_alpaca(self, monkeypatch):
+    async def test_reports_pnl_sanity_alert_when_lot_sum_mismatches_broker(self, monkeypatch):
         account = MagicMock()
         account.equity = "10000.00"
         mock_client = MagicMock()
         mock_client.get_account.return_value = account
-        monkeypatch.setattr(alpaca_trader, "trading_client", mock_client)
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
 
         position = MagicMock()
         position.symbol = "USO"
@@ -647,17 +719,17 @@ class TestCmdStatusUsesPerLotPnl:
         position.current_price = "75.25"
         position.unrealized_pl = "40.0"
         position.unrealized_plpc = str(40.0 / (75.0 * 200.0))
-        position_snapshot = alpaca_trader.get_position_pnl_snapshot(position, 0.0)
-        lot_a = alpaca_trader.build_internal_lot("BUY", 100, 70.0, lot_id="lot_a", sl=69.0, tp=80.0)
-        lot_b = alpaca_trader.build_internal_lot("BUY", 100, 80.0, lot_id="lot_b", sl=78.0, tp=84.0)
+        position_snapshot = mt5_trader.get_position_pnl_snapshot(position, 0.0)
+        lot_a = mt5_trader.build_internal_lot("BUY", 100, 70.0, lot_id="lot_a", sl=69.0, tp=80.0)
+        lot_b = mt5_trader.build_internal_lot("BUY", 100, 80.0, lot_id="lot_b", sl=78.0, tp=84.0)
 
         monkeypatch.setattr(
-            alpaca_trader,
+            mt5_trader,
             "refresh_broker_state",
             AsyncMock(return_value=(position, [lot_a, lot_b], [], position_snapshot)),
         )
         monkeypatch.setattr(
-            alpaca_trader,
+            mt5_trader,
             "get_latest_market_price",
             AsyncMock(return_value=75.25),
         )
@@ -672,8 +744,8 @@ class TestCmdStatusUsesPerLotPnl:
 
         sent_text = update.message.reply_text.await_args.args[0]
         assert "PnL sanity check FAILED" in sent_text
-        assert "lot sum $50.00 vs Alpaca $40.00" in sent_text
-        assert "Using Alpaca aggregate position P&amp;L as the total reference while the lot ledger is reconciled." in sent_text
+        assert "lot sum $50.00 vs broker $40.00" in sent_text
+        assert "Using broker aggregate position P&amp;L as the total reference while the lot ledger is reconciled." in sent_text
 
 
 # ===================================================================

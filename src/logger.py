@@ -18,6 +18,7 @@ import uuid
 import atexit
 import asyncio
 import logging
+import re
 from datetime import datetime
 from queue import SimpleQueue
 from logging.handlers import TimedRotatingFileHandler, QueueHandler, QueueListener
@@ -46,6 +47,30 @@ logger.setLevel(logging.INFO)
 logger.handlers.clear()
 logger.addHandler(queue_handler)
 logger.propagate = False
+
+
+class TradeLogFilter(logging.Filter):
+    """Filter routine trade/info messages from the file logger.
+
+    The system log should focus on warnings and errors. This filter
+    excludes specific informational or routine trade messages that are
+    noisy (for example: advanced-order retry diagnostics and similar
+    non-actionable lines).
+    """
+    EXCLUDE_PATTERNS = [
+        r"Retrying advanced order",
+        r"Advanced order retry succeeded",
+    ]
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            msg = record.getMessage() or ""
+        except Exception:
+            return True
+        for pat in self.EXCLUDE_PATTERNS:
+            if re.search(pat, msg, flags=re.IGNORECASE):
+                return False
+        return True
 
 
 def _build_log_file_handler(base_dir=None):
@@ -81,6 +106,10 @@ def configure_file_logging(base_dir=None):
     global log_file_handler, queue_listener
 
     new_handler = _build_log_file_handler(base_dir)
+    file_log_level_name = str(os.getenv("TRADEBOT_FILE_LOG_LEVEL", "INFO") or "INFO").upper()
+    file_log_level = getattr(logging, file_log_level_name, logging.INFO)
+    new_handler.setLevel(file_log_level)
+    new_handler.addFilter(TradeLogFilter())
     old_handler = log_file_handler
 
     _stop_queue_listener()

@@ -7,7 +7,7 @@ Responsibilities
 - Score a list of headlines via FinBERT (``get_sentiment_score``).
 - Parse FinBERT and raw-headline signals into a structured
     sentiment snapshot dict (``parse_sentiment_score``).
-- Detect USO contract-roll windows.
+- Detect crude-oil roll windows.
 
 Only FinBERT is used for news sentiment in this module; legacy LLM
 providers (Gemma/local/Ollama) have been removed per tradebot-0026.
@@ -179,11 +179,11 @@ async def analyze_news_sentiment_async(headlines):
 
 
 # ------------------------------------------------------------------ #
-#  USO roll-date window detection
+#  Oil roll-date window detection
 # ------------------------------------------------------------------ #
 
-def is_uso_roll_window(reference_time=None):
-    """Return True when the current date falls in the USO roll window (days 5-12)."""
+def is_oil_roll_window(reference_time=None):
+    """Return True when the current date falls in the oil roll window (days 5-12)."""
     reference_time = reference_time or datetime.now()
     return 5 <= reference_time.day <= 12
 
@@ -205,7 +205,7 @@ def parse_sentiment_score(news_sentiment, news_llm_sentiment, news_raw=None):
     llm_bias = "NEUTRAL"
     llm_confidence = 0
     macro_shock = False
-    roll_date_active = is_uso_roll_window()
+    roll_date_active = is_oil_roll_window()
     oil_bias_notes = []
 
     # --- FinBERT bias ---

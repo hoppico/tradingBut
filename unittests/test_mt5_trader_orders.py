@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src import alpaca_trader
+from src import mt5_trader
 
 
 def test_get_open_orders_request_filter(monkeypatch):
@@ -13,12 +13,12 @@ def test_get_open_orders_request_filter(monkeypatch):
             self.kwargs = kwargs
 
     monkeypatch.setattr(
-        alpaca_trader,
+        mt5_trader,
         '_get_trading_requests_module',
         lambda: SimpleNamespace(GetOrdersRequest=DummyFilter),
     )
     monkeypatch.setattr(
-        alpaca_trader,
+        mt5_trader,
         '_get_trading_enums_module',
         lambda: SimpleNamespace(QueryOrderStatus=SimpleNamespace(OPEN='OPEN')),
     )
@@ -28,9 +28,9 @@ def test_get_open_orders_request_filter(monkeypatch):
             assert isinstance(filter, DummyFilter)
             return ['order_a', 'order_b']
 
-    monkeypatch.setattr(alpaca_trader, 'trading_client', DummyClient())
+    monkeypatch.setattr(mt5_trader, 'trading_client', DummyClient())
 
-    orders = alpaca_trader.get_open_orders_for_symbol('USO')
+    orders = mt5_trader.get_open_orders_for_symbol('USO')
     assert orders == ['order_a', 'order_b']
 
 
@@ -44,19 +44,19 @@ def test_get_open_orders_kwarg_fallback(monkeypatch):
         return []
 
     client = type('C', (), {'get_orders': staticmethod(get_orders)})()
-    monkeypatch.setattr(alpaca_trader, 'trading_client', client)
+    monkeypatch.setattr(mt5_trader, 'trading_client', client)
     monkeypatch.setattr(
-        alpaca_trader,
+        mt5_trader,
         '_get_trading_requests_module',
         lambda: SimpleNamespace(GetOrdersRequest=lambda **kw: 'REQ'),
     )
     monkeypatch.setattr(
-        alpaca_trader,
+        mt5_trader,
         '_get_trading_enums_module',
         lambda: SimpleNamespace(QueryOrderStatus=SimpleNamespace(OPEN='OPEN')),
     )
 
-    orders = alpaca_trader.get_open_orders_for_symbol('USO')
+    orders = mt5_trader.get_open_orders_for_symbol('USO')
     assert orders == ['order_kw']
 
 
@@ -72,8 +72,8 @@ def test_get_open_orders_get_all_orders_fallback_list(monkeypatch):
         def get_all_orders(self):
             return ['global1', 'global2']
 
-    monkeypatch.setattr(alpaca_trader, 'trading_client', Client())
-    orders = alpaca_trader.get_open_orders_for_symbol('USO')
+    monkeypatch.setattr(mt5_trader, 'trading_client', Client())
+    orders = mt5_trader.get_open_orders_for_symbol('USO')
     assert orders == ['global1', 'global2']
 
 
@@ -89,6 +89,6 @@ def test_get_open_orders_get_all_orders_fallback_dict(monkeypatch):
         def get_all_orders(self):
             return {'USO': ['mapped_order'], 'OTHER': ['x']}
 
-    monkeypatch.setattr(alpaca_trader, 'trading_client', Client())
-    orders = alpaca_trader.get_open_orders_for_symbol('USO')
+    monkeypatch.setattr(mt5_trader, 'trading_client', Client())
+    orders = mt5_trader.get_open_orders_for_symbol('USO')
     assert orders == ['mapped_order']

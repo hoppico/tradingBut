@@ -12,7 +12,7 @@ class DummyOrderRequest:
             setattr(self, key, value)
 
 
-def _patch_trading_engine_alpaca_helpers(monkeypatch):
+def _patch_trading_engine_broker_helpers(monkeypatch):
     request_module = SimpleNamespace(
         MarketOrderRequest=DummyOrderRequest,
         TakeProfitRequest=DummyOrderRequest,
@@ -38,7 +38,7 @@ async def test_submit_new_entry_order_submits_short_when_available(monkeypatch):
         submitted["context"] = context
         return MagicMock(id="short-order")
 
-    _patch_trading_engine_alpaca_helpers(monkeypatch)
+    _patch_trading_engine_broker_helpers(monkeypatch)
     monkeypatch.setattr(trading_engine, "safe_submit_order", fake_submit)
 
     result = await trading_engine._submit_new_entry_order(
@@ -66,7 +66,7 @@ async def test_submit_new_entry_order_submits_short_when_available(monkeypatch):
 async def test_submit_new_entry_order_skips_short_when_unavailable(monkeypatch):
     fake_submit = AsyncMock()
 
-    _patch_trading_engine_alpaca_helpers(monkeypatch)
+    _patch_trading_engine_broker_helpers(monkeypatch)
     monkeypatch.setattr(trading_engine, "safe_submit_order", fake_submit)
 
     result = await trading_engine._submit_new_entry_order(

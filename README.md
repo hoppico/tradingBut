@@ -1,7 +1,7 @@
-USO Oil Trading Bot
+MT5 Oil Trading Bot
 ===================
 
-Lightweight algorithmic trading bot for the USO ETF. Designed to run headless or
+Lightweight algorithmic trading bot for the 24/5 oil market. Designed to run headless or
 with a Telegram front-end for monitoring and control. The bot combines
 technical indicators, headline sentiment, a deterministic rulebook, and an
 optional LLM advisory path to produce cycle-by-cycle trade recommendations.
@@ -11,9 +11,13 @@ Highlights
 - Headless or Telegram-driven operation (`bot.py`).
 - Deterministic safety layer in `src/decision_maker.py` to enforce ledger
   authority and shorting protections.
+- Hedging-aware MT5 broker sync: the bot can mirror one lot per live MT5
+  position ticket for the active oil symbol instead of flattening the broker
+  state to the first returned position.
 - Sensor modules: `technical_analysis` (indicators) and
   `sentiment_analyzer` (FinBERT + LLM-assisted headlines).
-- Actuators: `alpaca_trader` — safe order submission and position reconciliation.
+- Actuators: `mt5_trader` broker facade plus `mt5_broker` for
+  MetaTrader5 order/data transport.
 
 Project layout
 --------------
@@ -33,8 +37,10 @@ Bot Map (quick)
 - `decision_maker.py`: deterministic rulebook, scorecard, lot-level enforcement,
   and short-entry gating.
 - `llm_prompter.py`: builds structured prompts and parses LLM responses.
-- `alpaca_trader.py`: broker wrappers to submit orders, fetch bars and sync
-  positions with Alpaca.
+- `mt5_trader.py`: broker facade for order submission,
+  protection sync, and position reconciliation.
+- `mt5_broker.py`: MetaTrader5 adapter that translates the bot's broker
+  requests into MT5 terminal calls.
 - `telegram_interface.py`: Telegram handlers for commands and reporting.
 - `watchdog_loop` inside `trading_engine.py`: a fast risk loop that tightens
   profitable stops and submits emergency closes independently from the slower
@@ -44,6 +50,8 @@ Getting started
 ---------------
 Prerequisites
 - Python 3.10+ (virtualenv recommended).
+- MetaTrader5 desktop terminal installed, logged in, and running when the bot
+  is expected to trade live.
 
 Quick setup
 
@@ -55,9 +63,27 @@ Configuration
 - Copy and edit `config.json` to set run-time options. Key items:
   - `TELEGRAM_BOT_TOKEN` environment variable (optional) — enables Telegram mode.
   - `TELEGRAM_API_HOST` (optional) — hostname used to test Telegram reachability.
+  - `TARGET_SYMBOL` (optional env var) — logical strategy/reporting symbol.
+    Default: `OIL`.
+  - `TRADING_TIMEZONE` (optional env var) — market-session timezone used for
+    oil routing. Default: `Europe/Lisbon`.
+  - `MT5_WTI_SYMBOL` / `MT5_BRENT_SYMBOL` (optional env vars) — preferred
+    broker-facing symbols for the WTI and Brent sessions.
+  - `MT5_WTI_SYMBOLS` / `MT5_BRENT_SYMBOLS` (optional env vars) —
+    comma-separated candidate symbol lists used when broker naming differs.
   - `enable_shorts` (in `config_manager.bot_state`) — runtime shorting toggle.
   - `watchdog_frequency_ms` — fast risk-loop cadence used for stop-lock and
     emergency close checks (default `500`).
+
+  Runtime behavior notes
+  - Telegram status and cycle summaries fetch account equity directly from MT5 on
+    each update.
+  - When MT5 exposes multiple live positions for `TARGET_SYMBOL`, the bot keeps a
+    broker-authoritative ledger with one lot per live position ticket and uses
+    those tickets for broker close requests.
+  - New MT5 entries default to the broker symbol's minimum tradable volume, and
+    insufficient-margin errors now log the requested volume alongside the broker's
+    required and free margin values.
 
 Run
 - Headless mode (no Telegram):

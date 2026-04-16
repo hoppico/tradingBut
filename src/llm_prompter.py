@@ -21,7 +21,6 @@ import operator
 from datetime import datetime
 
 import ollama
-from google import genai
 
 from src import config_manager
 from src.utilities import coerce_float, escape_telegram_html
@@ -755,7 +754,7 @@ async def get_ai_decision(app, price, tech, news_txt, news_raw,
     TARGET_SYMBOL = config_manager.TARGET_SYMBOL
     # Base LLM prompt updated for LONG-ONLY deployments: instruct model to
     # avoid proposing new short entries and not to return 'SELL' for new entries.
-    base_prompt = f"""You are an oil ETF ({TARGET_SYMBOL}) trader operating in LONG-ONLY mode. This deployment does NOT allow new short SELL entries. The model MUST NOT output 'SELL' as a `new_trade_decision`. Only output 'BUY' or 'HOLD' for new_trade_decision. Manage existing positions (including any legacy short SELL lots) using 'CLOSE', 'HOLD', or 'UPDATE' but do not suggest new short entries.
+    base_prompt = f"""You are a crude-oil trader focused on the continuous oil market ({TARGET_SYMBOL}) and operating in LONG-ONLY mode. This deployment does NOT allow new short SELL entries. The model MUST NOT output 'SELL' as a `new_trade_decision`. Only output 'BUY' or 'HOLD' for new_trade_decision. Manage existing positions (including any legacy short SELL lots) using 'CLOSE', 'HOLD', or 'UPDATE' but do not suggest new short entries.
 
 CRITICAL RULE HIERARCHY:
 1. Hard blocks are absolute: if buy_hard_blocked=true then BUY is forbidden.
@@ -897,7 +896,7 @@ NEVER set sl or tp to 0.0. Always provide ATR-based levels in the correct direct
 Strictly respect the calculated ATR-based TP for new entries. For held profitable lots, update the SL to trail behind the current price to secure guaranteed profit while allowing the trade to reach the TP.
 
 --- RULE 5: OIL FACTORS ---
-USO is an oil ETF. Key drivers: EIA/API inventory, OPEC+, geopolitical supply risk, USD/DXY.
+Crude oil is driven by EIA/API inventory data, OPEC+, geopolitical supply risk, refinery outages, and USD/DXY moves.
 Above VWAP = bullish bias. Below = bearish. OBV confirms volume conviction.
 
 --- RULE 6: OUTPUT FORMAT ---

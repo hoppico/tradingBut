@@ -23,7 +23,7 @@ import math
 import asyncio
 from datetime import datetime
 
-from alpaca.trading.enums import OrderSide
+from src.mt5_broker import OrderSide
 
 from src import config_manager
 from src.config_manager import (
@@ -64,7 +64,7 @@ SCALP_MAX_SPREAD_ATR_FRACTION = 0.35
 
 
 class PnlSanityCheckError(RuntimeError):
-    """Raised when lot-level unrealized P&L diverges from Alpaca's position P&L."""
+    """Raised when lot-level unrealized P&L diverges from the broker position P&L."""
 
 
 def short_entries_enabled_by_config():
@@ -110,9 +110,9 @@ def get_short_entry_status(entry_rule_snapshot=None, check_broker=False):
         }
 
     try:
-        from src import alpaca_trader as _alpaca
+        from src import mt5_trader as broker_trader
 
-        broker_shortable = bool(_alpaca.is_shortable_symbol())
+        broker_shortable = bool(broker_trader.is_shortable_symbol())
     except Exception:
         return {
             "config_enabled": True,
@@ -161,14 +161,14 @@ def get_position_side(ledger):
 
 
 def get_exit_order_side(lot):
-    """Return the Alpaca ``OrderSide`` needed to close *lot*."""
+    """Return the broker order side needed to close *lot*."""
     return OrderSide.SELL if str(lot.get("side", "BUY")).upper() == "BUY" else OrderSide.BUY
 
 
 def get_lot_entry_price(lot, fallback_price=0.0):
     """Return the lot's exact recorded entry fill when available.
 
-    Alpaca positions are aggregate by ticker, so per-lot P&L must use the
+    Broker positions are aggregate by ticker, so per-lot P&L must use the
     ledger's saved execution fill for that specific lot instead of the broker's
     symbol-level average entry price.
     """
@@ -264,9 +264,9 @@ def calculate_realized_lot_profit_details(lot, exit_price):
 def get_unrealized_pnl_valuation_price(current_price, broker_position_snapshot=None):
     """Return the mark price used for lot P&L and broker reconciliation.
 
-    When a broker position snapshot is available, prefer Alpaca's position
+    When a broker position snapshot is available, prefer the broker position
     mark so the sum of lot P&Ls is compared against the same price basis that
-    produced Alpaca's aggregate ``unrealized_pl``.
+    produced the broker aggregate ``unrealized_pl``.
     """
     market_price = coerce_float(current_price, 0.0)
     if broker_position_snapshot:
@@ -297,7 +297,7 @@ def get_broker_snapshot_signed_qty(broker_position_snapshot):
 
 def validate_position_pnl_alignment(ledger, current_price, broker_position_snapshot=None,
                                     *, raise_on_mismatch=False, log_on_mismatch=False):
-    """Reconcile the summed lot unrealized P&L against Alpaca's position P&L."""
+    """Reconcile the summed lot unrealized P&L against the broker position P&L."""
     ledger = list(ledger or [])
     valuation_price = get_unrealized_pnl_valuation_price(
         current_price,
@@ -309,28 +309,28 @@ def validate_position_pnl_alignment(ledger, current_price, broker_position_snaps
         calculate_lot_profit_value(lot, valuation_price)
         for lot in ledger
     )
-    alpaca_unrealized_pl = coerce_float(
+    broker_unrealized_pl = coerce_float(
         (broker_position_snapshot or {}).get(
             "derived_unrealized_pl",
             (broker_position_snapshot or {}).get("unrealized_pl", 0.0),
         ),
         0.0,
     )
-    alpaca_unrealized_pl_source = (
+    broker_unrealized_pl_source = (
         (broker_position_snapshot or {}).get("derived_unrealized_pl_source")
-        or (broker_position_snapshot or {}).get("pnl_source", "ALPACA_POSITION")
+        or (broker_position_snapshot or {}).get("pnl_source", "BROKER_POSITION")
     )
     tolerance = max(
         PNL_SANITY_ABS_TOLERANCE,
         abs(broker_qty) * PNL_SANITY_PER_SHARE_TOLERANCE,
     )
-    difference = lot_unrealized_pl - alpaca_unrealized_pl
+    difference = lot_unrealized_pl - broker_unrealized_pl
     abs_difference = abs(difference)
     checked = broker_position_snapshot is not None and (bool(ledger) or broker_qty != 0)
     qty_matches = ledger_qty == broker_qty
     pnl_matches = math.isclose(
         lot_unrealized_pl,
-        alpaca_unrealized_pl,
+        broker_unrealized_pl,
         rel_tol=0.0,
         abs_tol=tolerance,
     ) if checked else True
@@ -341,15 +341,15 @@ def validate_position_pnl_alignment(ledger, current_price, broker_position_snaps
         "is_valid": is_valid,
         "valuation_price": valuation_price,
         "valuation_price_source": (
-            (broker_position_snapshot or {}).get("current_price_source", "ALPACA_DATA_MARK")
-            if broker_position_snapshot else "ALPACA_DATA_MARK"
+            (broker_position_snapshot or {}).get("current_price_source", "BROKER_DATA_MARK")
+            if broker_position_snapshot else "BROKER_DATA_MARK"
         ),
         "ledger_qty": ledger_qty,
         "broker_qty": broker_qty,
         "qty_matches": qty_matches,
         "lot_unrealized_pl": lot_unrealized_pl,
-        "alpaca_unrealized_pl": alpaca_unrealized_pl,
-        "alpaca_unrealized_pl_source": alpaca_unrealized_pl_source,
+        "broker_unrealized_pl": broker_unrealized_pl,
+        "broker_unrealized_pl_source": broker_unrealized_pl_source,
         "difference": difference,
         "abs_difference": abs_difference,
         "tolerance": tolerance,
@@ -361,10 +361,10 @@ def validate_position_pnl_alignment(ledger, current_price, broker_position_snaps
         if not qty_matches:
             qty_note = f" | qty ledger={ledger_qty} vs broker={broker_qty}"
         message = (
-            f"PnL sanity check FAILED: lot sum ${lot_unrealized_pl:.2f} vs Alpaca ${alpaca_unrealized_pl:.2f} "
+            f"PnL sanity check FAILED: lot sum ${lot_unrealized_pl:.2f} vs broker ${broker_unrealized_pl:.2f} "
             f"(diff {difference:+.2f}, abs ${abs_difference:.2f} > tol ${tolerance:.2f}) "
             f"using {result['valuation_price_source']} @ ${valuation_price:.4f}{qty_note}. "
-            "Trusting Alpaca aggregate position P&L for totals while the lot ledger is reconciled."
+            "Trusting broker aggregate position P&L for totals while the lot ledger is reconciled."
         )
         result["message"] = message
         if log_on_mismatch:
@@ -379,7 +379,7 @@ def get_unrealized_pnl_snapshot(lot, current_price, broker_position_snapshot=Non
     """Return the preferred open-position P&L snapshot for *lot*.
 
     The broker Position object is aggregate by symbol, so it is only used here
-    as a source of the current Alpaca market price. The actual unrealized P&L
+    as a source of the current broker market price. The actual unrealized P&L
     is computed from this specific lot's saved execution fill.
     """
     market_price = get_unrealized_pnl_valuation_price(
@@ -387,8 +387,8 @@ def get_unrealized_pnl_snapshot(lot, current_price, broker_position_snapshot=Non
         broker_position_snapshot,
     )
     market_price_source = (
-        (broker_position_snapshot or {}).get("current_price_source", "ALPACA_DATA_MARK")
-        if broker_position_snapshot else "ALPACA_DATA_MARK"
+        (broker_position_snapshot or {}).get("current_price_source", "BROKER_DATA_MARK")
+        if broker_position_snapshot else "BROKER_DATA_MARK"
     )
     if market_price <= 0:
         synced_market_price = coerce_float(lot.get("current_price", 0.0), 0.0)
@@ -470,9 +470,9 @@ def apply_lot_risk_levels(lot, sl_value, tp_value, reference_price, atr_value,
                           roll_date_active=False):
     """Assign per-lot SL/TP while enforcing the profit-zone ratchet.
 
-    The bot still mirrors SL/TP in the local ledger per lot because Alpaca's
+    The bot still mirrors SL/TP in the local ledger per lot because the broker's
     live position object is aggregate by symbol, but those prices are now also
-    synchronized to Alpaca bracket/OCO orders whenever broker-side protection
+    synchronized to broker-side protection whenever broker-side protection
     is available.
     """
     # Notes:

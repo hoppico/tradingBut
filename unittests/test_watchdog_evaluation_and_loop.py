@@ -1,13 +1,9 @@
-import importlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-importlib.import_module("alpaca.trading.requests")
-importlib.import_module("alpaca.trading.enums")
-
-from src import alpaca_trader
+from src import mt5_trader
 from src import config_manager
 from src import trading_engine
 
@@ -23,7 +19,7 @@ class _DummyMarketOrderRequest:
 
 
 @pytest.fixture(autouse=True)
-def _patch_alpaca_order_helpers(monkeypatch):
+def _patch_broker_order_helpers(monkeypatch):
     monkeypatch.setattr(
         trading_engine,
         "_get_trading_requests_module",
@@ -37,7 +33,7 @@ def _patch_alpaca_order_helpers(monkeypatch):
 
 
 def test_watchdog_evaluation_trails_profitable_bullish_lot_after_eight_cents():
-    lot = alpaca_trader.build_internal_lot(
+    lot = mt5_trader.build_internal_lot(
         "BUY",
         1,
         70.0,
@@ -70,7 +66,7 @@ def test_watchdog_evaluation_trails_profitable_bullish_lot_after_eight_cents():
 
 
 def test_watchdog_evaluation_trails_small_profitable_bullish_lot():
-    lot = alpaca_trader.build_internal_lot(
+    lot = mt5_trader.build_internal_lot(
         "BUY",
         1,
         70.0,
@@ -103,7 +99,7 @@ def test_watchdog_evaluation_trails_small_profitable_bullish_lot():
 
 
 def test_watchdog_evaluation_closes_profitable_bearish_lot_after_eight_cents():
-    lot = alpaca_trader.build_internal_lot(
+    lot = mt5_trader.build_internal_lot(
         "BUY",
         1,
         70.0,
@@ -134,7 +130,7 @@ def test_watchdog_evaluation_closes_profitable_bearish_lot_after_eight_cents():
 
 
 def test_watchdog_evaluation_closes_profit_lot_when_trend_is_neutral_and_eight_cents_up():
-    lot = alpaca_trader.build_internal_lot(
+    lot = mt5_trader.build_internal_lot(
         "BUY",
         1,
         70.0,
@@ -165,7 +161,7 @@ def test_watchdog_evaluation_closes_profit_lot_when_trend_is_neutral_and_eight_c
 
 
 def test_watchdog_evaluation_keeps_small_non_bull_winner_open():
-    lot = alpaca_trader.build_internal_lot(
+    lot = mt5_trader.build_internal_lot(
         "BUY",
         1,
         70.0,
@@ -196,7 +192,7 @@ def test_watchdog_evaluation_keeps_small_non_bull_winner_open():
 
 
 def test_watchdog_evaluation_keeps_loss_zone_lot_open_until_stop_loss_hits():
-    lot = alpaca_trader.build_internal_lot(
+    lot = mt5_trader.build_internal_lot(
         "BUY",
         1,
         70.0,
@@ -227,7 +223,7 @@ def test_watchdog_evaluation_keeps_loss_zone_lot_open_until_stop_loss_hits():
 
 
 def test_watchdog_evaluation_closes_loss_zone_lot_when_stop_loss_hits():
-    lot = alpaca_trader.build_internal_lot(
+    lot = mt5_trader.build_internal_lot(
         "BUY",
         1,
         70.0,
@@ -261,7 +257,7 @@ async def test_watchdog_loop_trails_profitable_bullish_lot_and_persists(monkeypa
     runtime_state = trading_engine._get_runtime_state()
     runtime_state["shared_ledger"].clear()
     runtime_state["shared_ledger"].append(
-        alpaca_trader.build_internal_lot(
+        mt5_trader.build_internal_lot(
             "BUY",
             1,
             70.0,
@@ -334,7 +330,7 @@ async def test_watchdog_loop_closes_loss_zone_lot_from_stop_loss_without_trend_f
     runtime_state = trading_engine._get_runtime_state()
     runtime_state["shared_ledger"].clear()
     runtime_state["shared_ledger"].append(
-        alpaca_trader.build_internal_lot(
+        mt5_trader.build_internal_lot(
             "BUY",
             1,
             70.0,
@@ -409,7 +405,7 @@ async def test_watchdog_loop_closes_non_bull_profit_lot_without_telegram_spam(mo
     runtime_state = trading_engine._get_runtime_state()
     runtime_state["shared_ledger"].clear()
     runtime_state["shared_ledger"].append(
-        alpaca_trader.build_internal_lot(
+        mt5_trader.build_internal_lot(
             "BUY",
             1,
             70.0,
@@ -490,3 +486,75 @@ async def test_watchdog_loop_closes_non_bull_profit_lot_without_telegram_spam(mo
     assert saved_ledgers[-1] == []
     info_log.assert_not_called()
     assert app.bot.send_message.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_watchdog_loop_defers_close_while_protective_cancel_is_pending(monkeypatch):
+    runtime_state = trading_engine._get_runtime_state()
+    runtime_state["shared_ledger"].clear()
+    runtime_state["shared_ledger"].append(
+        mt5_trader.build_internal_lot(
+            "BUY",
+            1,
+            70.0,
+            lot_id="lot_pending_cancel",
+            sl=69.0,
+            tp=72.0,
+        )
+    )
+    runtime_state["last_price"] = 71.0
+    runtime_state["last_atr_value"] = 0.2
+
+    class _DummyTradingClient:
+        def get_clock(self):
+            return SimpleNamespace(is_open=True)
+
+    async def fake_get_latest_market_price(symbol, fallback_price=0.0):
+        assert symbol == config_manager.TARGET_SYMBOL
+        return 71.0
+
+    async def fake_get_watchdog_rule_inputs(symbol, runtime_state):
+        return {
+            "ema_signal": "BEARISH",
+            "macd_signal": "BEARISH",
+            "macd_hist_slope": -0.1,
+            "price_vs_vwap": "BELOW",
+            "price_vs_sma50": "BELOW",
+            "obv_signal": "BEARISH",
+            "price_slope": -0.03,
+            "di_plus": 10.0,
+            "di_minus": 18.0,
+        }
+
+    async def fake_cancel_lot_broker_protection(lot):
+        return {
+            "ledger_changed": False,
+            "broker_changed": True,
+            "error": "protective order cancel still pending at broker",
+            "cancel_pending": True,
+        }
+
+    async def fail_safe_submit_order(*args, **kwargs):
+        raise AssertionError("watchdog should not submit a close while protective cancel is pending")
+
+    class _StopLoop(BaseException):
+        pass
+
+    async def fake_sleep(_seconds):
+        raise _StopLoop()
+
+    monkeypatch.setattr(trading_engine, "trading_client", _DummyTradingClient())
+    monkeypatch.setattr(trading_engine, "get_latest_market_price", fake_get_latest_market_price)
+    monkeypatch.setattr(trading_engine, "_get_watchdog_rule_inputs", fake_get_watchdog_rule_inputs)
+    monkeypatch.setattr(trading_engine, "cancel_lot_broker_protection", fake_cancel_lot_broker_protection)
+    monkeypatch.setattr(trading_engine, "safe_submit_order", fail_safe_submit_order)
+    monkeypatch.setattr(trading_engine.asyncio, "sleep", fake_sleep)
+
+    app = MagicMock(bot=AsyncMock())
+    monkeypatch.setitem(config_manager.bot_state, "verbose", True)
+
+    with pytest.raises(_StopLoop):
+        await trading_engine.watchdog_loop(app)
+
+    assert len(runtime_state["shared_ledger"]) == 1
+    app.bot.send_message.assert_not_awaited()

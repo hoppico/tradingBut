@@ -17,27 +17,27 @@ from src import sentiment_analyzer
 class TestIsUsoRollWindow:
     def test_within_roll_window(self):
         dt = datetime(2026, 4, 7, 10, 0)
-        assert sentiment_analyzer.is_uso_roll_window(dt) is True
+        assert sentiment_analyzer.is_oil_roll_window(dt) is True
 
     def test_outside_roll_window(self):
         dt = datetime(2026, 4, 15, 10, 0)
-        assert sentiment_analyzer.is_uso_roll_window(dt) is False
+        assert sentiment_analyzer.is_oil_roll_window(dt) is False
 
     def test_boundary_day_5(self):
         dt = datetime(2026, 4, 5, 0, 0)
-        assert sentiment_analyzer.is_uso_roll_window(dt) is True
+        assert sentiment_analyzer.is_oil_roll_window(dt) is True
 
     def test_boundary_day_12(self):
         dt = datetime(2026, 4, 12, 23, 59)
-        assert sentiment_analyzer.is_uso_roll_window(dt) is True
+        assert sentiment_analyzer.is_oil_roll_window(dt) is True
 
     def test_day_4_outside(self):
         dt = datetime(2026, 4, 4, 23, 59)
-        assert sentiment_analyzer.is_uso_roll_window(dt) is False
+        assert sentiment_analyzer.is_oil_roll_window(dt) is False
 
     def test_day_13_outside(self):
         dt = datetime(2026, 4, 13, 0, 0)
-        assert sentiment_analyzer.is_uso_roll_window(dt) is False
+        assert sentiment_analyzer.is_oil_roll_window(dt) is False
 
 
 # ===================================================================

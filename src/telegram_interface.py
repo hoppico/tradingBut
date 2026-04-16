@@ -12,7 +12,7 @@ Responsibilities
 
 Dependencies: ``config_manager``, ``utilities``, ``logger``,
               ``sentiment_analyzer`` (for ``initialize_finbert``).
-Uses **lazy imports** for ``alpaca_trader`` functions inside
+Uses **lazy imports** for ``mt5_trader`` functions inside
 ``cmd_status`` to avoid a circular dependency.
 """
 
@@ -27,7 +27,8 @@ from telegram import KeyboardButton, ReplyKeyboardMarkup
 
 from src import config_manager
 from src.utilities import coerce_float, escape_telegram_html
-from src.logger import logger
+from src.logger import logger, schedule_background_logging
+from src.test_runner import schedule_periodic_test_runner, run_and_report_once
 
 # ------------------------------------------------------------------ #
 #  Admin Telegram ID
@@ -45,9 +46,10 @@ error_cooldowns = {}
 #  Error messaging
 # ------------------------------------------------------------------ #
 
-async def send_telegram_error(app, source, error_msg):
+async def send_telegram_error(app, source, error_msg, *, log_error=True):
     """Send a throttled error message to the admin (cooldown: 900 s)."""
-    logger.error(f"SOURCE: {source} | {error_msg}")
+    if log_error:
+        logger.error(f"SOURCE: {source} | {error_msg}")
     now = datetime.now()
     if source not in error_cooldowns or (now - error_cooldowns[source]).total_seconds() > 900:
         try:
@@ -111,7 +113,7 @@ def format_lot_action_message(lot, action_label, pnl_value, pnl_pct,
     """Return a plain-text Telegram line describing one lot decision.
 
     ``realized=False`` is used for open-lot HOLD / UPDATE lines. When a close
-    order succeeds we switch to ``realized=True`` and display the Alpaca fill
+    order succeeds we switch to ``realized=True`` and display the broker fill
     price instead of the live mark.
     """
     lot_id = str(lot.get('id', 'unknown'))
@@ -120,7 +122,7 @@ def format_lot_action_message(lot, action_label, pnl_value, pnl_pct,
     price_label = price_label or ("Fill" if realized else "Mark")
     pnl_label = pnl_label or ("Realized P&L" if realized else "Unrealized P&L")
     if pnl_value is None or pnl_pct is None:
-        pnl_display = f"{pnl_label}: awaiting Alpaca position snapshot"
+        pnl_display = f"{pnl_label}: awaiting broker position snapshot"
     else:
         pnl_display = f"{pnl_label}: {pnl_value:+.2f} ({pnl_pct:+.2f}%)"
     line = (
@@ -242,19 +244,21 @@ async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != MY_ID:
         return
     try:
-        # Lazy import to break circular dependency with alpaca_trader
-        from src.alpaca_trader import (
+        # Lazy import to break circular dependency with mt5_trader
+        from src.mt5_trader import (
             trading_client,
             refresh_broker_state,
             summarize_open_orders,
             get_latest_market_price,
         )
+        from src.mt5_broker import get_live_oil_market_snapshot
         from src.decision_maker import (
             get_unrealized_pnl_snapshot,
             validate_position_pnl_alignment,
         )
 
         acc = await asyncio.to_thread(trading_client.get_account)
+        live_market_snapshot = await asyncio.to_thread(get_live_oil_market_snapshot)
         mark_price = await get_latest_market_price(config_manager.TARGET_SYMBOL, 0.0)
         _, ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
             config_manager.TARGET_SYMBOL, mark_price,
@@ -272,6 +276,9 @@ async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         msg = (
             f"📈 <b>Hub Status</b> [{escape_telegram_html(state_str)}]\n"
+            f"Logical Symbol: {escape_telegram_html(config_manager.TARGET_SYMBOL)} | "
+            f"Session: {escape_telegram_html(str(live_market_snapshot.get('selected_market') or 'CLOSED'))} | "
+            f"Broker Symbol: {escape_telegram_html(str(live_market_snapshot.get('broker_symbol') or 'N/A'))}\n"
             f"Equity: ${float(acc.equity):.2f}\n"
             f"Pos: {len(ledger)}/{config_manager.bot_state['max_positions']}\n"
             f"Freq: {config_manager.bot_state['frequency']}s | "
@@ -284,7 +291,7 @@ async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if pnl_sanity.get("checked") and not pnl_sanity.get("is_valid"):
             msg += (
                 f"⚠️ {escape_telegram_html(pnl_sanity.get('message'))}\n"
-                f"<i>Using Alpaca aggregate position P&amp;L as the total reference while the lot ledger is reconciled.</i>\n"
+                f"<i>Using broker aggregate position P&amp;L as the total reference while the lot ledger is reconciled.</i>\n"
             )
         if not ledger:
             msg += "None"
@@ -303,7 +310,7 @@ async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     market_price=lot_pnl_snapshot.get("market_price", mark_price),
                     sl=lot.get('sl', 0.0),
                     tp=lot.get('tp', 0.0),
-                    price_label="Alpaca Px",
+                    price_label="Broker Px",
                     pnl_label="Per-LOT Unrealized P&L",
                     note=f"EntryFill: ${coerce_float(lot_pnl_snapshot.get('entry_price', 0.0), 0.0):.2f}",
                 )
@@ -420,6 +427,25 @@ async def cmd_superverbose(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+async def cmd_test(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Admin command to run the full unit test suite on demand.
+
+    The actual test run is scheduled as a background coroutine so the
+    Telegram handler returns immediately.
+    """
+    if update.effective_user.id != MY_ID:
+        return
+    try:
+        await update.message.reply_text(
+            "🧪 Running unit tests; results will be reported to the admin.",
+            parse_mode='Markdown',
+        )
+        # Schedule the test run in background (non-blocking)
+        schedule_background_logging(run_and_report_once(update.message.bot), "manual_test_runner")
+    except Exception:
+        pass
+
+
 # ------------------------------------------------------------------ #
 #  Application post-init callback
 # ------------------------------------------------------------------ #
@@ -438,4 +464,6 @@ async def post_init(application: Application):
     asyncio.create_task(asyncio.to_thread(initialize_finbert))
     asyncio.create_task(warmup_llm_model())
     asyncio.create_task(watchdog_loop(application))
+    # Periodic sanity-check runner: run tests every 30 minutes and report
+    asyncio.create_task(schedule_periodic_test_runner(application, interval_seconds=1800))
     asyncio.create_task(trading_loop(application))

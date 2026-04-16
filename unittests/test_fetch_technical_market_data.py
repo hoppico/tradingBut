@@ -17,7 +17,7 @@ def test_fetch_technical_uses_cached_when_available(monkeypatch):
     trading_engine._cached_rule_inputs = {"price": 77.77, "adx": 1.0}
     trading_engine._cached_tech = "CACHED TECH"
 
-    # Simulate Alpaca returning no bars
+    # Simulate the broker data feed returning no bars
     monkeypatch.setattr(trading_engine.data_client, "get_stock_bars", lambda req: DummyBars())
 
     price, tech, rule_inputs = asyncio.run(trading_engine._fetch_technical_market_data(MagicMock()))

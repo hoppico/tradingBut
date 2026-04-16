@@ -1,0 +1,9 @@
+Add MetaTrader5 broker health and symbol diagnostics.
+
+Implement a broker-health subsystem for the MT5 migration:
+- Add a reusable helper that verifies MT5 terminal availability, login state, and symbol selection.
+- Extend `/status` to show the logical symbol, the broker-facing `MT5_SYMBOL`, and whether the MT5 terminal is connected and trade-enabled.
+- Add an admin command to run a non-trading MT5 connectivity test and report account/symbol readiness.
+- Log a concise startup warning when MT5 is unavailable or the broker symbol cannot be selected.
+
+Keep the implementation safe: no orders should be placed by the diagnostic path.

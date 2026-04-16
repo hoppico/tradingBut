@@ -2,7 +2,7 @@
 Tests for ledger and math logic:
   calculate_lot_profit, calculate_lot_profit_value, get_lot_qty,
   get_ledger_net_qty, get_position_side, evaluate_exit_levels,
-  sync_ledger_with_alpaca_position, get_exit_order_side,
+    sync_ledger_with_broker_position, get_exit_order_side,
   compute_peak_profit_snapshot, should_force_profit_close,
   _lot_held_seconds, get_history_stats,
   build_signal_score_state, compute_signal_scorecard,
@@ -12,6 +12,7 @@ Tests for ledger and math logic:
 import json
 import uuid
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -19,8 +20,8 @@ import pytest
 from src import config_manager
 from src import decision_maker
 from src import llm_prompter
-from src import alpaca_trader
-from alpaca.trading.enums import OrderSide
+from src import mt5_trader
+from src.mt5_broker import OrderSide
 
 
 # ---------------------------------------------------------------------------
@@ -46,9 +47,9 @@ def _lot(side="BUY", entry=100.0, qty=1, sl=99.0, tp=102.0,
 
 @pytest.fixture(autouse=True)
 def _clear_entry_fill_hints():
-    alpaca_trader._pending_entry_fill_hints.clear()
+    mt5_trader._pending_entry_fill_hints.clear()
     yield
-    alpaca_trader._pending_entry_fill_hints.clear()
+    mt5_trader._pending_entry_fill_hints.clear()
 
 
 # ===================================================================
@@ -229,17 +230,17 @@ class TestGetExitOrderSide:
 
 
 # ===================================================================
-# sync_ledger_with_alpaca_position
+# sync_ledger_with_broker_position
 # ===================================================================
 
-class TestSyncLedgerWithAlpacaPosition:
+class TestSyncLedgerWithBrokerPosition:
     def test_position_zero_clears_ledger(self, tmp_path, monkeypatch):
         # Pre-seed a ledger
         config_manager._save_ledger_sync([_lot()])
         position = MagicMock()
         position.qty = "0"
         position.avg_entry_price = "100.0"
-        result = alpaca_trader.sync_ledger_with_alpaca_position(position, 100.0)
+        result = mt5_trader.sync_ledger_with_broker_position(position, 100.0)
         assert result == []
 
     def test_position_none_qty_clears(self, tmp_path, monkeypatch):
@@ -247,7 +248,7 @@ class TestSyncLedgerWithAlpacaPosition:
         position = MagicMock()
         position.qty = "0"
         position.avg_entry_price = "0"
-        result = alpaca_trader.sync_ledger_with_alpaca_position(position, 100.0)
+        result = mt5_trader.sync_ledger_with_broker_position(position, 100.0)
         assert result == []
 
     def test_adds_lots_when_ledger_behind(self, tmp_path, monkeypatch):
@@ -255,7 +256,7 @@ class TestSyncLedgerWithAlpacaPosition:
         position = MagicMock()
         position.qty = "3"
         position.avg_entry_price = "70.50"
-        result = alpaca_trader.sync_ledger_with_alpaca_position(position, 70.50)
+        result = mt5_trader.sync_ledger_with_broker_position(position, 70.50)
         assert len(result) == 3
         for lot in result:
             assert lot["side"] == "BUY"
@@ -263,19 +264,19 @@ class TestSyncLedgerWithAlpacaPosition:
 
     def test_new_manual_lot_prefers_broker_entry_fill_hint(self, tmp_path, monkeypatch):
         config_manager._save_ledger_sync([])
-        alpaca_trader._queue_entry_fill_hint("BUY", 70.87)
+        mt5_trader._queue_entry_fill_hint("BUY", 70.87)
         position = MagicMock()
         position.qty = "1"
         position.avg_entry_price = "70.50"
 
-        result = alpaca_trader.sync_ledger_with_alpaca_position(position, 70.50)
+        result = mt5_trader.sync_ledger_with_broker_position(position, 70.50)
 
         assert len(result) == 1
         assert result[0]["entry"] == pytest.approx(70.87)
 
     def test_new_manual_lot_can_resolve_delayed_fill_by_order_id(self, tmp_path, monkeypatch):
         config_manager._save_ledger_sync([])
-        alpaca_trader._queue_entry_fill_hint("BUY", 0.0, order_id="order-123")
+        mt5_trader._queue_entry_fill_hint("BUY", 0.0, order_id="order-123")
         position = MagicMock()
         position.qty = "1"
         position.avg_entry_price = "70.50"
@@ -284,9 +285,9 @@ class TestSyncLedgerWithAlpacaPosition:
         refreshed_order.filled_avg_price = "70.87"
         mock_client = MagicMock()
         mock_client.get_order_by_id.return_value = refreshed_order
-        monkeypatch.setattr(alpaca_trader, "trading_client", mock_client)
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
 
-        result = alpaca_trader.sync_ledger_with_alpaca_position(position, 70.50)
+        result = mt5_trader.sync_ledger_with_broker_position(position, 70.50)
 
         assert len(result) == 1
         assert result[0]["entry"] == pytest.approx(70.87)
@@ -302,11 +303,11 @@ class TestSyncLedgerWithAlpacaPosition:
         position.avg_entry_price = "70.50"
         position.current_price = "71.25"
 
-        result = alpaca_trader.sync_ledger_with_alpaca_position(position, 70.0)
+        result = mt5_trader.sync_ledger_with_broker_position(position, 70.0)
 
         assert len(result) == 2
         assert all(lot["current_price"] == pytest.approx(71.25) for lot in result)
-        assert all(lot["current_price_source"] == "ALPACA_POSITION_CURRENT_PRICE" for lot in result)
+        assert all(lot["current_price_source"] == "BROKER_POSITION_CURRENT_PRICE" for lot in result)
         assert all(lot["last_price_sync_at"] for lot in result)
 
     def test_repairs_legacy_manual_lots_built_from_running_position_averages(self, tmp_path, monkeypatch):
@@ -393,8 +394,8 @@ class TestSyncLedgerWithAlpacaPosition:
         position.unrealized_pl = "-4.56"
         position.unrealized_plpc = str(-4.56 / 636.96)
 
-        repaired = alpaca_trader.sync_ledger_with_alpaca_position(position, 126.48)
-        broker_snapshot = alpaca_trader.get_position_pnl_snapshot(position, 126.48)
+        repaired = mt5_trader.sync_ledger_with_broker_position(position, 126.48)
+        broker_snapshot = mt5_trader.get_position_pnl_snapshot(position, 126.48)
         pnl_sanity = decision_maker.validate_position_pnl_alignment(
             repaired,
             126.48,
@@ -409,8 +410,8 @@ class TestSyncLedgerWithAlpacaPosition:
         assert pnl_sanity["is_valid"] is True
         assert pnl_sanity["lot_unrealized_pl"] == pytest.approx(-4.56, abs=1e-4)
 
-    def test_reconciles_residual_cost_basis_delta_from_alpaca_on_each_sync(self, tmp_path, monkeypatch):
-        lot = alpaca_trader.build_internal_lot(
+    def test_reconciles_residual_cost_basis_delta_from_broker_on_each_sync(self, tmp_path, monkeypatch):
+        lot = mt5_trader.build_internal_lot(
             "BUY",
             1,
             124.33,
@@ -430,8 +431,8 @@ class TestSyncLedgerWithAlpacaPosition:
         position.unrealized_pl = "-0.03"
         position.unrealized_plpc = str(-0.03 / 124.30)
 
-        repaired = alpaca_trader.sync_ledger_with_alpaca_position(position, 124.2717)
-        broker_snapshot = alpaca_trader.get_position_pnl_snapshot(position, 124.2717)
+        repaired = mt5_trader.sync_ledger_with_broker_position(position, 124.2717)
+        broker_snapshot = mt5_trader.get_position_pnl_snapshot(position, 124.2717)
         pnl_sanity = decision_maker.validate_position_pnl_alignment(
             repaired,
             124.2717,
@@ -449,7 +450,7 @@ class TestSyncLedgerWithAlpacaPosition:
         position = MagicMock()
         position.qty = "2"
         position.avg_entry_price = "70.0"
-        result = alpaca_trader.sync_ledger_with_alpaca_position(position, 70.0)
+        result = mt5_trader.sync_ledger_with_broker_position(position, 70.0)
         assert len(result) == 2
 
     def test_negative_qty_means_sell(self, tmp_path, monkeypatch):
@@ -457,9 +458,91 @@ class TestSyncLedgerWithAlpacaPosition:
         position = MagicMock()
         position.qty = "-2"
         position.avg_entry_price = "71.0"
-        result = alpaca_trader.sync_ledger_with_alpaca_position(position, 71.0)
+        result = mt5_trader.sync_ledger_with_broker_position(position, 71.0)
         assert len(result) == 2
         assert all(lot["side"] == "SELL" for lot in result)
+
+    def test_build_minimal_ledger_from_positions_tracks_each_broker_ticket(self, tmp_path, monkeypatch):
+        config_manager._save_ledger_sync([])
+        positions = [
+            SimpleNamespace(
+                ticket=101,
+                symbol="OIL",
+                qty=1,
+                side="BUY",
+                avg_entry_price=70.0,
+                current_price=71.0,
+                unrealized_pl=1.0,
+                unrealized_plpc=1.0 / 70.0,
+                sl=69.0,
+                tp=72.0,
+                comment="tradebot_a",
+            ),
+            SimpleNamespace(
+                ticket=102,
+                symbol="OIL",
+                qty=1,
+                side="BUY",
+                avg_entry_price=71.0,
+                current_price=71.0,
+                unrealized_pl=0.0,
+                unrealized_plpc=0.0,
+                sl=70.0,
+                tp=73.0,
+                comment="tradebot_b",
+            ),
+        ]
+
+        result = mt5_trader.build_minimal_ledger_from_positions(positions, 71.0)
+
+        assert len(result) == 2
+        assert {lot["broker_position_ticket"] for lot in result} == {101, 102}
+        assert {lot["entry_order_id"] for lot in result} == {"entry:101", "entry:102"}
+        assert {lot["risk_order_group_id"] for lot in result} == {"risk:101", "risk:102"}
+
+    @pytest.mark.asyncio
+    async def test_refresh_broker_state_aggregates_multiple_positions_for_symbol(self, monkeypatch):
+        positions = [
+            SimpleNamespace(
+                ticket=201,
+                symbol="OIL",
+                qty=1,
+                side="BUY",
+                avg_entry_price=70.0,
+                current_price=71.0,
+                unrealized_pl=1.0,
+                unrealized_plpc=1.0 / 70.0,
+                sl=69.0,
+                tp=72.0,
+                comment="tradebot_a",
+            ),
+            SimpleNamespace(
+                ticket=202,
+                symbol="OIL",
+                qty=1,
+                side="BUY",
+                avg_entry_price=72.0,
+                current_price=71.0,
+                unrealized_pl=-1.0,
+                unrealized_plpc=-1.0 / 72.0,
+                sl=71.0,
+                tp=73.0,
+                comment="tradebot_b",
+            ),
+        ]
+        mock_client = MagicMock()
+        mock_client.get_all_positions.return_value = positions
+        monkeypatch.setattr(mt5_trader, "trading_client", mock_client)
+        monkeypatch.setattr(mt5_trader, "get_open_orders_for_symbol", lambda symbol: [])
+
+        position, ledger, open_orders, broker_snapshot = await mt5_trader.refresh_broker_state("OIL", 71.0)
+
+        assert position.qty == 2
+        assert len(ledger) == 2
+        assert open_orders == []
+        assert broker_snapshot["position_count"] == 2
+        assert broker_snapshot["qty"] == 2
+        assert {lot["broker_position_ticket"] for lot in ledger} == {201, 202}
 
 
 class TestPerLotOpenPnlTracking:
@@ -483,11 +566,11 @@ class TestPerLotOpenPnlTracking:
     def _score_state(overall="BUY"):
         return {"overall": overall}
 
-    def test_two_lots_use_their_own_fill_prices_not_alpaca_average_entry(self):
-        lot_a = alpaca_trader.build_internal_lot(
+    def test_two_lots_use_their_own_fill_prices_not_broker_average_entry(self):
+        lot_a = mt5_trader.build_internal_lot(
             "BUY", 1, 70.0, lot_id="lot_a", entry_order_id="ord_a", sl=68.5, tp=73.0,
         )
-        lot_b = alpaca_trader.build_internal_lot(
+        lot_b = mt5_trader.build_internal_lot(
             "BUY", 1, 80.0, lot_id="lot_b", entry_order_id="ord_b", sl=78.5, tp=83.0,
         )
         position = MagicMock()
@@ -497,7 +580,7 @@ class TestPerLotOpenPnlTracking:
         position.current_price = "78.0"
         position.unrealized_pl = "6.0"
         position.unrealized_plpc = "0.04"
-        broker_snapshot = alpaca_trader.get_position_pnl_snapshot(position, 78.0)
+        broker_snapshot = mt5_trader.get_position_pnl_snapshot(position, 78.0)
 
         lot_a_snapshot = decision_maker.evaluate_lot_management_snapshot(
             lot_a,
@@ -524,12 +607,12 @@ class TestPerLotOpenPnlTracking:
         assert lot_a_snapshot["pnl_source"] == "LOT_ENTRY_FILL"
         assert lot_b_snapshot["pnl_source"] == "LOT_ENTRY_FILL"
 
-    def test_open_lot_pnl_sum_matches_alpaca_unrealized_pl_for_two_100_share_lots(self):
+    def test_open_lot_pnl_sum_matches_broker_unrealized_pl_for_two_100_share_lots(self):
         ledger = [
-            alpaca_trader.build_internal_lot(
+            mt5_trader.build_internal_lot(
                 "BUY", 100, 70.0, lot_id="lot_a", entry_order_id="ord_a", sl=68.5, tp=78.0,
             ),
-            alpaca_trader.build_internal_lot(
+            mt5_trader.build_internal_lot(
                 "BUY", 100, 80.0, lot_id="lot_b", entry_order_id="ord_b", sl=78.5, tp=88.0,
             ),
         ]
@@ -540,7 +623,7 @@ class TestPerLotOpenPnlTracking:
         position.current_price = "75.25"
         position.unrealized_pl = "50.0"
         position.unrealized_plpc = str(50.0 / (75.0 * 200.0))
-        broker_snapshot = alpaca_trader.get_position_pnl_snapshot(position, 0.0)
+        broker_snapshot = mt5_trader.get_position_pnl_snapshot(position, 0.0)
 
         pnl_sanity = decision_maker.validate_position_pnl_alignment(
             ledger,
@@ -551,15 +634,15 @@ class TestPerLotOpenPnlTracking:
         assert pnl_sanity["is_valid"] is True
         assert pnl_sanity["valuation_price"] == pytest.approx(75.25)
         assert pnl_sanity["lot_unrealized_pl"] == pytest.approx(50.0)
-        assert pnl_sanity["alpaca_unrealized_pl"] == pytest.approx(50.0)
+        assert pnl_sanity["broker_unrealized_pl"] == pytest.approx(50.0)
         assert pnl_sanity["difference"] == pytest.approx(0.0)
 
     def test_pnl_sanity_prefers_cost_basis_derived_broker_pnl_over_rounded_field(self):
         ledger = [
-            alpaca_trader.build_internal_lot(
+            mt5_trader.build_internal_lot(
                 "BUY", 100, 70.0, lot_id="lot_a", entry_order_id="ord_a", sl=68.5, tp=78.0,
             ),
-            alpaca_trader.build_internal_lot(
+            mt5_trader.build_internal_lot(
                 "BUY", 100, 80.0, lot_id="lot_b", entry_order_id="ord_b", sl=78.5, tp=88.0,
             ),
         ]
@@ -572,25 +655,25 @@ class TestPerLotOpenPnlTracking:
         position.unrealized_pl = "50.27"
         position.unrealized_plpc = str(50.27 / 15000.0)
 
-        broker_snapshot = alpaca_trader.get_position_pnl_snapshot(position, 0.0)
+        broker_snapshot = mt5_trader.get_position_pnl_snapshot(position, 0.0)
         pnl_sanity = decision_maker.validate_position_pnl_alignment(
             ledger,
             999.0,
             broker_snapshot,
         )
 
-        assert broker_snapshot["derived_unrealized_pl_source"] == "ALPACA_POSITION_COST_BASIS"
+        assert broker_snapshot["derived_unrealized_pl_source"] == "BROKER_POSITION_COST_BASIS"
         assert broker_snapshot["derived_unrealized_pl"] == pytest.approx(50.3)
         assert pnl_sanity["is_valid"] is True
-        assert pnl_sanity["alpaca_unrealized_pl"] == pytest.approx(50.3)
+        assert pnl_sanity["broker_unrealized_pl"] == pytest.approx(50.3)
         assert pnl_sanity["difference"] == pytest.approx(0.0, abs=1e-6)
 
     def test_pnl_sanity_check_raises_on_material_mismatch(self):
         ledger = [
-            alpaca_trader.build_internal_lot(
+            mt5_trader.build_internal_lot(
                 "BUY", 100, 70.0, lot_id="lot_a", entry_order_id="ord_a", sl=68.5, tp=78.0,
             ),
-            alpaca_trader.build_internal_lot(
+            mt5_trader.build_internal_lot(
                 "BUY", 100, 80.0, lot_id="lot_b", entry_order_id="ord_b", sl=78.5, tp=88.0,
             ),
         ]
@@ -601,7 +684,7 @@ class TestPerLotOpenPnlTracking:
         position.current_price = "75.25"
         position.unrealized_pl = "40.0"
         position.unrealized_plpc = str(40.0 / (75.0 * 200.0))
-        broker_snapshot = alpaca_trader.get_position_pnl_snapshot(position, 0.0)
+        broker_snapshot = mt5_trader.get_position_pnl_snapshot(position, 0.0)
 
         with pytest.raises(decision_maker.PnlSanityCheckError):
             decision_maker.validate_position_pnl_alignment(
@@ -612,10 +695,10 @@ class TestPerLotOpenPnlTracking:
             )
 
     def test_internal_ledger_keeps_distinct_sl_tp_per_lot(self):
-        lot_a = alpaca_trader.build_internal_lot(
+        lot_a = mt5_trader.build_internal_lot(
             "BUY", 1, 70.0, lot_id="lot_a", entry_order_id="ord_a", sl=69.1, tp=71.8,
         )
-        lot_b = alpaca_trader.build_internal_lot(
+        lot_b = mt5_trader.build_internal_lot(
             "BUY", 1, 74.0, lot_id="lot_b", entry_order_id="ord_b", sl=72.8, tp=76.6,
         )
 
@@ -634,7 +717,7 @@ class TestPerLotOpenPnlTracking:
         assert reloaded[0]["tp"] != reloaded[1]["tp"]
 
     def test_profit_zone_sl_ratchet_never_lowers_and_profitable_sl_exit_triggers(self):
-        lot = alpaca_trader.build_internal_lot(
+        lot = mt5_trader.build_internal_lot(
             "BUY", 1, 100.0, lot_id="lot_profit", entry_order_id="ord_profit", sl=97.5, tp=106.0,
         )
 
@@ -1181,17 +1264,17 @@ class TestEnforceAiTradeDecision:
         _orig = dict(_cm.bot_state)
         try:
             _cm.bot_state['enable_shorts'] = True
-            # Monkeypatch alpaca shortable check
-            import src.alpaca_trader as _alp
-            orig_shortable = getattr(_alp, 'is_shortable_symbol', None)
-            _alp.is_shortable_symbol = lambda: True
+            # Monkeypatch broker shortable check
+            import src.mt5_trader as _broker
+            orig_shortable = getattr(_broker, 'is_shortable_symbol', None)
+            _broker.is_shortable_symbol = lambda: True
             result = decision_maker.enforce_ai_trade_decision(
                 payload, self._entry_snapshot(), [], self._score_state('STRONG SELL')
             )
             assert result["new_trade_decision"] == "SELL"
         finally:
             if orig_shortable is not None:
-                _alp.is_shortable_symbol = orig_shortable
+                _broker.is_shortable_symbol = orig_shortable
             _cm.bot_state.clear()
             _cm.bot_state.update(_orig)
 
@@ -1318,7 +1401,7 @@ class TestEnforceAiTradeDecision:
         # symbol, allow adding a fresh SELL even if an existing lot is in
         # the loss zone (tradebot-0009 symmetric behaviour).
         monkeypatch.setattr(config_manager, "ENABLE_SHORTS_ON_STRONG_SELL", True)
-        monkeypatch.setattr(alpaca_trader, "is_shortable_symbol", lambda: True)
+        monkeypatch.setattr(mt5_trader, "is_shortable_symbol", lambda: True)
 
         lot = _lot(lot_id="lot1", side="BUY")
         payload = {
@@ -1499,7 +1582,7 @@ def test_trailing_risk_applies_profit_lock_to_ledger():
     # When a lot is profitable and held, the trailing-profit lock should
     # propose a stop loss above the entry and trading_engine-like logic
     # should be able to apply it to the ledger.
-    lot = alpaca_trader.build_internal_lot(
+    lot = mt5_trader.build_internal_lot(
         "BUY", 1, 100.0, lot_id="trail_lot", sl=97.0, tp=105.0,
     )
 
@@ -1541,7 +1624,7 @@ def test_trailing_risk_applies_profit_lock_to_ledger():
 def test_trailing_risk_ratchets_up_when_profit_increases():
     # Ensure that as market price increases further, the profit-lock SL
     # increases (ratchets) and does not move backwards.
-    lot = alpaca_trader.build_internal_lot(
+    lot = mt5_trader.build_internal_lot(
         "BUY", 1, 100.0, lot_id="trail_lot2", sl=97.0, tp=105.0,
     )
 

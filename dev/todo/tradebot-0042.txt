@@ -1,0 +1,4 @@
+This is a CRITICAL issue
+The admin is seeing some positions being opened in the Alpaca broker, the old used platform. Please review the code entirely and investigate why Alpaca yet is being used! Update and make sure the but ONLY trades with MT5.
+Update all the unit tests
+Update the documentation

@@ -1,0 +1,19 @@
+The admin saw this logging erros. Solve it:
+{
+(tradebot) D:\MyProjects\trade_bot>python bot.py
+--- Logging error ---
+Traceback (most recent call last):
+  File "C:\Users\ZolfaghH\AppData\Local\miniconda3\envs\tradebot\Lib\logging\__init__.py", line 1163, in emit
+    stream.write(msg + self.terminator)
+  File "C:\Users\ZolfaghH\AppData\Local\miniconda3\envs\tradebot\Lib\encodings\cp1252.py", line 19, in encode
+    return codecs.charmap_encode(input,self.errors,encoding_table)[0]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: 'charmap' codec can't encode character '\U0001f9ea' in position 46: character maps to <undefined>
+Call stack:
+  File "C:\Users\ZolfaghH\AppData\Local\miniconda3\envs\tradebot\Lib\threading.py", line 1032, in _bootstrap
+    self._bootstrap_inner()
+  File "C:\Users\ZolfaghH\AppData\Local\miniconda3\envs\tradebot\Lib\threading.py", line 1075, in _bootstrap_inner
+    self.run()
+  File "C:\Users\ZolfaghH\AppData\Local\miniconda3\envs\tradebot\Lib\threading.py", line 1012, in run
+    self._target(*self._args, **self._kwargs)
+}

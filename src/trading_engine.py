@@ -16,31 +16,29 @@ top-level orchestrator).
 """
 
 import asyncio
-import sys
 import weakref
 import requests
 import pandas as pd
 from datetime import datetime, timedelta, timezone
 
-from alpaca.data.requests import StockBarsRequest
-from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
-from alpaca.data.enums import DataFeed
+from src.mt5_broker import (
+    DataFeed,
+    StockBarsRequest,
+    TimeFrame,
+    TimeFrameUnit,
+    get_trading_enums_module as mt5_get_trading_enums_module,
+    get_trading_requests_module as mt5_get_trading_requests_module,
+)
 
 
 def _get_trading_requests_module():
-    """Return Alpaca's trading requests module via a runtime import."""
-    cached_module = sys.modules.get("alpaca.trading.requests")
-    if cached_module is not None:
-        return cached_module
-    return __import__("alpaca.trading.requests", fromlist=["dummy"])
+    """Return the broker request compatibility namespace."""
+    return mt5_get_trading_requests_module()
 
 
 def _get_trading_enums_module():
-    """Return Alpaca's trading enums module via a runtime import."""
-    cached_module = sys.modules.get("alpaca.trading.enums")
-    if cached_module is not None:
-        return cached_module
-    return __import__("alpaca.trading.enums", fromlist=["dummy"])
+    """Return the broker enum compatibility namespace."""
+    return mt5_get_trading_enums_module()
 
 from src import config_manager
 from src.utilities import coerce_float, escape_telegram_html
@@ -72,12 +70,14 @@ from src.decision_maker import (
     execute_scalp_strategy,
 )
 from src.llm_prompter import get_ai_decision
-from src.alpaca_trader import (
-    ALPACA_STOCK_ENTRY_STOP_GAP,
+from src.mt5_trader import (
+    BROKER_ENTRY_STOP_GAP,
     trading_client,
     data_client,
     cancel_lot_broker_protection,
     get_conservative_protective_base_price,
+    get_default_entry_volume,
+    get_lot_broker_volume,
     lot_has_broker_protection,
     prepare_broker_protective_prices,
     refresh_broker_state,
@@ -88,6 +88,13 @@ from src.alpaca_trader import (
     get_latest_market_price,
     get_order_fill_price,
     get_latest_quote_snapshot,
+    get_open_orders_for_symbol,
+    build_minimal_ledger_from_position,
+    build_minimal_ledger_from_positions,
+    get_lot_position_ticket,
+    get_positions_pnl_snapshot,
+    get_target_position,
+    get_target_positions,
 )
 from src.telegram_interface import (
     send_telegram_error,
@@ -129,14 +136,42 @@ def _get_runtime_state():
     return runtime_state
 
 
-async def _refresh_shared_broker_state(symbol, current_price):
+async def _refresh_shared_broker_state(symbol, current_price, force_broker_ledger=False):
     """Refresh broker state and update the shared in-process ledger in place."""
     runtime_state = _get_runtime_state()
     async with runtime_state["ledger_lock"]:
-        position, refreshed_ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
-            symbol,
-            current_price,
-        )
+        if not force_broker_ledger:
+            position, refreshed_ledger, open_orders, broker_position_snapshot = await refresh_broker_state(
+                symbol,
+                current_price,
+            )
+            shared_ledger = runtime_state["shared_ledger"]
+            shared_ledger.clear()
+            shared_ledger.extend(refreshed_ledger or [])
+            return position, shared_ledger, list(open_orders or []), broker_position_snapshot
+
+        # Force a broker-authoritative ledger: read positions + open orders
+        # directly and build a minimal ledger that mirrors the broker's aggregate
+        # position. This avoids costly per-lot reconstruction and keeps the
+        # in-process ledger aligned with the broker for the current cycle.
+        try:
+            positions = await asyncio.to_thread(trading_client.get_all_positions)
+        except Exception:
+            positions = []
+        target_positions = get_target_positions(positions or [], symbol)
+        position = get_target_position(positions or [], symbol)
+
+        try:
+            open_orders = await asyncio.to_thread(get_open_orders_for_symbol, symbol)
+        except Exception:
+            open_orders = []
+
+        if len(target_positions) > 1:
+            refreshed_ledger = build_minimal_ledger_from_positions(target_positions, current_price)
+        else:
+            refreshed_ledger = build_minimal_ledger_from_position(position, current_price)
+        broker_position_snapshot = get_positions_pnl_snapshot(target_positions, current_price)
+
         shared_ledger = runtime_state["shared_ledger"]
         shared_ledger.clear()
         shared_ledger.extend(refreshed_ledger or [])
@@ -368,7 +403,7 @@ def _evaluate_watchdog_positions(ledger, current_price, atr_value, rule_inputs=N
 
     for lot in ledger:
         lot["current_price"] = round(coerce_float(current_price, 0.0), 4)
-        lot["current_price_source"] = "WATCHDOG_ALPACA_MARK"
+        lot["current_price_source"] = "WATCHDOG_BROKER_MARK"
         lot["last_price_sync_at"] = synced_at
 
         lot_id = str(lot.get("id", "unknown"))
@@ -480,14 +515,25 @@ async def watchdog_loop(app):
                     cancel_result = await cancel_lot_broker_protection(lot)
                     if cancel_result.get("ledger_changed"):
                         await config_manager.save_ledger(shared_ledger)
+                    if cancel_result.get("cancel_pending"):
+                        verbose_lines.append(
+                            f"⏳ Watchdog close deferred for lot {lot_id}; waiting for broker protection to clear."
+                        )
+                        continue
+                    if cancel_result.get("error"):
+                        verbose_lines.append(
+                            f"⚠️ Watchdog close deferred for lot {lot_id}: {cancel_result['error']}"
+                        )
+                        continue
 
                     order = await safe_submit_order(
                         app,
                         _get_trading_requests_module().MarketOrderRequest(
                             symbol=symbol,
-                            qty=get_lot_qty(lot),
+                            qty=get_lot_broker_volume(lot),
                             side=get_exit_order_side(lot),
                             time_in_force=_get_trading_enums_module().TimeInForce.GTC,
+                            position_id=get_lot_position_ticket(lot),
                         ),
                         symbol,
                         current_price,
@@ -502,7 +548,7 @@ async def watchdog_loop(app):
                     fill_price = await get_order_fill_price(order, fallback_price=current_price)
                     if fill_price <= 0:
                         verbose_lines.append(
-                            f"🛑 Watchdog close submitted for lot {lot_id} | awaiting Alpaca fill confirmation."
+                            f"🛑 Watchdog close submitted for lot {lot_id} | awaiting broker fill confirmation."
                         )
                         continue
 
@@ -601,7 +647,7 @@ def _apply_pnl_sanity_guard(decision_context, action_logs, report_reasons):
         return False
 
     warning = pnl_sanity.get("message") or (
-        "PnL sanity check failed; trusting Alpaca aggregate position P&L while the ledger is reconciled."
+        "PnL sanity check failed; trusting broker aggregate position P&L while the ledger is reconciled."
     )
     if warning not in report_reasons:
         report_reasons.append(warning)
@@ -631,6 +677,7 @@ async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
                                   entry_tp=0.0, atr_value=0.0,
                                   roll_date_active=False):
     """Submit one new BUY or SELL entry when the current book can support it."""
+    entry_volume = get_default_entry_volume(config_manager.TARGET_SYMBOL)
     quote_snapshot = await get_latest_quote_snapshot(config_manager.TARGET_SYMBOL)
     broker_base_price = get_conservative_protective_base_price(
         new_trade_action,
@@ -653,7 +700,7 @@ async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
         broker_base_price,
         normalized_entry_sl,
         normalized_entry_tp,
-        minimum_stop_gap=ALPACA_STOCK_ENTRY_STOP_GAP,
+        minimum_stop_gap=BROKER_ENTRY_STOP_GAP,
     )
     normalized_entry_sl = broker_prices["sl"]
     normalized_entry_tp = broker_prices["tp"]
@@ -692,7 +739,7 @@ async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
             app,
             _get_trading_requests_module().MarketOrderRequest(
                 symbol=config_manager.TARGET_SYMBOL,
-                qty=1,
+                qty=entry_volume,
                 side=_get_trading_enums_module().OrderSide.BUY,
                 time_in_force=_get_trading_enums_module().TimeInForce.GTC,
                 order_class=_get_trading_enums_module().OrderClass.BRACKET,
@@ -718,7 +765,7 @@ async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
                 )
         else:
             result["action_logs"].append(
-                "⚠️ New BUY order rejected; broker state reloaded from Alpaca."
+                "⚠️ New BUY order rejected; broker state reloaded from MetaTrader5."
             )
             result["submission_blocked"] = True
         return result
@@ -741,7 +788,7 @@ async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
         app,
         _get_trading_requests_module().MarketOrderRequest(
             symbol=config_manager.TARGET_SYMBOL,
-            qty=1,
+            qty=entry_volume,
             side=_get_trading_enums_module().OrderSide.SELL,
             time_in_force=_get_trading_enums_module().TimeInForce.GTC,
             order_class=_get_trading_enums_module().OrderClass.BRACKET,
@@ -761,7 +808,7 @@ async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
         )
     else:
         result["action_logs"].append(
-            "⚠️ New SELL order rejected; broker state reloaded from Alpaca."
+            "⚠️ New SELL order rejected; broker state reloaded from MetaTrader5."
         )
         result["submission_blocked"] = True
     return result
@@ -773,7 +820,7 @@ async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
 async def _fetch_technical_market_data(app):
     """Fetch 1-minute and 15-minute technical data concurrently.
 
-    The two Alpaca requests are independent, so they are fired at the same
+    The two broker data requests are independent, so they are fired at the same
     time. Once the bars arrive, the CPU-bound indicator formatting work is also
     offloaded with ``asyncio.to_thread`` to keep the event loop responsive.
     """
@@ -804,7 +851,7 @@ async def _fetch_technical_market_data(app):
     )
 
     if isinstance(one_minute_bars, Exception):
-        await send_telegram_error(app, "Alpaca API (Data Fetch)", str(one_minute_bars))
+        await send_telegram_error(app, "MetaTrader5 API (Data Fetch)", str(one_minute_bars))
     elif (one_minute_bars.data and TARGET_SYMBOL in one_minute_bars.data
             and len(one_minute_bars.data[TARGET_SYMBOL]) > 0):
         one_minute_df = _normalize_minute_bar_frame(one_minute_bars.df)
@@ -837,7 +884,7 @@ async def _fetch_technical_market_data(app):
             rule_inputs["htf"] = higher_timeframe_context
 
     # ------------------------------------------------------------------
-    #  Resilient fallback when Alpaca returns too few minute bars
+    #  Resilient fallback when the broker returns too few minute bars
     # ------------------------------------------------------------------
     # Two scenarios happen in the wild and were observed in logs:
     #  - one_minute_bars exists but is too short for TA (e.g. 10/50)
@@ -922,7 +969,7 @@ async def _fetch_technical_market_data(app):
 async def _fetch_sentiment_market_data(app):
     """Fetch headlines and sentiment independently from technical analysis.
 
-    News retrieval runs in parallel with Alpaca market-data work. After the
+    News retrieval runs in parallel with broker market-data work. After the
     headlines arrive, FinBERT and the sentiment LLM providers are gathered
     concurrently inside ``analyze_news_sentiment_async``.
     """
@@ -1108,7 +1155,7 @@ async def trading_loop(app):
             _set_runtime_market_snapshot(price, atr_value, rule_inputs=rule_inputs)
 
             _, ledger, open_orders, broker_position_snapshot = await _refresh_shared_broker_state(
-                TARGET_SYMBOL, price,
+                TARGET_SYMBOL, price, force_broker_ledger=True,
             )
             lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, price)
             order_state = _classify_open_orders(open_orders, ledger)
@@ -1197,9 +1244,10 @@ async def trading_loop(app):
                             app,
                             _get_trading_requests_module().MarketOrderRequest(
                                 symbol=TARGET_SYMBOL,
-                                qty=get_lot_qty(lot),
+                                qty=get_lot_broker_volume(lot),
                                 side=get_exit_order_side(lot),
                                 time_in_force=_get_trading_enums_module().TimeInForce.GTC,
+                                position_id=get_lot_position_ticket(lot),
                             ),
                             TARGET_SYMBOL, lot_mark_price,
                             context="SL/TP Execution",
@@ -1212,10 +1260,10 @@ async def trading_loop(app):
                             realized_details = _get_realized_close_details(lot, fill_price)
                             if realized_details is None:
                                 action_logs.append(
-                                    f"{event} CLOSE lot {lot['id']} submitted | awaiting Alpaca fill confirmation."
+                                    f"{event} CLOSE lot {lot['id']} submitted | awaiting broker fill confirmation."
                                 )
                                 report_reasons.append(
-                                    f"{event} close {lot['id']} submitted | awaiting Alpaca fill confirmation."
+                                    f"{event} close {lot['id']} submitted | awaiting broker fill confirmation."
                                 )
                             else:
                                 realized_profit = realized_details["net_profit_value"]
@@ -1240,7 +1288,7 @@ async def trading_loop(app):
                         else:
                             action_logs.append(
                                 f"⚠️ Close rejected for lot {lot['id']}; "
-                                "broker state reloaded from Alpaca."
+                                "broker state reloaded from MetaTrader5."
                             )
                             submission_blocked = True
                             break
@@ -1284,10 +1332,16 @@ async def trading_loop(app):
                             cancel_result = await cancel_lot_broker_protection(lot)
                             if cancel_result["ledger_changed"]:
                                 await _save_shared_ledger()
-                            if cancel_result.get("error") and not cancel_result["broker_changed"]:
+                            if cancel_result.get("cancel_pending"):
+                                action_logs.append(
+                                    f"⏳ {lot['id']} close deferred: waiting for broker protection to clear."
+                                )
+                                continue
+                            if cancel_result.get("error"):
                                 action_logs.append(
                                     f"⚠️ Broker protection cancel failed for lot {lot['id']}: {cancel_result['error']}"
                                 )
+                                continue
                             reason = lot_snapshot.get("recommended_reason", "Rule-based close")
                             is_profit_lock = lot_snapshot.get("pnl", 0.0) > 0 and (
                                 "profit" in reason.lower()
@@ -1299,9 +1353,10 @@ async def trading_loop(app):
                                 app,
                                 _get_trading_requests_module().MarketOrderRequest(
                                     symbol=TARGET_SYMBOL,
-                                    qty=get_lot_qty(lot),
+                                    qty=get_lot_broker_volume(lot),
                                     side=get_exit_order_side(lot),
                                     time_in_force=_get_trading_enums_module().TimeInForce.GTC,
+                                    position_id=get_lot_position_ticket(lot),
                                 ),
                                 TARGET_SYMBOL, lot_mark_price,
                                 context=context_label,
@@ -1313,10 +1368,10 @@ async def trading_loop(app):
                                 realized_details = _get_realized_close_details(lot, fill_price)
                                 if realized_details is None:
                                     action_logs.append(
-                                        f"{context_label} CLOSE lot {lot['id']} submitted | awaiting Alpaca fill confirmation."
+                                        f"{context_label} CLOSE lot {lot['id']} submitted | awaiting broker fill confirmation."
                                     )
                                     report_reasons.append(
-                                        f"{context_label} close {lot['id']} submitted | awaiting Alpaca fill confirmation."
+                                        f"{context_label} close {lot['id']} submitted | awaiting broker fill confirmation."
                                     )
                                 else:
                                     realized_profit = realized_details["net_profit_value"]
@@ -1342,7 +1397,7 @@ async def trading_loop(app):
                             else:
                                 action_logs.append(
                                     f"⚠️ Rule close rejected for lot {lot['id']}; "
-                                    "broker state reloaded from Alpaca."
+                                    "broker state reloaded from MetaTrader5."
                                 )
                                 submission_blocked = True
                                 break
@@ -1437,11 +1492,11 @@ async def trading_loop(app):
                     "new_trade_decision": "HOLD",
                     "manage_open_positions": {},
                     "reason": (
-                        f"Pending Alpaca order exists for {TARGET_SYMBOL}; "
+                        f"Pending broker order exists for {TARGET_SYMBOL}; "
                         "wait for fill/cancel before any new entry, exit, or reversal."
                     ),
                     "detailed_reasoning": (
-                        f"Pending Alpaca order exists for {TARGET_SYMBOL}, so this cycle cannot submit "
+                        f"Pending broker order exists for {TARGET_SYMBOL}, so this cycle cannot submit "
                         "another entry, exit, or reversal. The bot is holding until the broker state "
                         "settles and fresh position data arrives."
                     ),
@@ -1507,17 +1562,24 @@ async def trading_loop(app):
                             cancel_result = await cancel_lot_broker_protection(lot)
                             if cancel_result["ledger_changed"]:
                                 await _save_shared_ledger()
-                            if cancel_result.get("error") and not cancel_result["broker_changed"]:
+                            if cancel_result.get("cancel_pending"):
+                                action_logs.append(
+                                    f"⏳ AI close deferred for {lot_id}: waiting for broker protection to clear."
+                                )
+                                continue
+                            if cancel_result.get("error"):
                                 action_logs.append(
                                     f"⚠️ Broker protection cancel failed for lot {lot_id}: {cancel_result['error']}"
                                 )
+                                continue
                             order = await safe_submit_order(
                                 app,
                                 _get_trading_requests_module().MarketOrderRequest(
                                     symbol=TARGET_SYMBOL,
-                                    qty=get_lot_qty(lot),
+                                    qty=get_lot_broker_volume(lot),
                                     side=get_exit_order_side(lot),
                                     time_in_force=_get_trading_enums_module().TimeInForce.GTC,
+                                    position_id=get_lot_position_ticket(lot),
                                 ),
                                 TARGET_SYMBOL, lot_mark_price,
                                 context="AI Close",
@@ -1529,10 +1591,10 @@ async def trading_loop(app):
                                 realized_details = _get_realized_close_details(lot, fill_price)
                                 if realized_details is None:
                                     action_logs.append(
-                                        f"AI CLOSE lot {lot_id} submitted | awaiting Alpaca fill confirmation."
+                                        f"AI CLOSE lot {lot_id} submitted | awaiting broker fill confirmation."
                                     )
                                     report_reasons.append(
-                                        f"AI close {lot_id} submitted | awaiting Alpaca fill confirmation."
+                                        f"AI close {lot_id} submitted | awaiting broker fill confirmation."
                                     )
                                 else:
                                     realized_profit = realized_details["net_profit_value"]
@@ -1558,7 +1620,7 @@ async def trading_loop(app):
                             else:
                                 action_logs.append(
                                     f"⚠️ AI close rejected for {lot_id}; "
-                                    "broker state reloaded from Alpaca."
+                                    "broker state reloaded from MetaTrader5."
                                 )
                                 submission_blocked = True
                                 break
@@ -1742,7 +1804,7 @@ async def trading_loop(app):
                             market_price=lot_pnl_snapshot.get('market_price', latest_summary_price),
                             sl=lot.get('sl', 0.0),
                             tp=lot.get('tp', 0.0),
-                            price_label="Alpaca Px",
+                            price_label="Broker Px",
                             pnl_label="Per-LOT Unrealized P&L",
                             note=(
                                 f"EntryFill: ${coerce_float(lot_pnl_snapshot.get('entry_price', 0.0), 0.0):.2f}"

@@ -1,5 +1,5 @@
 """
-bot.py — Lightweight entry point for the USO oil trading bot.
+bot.py — Lightweight entry point for the MT5 oil trading bot.
 
 This file initialises the Telegram application (or a headless fallback),
 wires up command handlers, and starts the async trading services.
@@ -11,8 +11,10 @@ import os
 import socket
 import asyncio
 
+from src import config_manager
 from src.logger import logger
 from src.llm_prompter import warmup_llm_model
+from src.mt5_broker import get_live_oil_market_snapshot
 from src.sentiment_analyzer import initialize_finbert
 from src.telegram_interface import (
     post_init,
@@ -20,10 +22,30 @@ from src.telegram_interface import (
     cmd_setllm, cmd_setmax, cmd_setfreq, cmd_setresfreq, cmd_setwdfreq,
     cmd_verbose, cmd_superverbose,
 )
+from src.telegram_interface import cmd_test
+from src.test_runner import schedule_periodic_test_runner
 from src.trading_engine import trading_loop, watchdog_loop
 
 
 if __name__ == "__main__":
+
+    def log_startup_context(mode_label: str):
+        try:
+            oil_snapshot = get_live_oil_market_snapshot()
+        except Exception as exc:
+            logger.warning(f"Startup oil-session snapshot failed: {exc}")
+            oil_snapshot = {}
+
+        logger.info(
+            "TradeBot startup | mode=%s | base_dir=%s | target_symbol=%s | timezone=%s | broker_symbol=%s | market=%s | active_markets=%s",
+            mode_label,
+            config_manager.BASE_DIR,
+            config_manager.TARGET_SYMBOL,
+            config_manager.TRADING_TIMEZONE,
+            oil_snapshot.get("broker_symbol") or "UNKNOWN",
+            oil_snapshot.get("selected_market") or "UNKNOWN",
+            ",".join(oil_snapshot.get("active_markets") or []) or "NONE",
+        )
 
     def is_telegram_reachable(timeout_seconds: int = 3) -> bool:
         host = os.getenv('TELEGRAM_API_HOST', 'api.telegram.org')
@@ -39,6 +61,7 @@ if __name__ == "__main__":
         try:
             from telegram.ext import Application, CommandHandler
 
+            log_startup_context("telegram")
             app = Application.builder().token(TELE_TOKEN).post_init(post_init).build()
             app.add_handler(CommandHandler("help", cmd_help))
             app.add_handler(CommandHandler("start", cmd_start))
@@ -52,6 +75,7 @@ if __name__ == "__main__":
             app.add_handler(CommandHandler("wdfreq", cmd_setwdfreq))
             app.add_handler(CommandHandler("verbose", cmd_verbose))
             app.add_handler(CommandHandler("superverbose", cmd_superverbose))
+            app.add_handler(CommandHandler("test", cmd_test))
             app.run_polling()
         except Exception:
             logger.exception(
@@ -66,6 +90,7 @@ if __name__ == "__main__":
             "Telegram token missing or Telegram host unreachable; "
             "starting headless mode."
         )
+        log_startup_context("headless")
         print(
             "Telegram token missing or Telegram host unreachable; "
             "starting headless mode (no Telegram)."
@@ -93,6 +118,11 @@ if __name__ == "__main__":
                 asyncio.create_task(asyncio.to_thread(initialize_finbert))
                 asyncio.create_task(warmup_llm_model())
                 asyncio.create_task(watchdog_loop(app_obj))
+                # Start periodic test runner in headless mode as well
+                try:
+                    asyncio.create_task(schedule_periodic_test_runner(app_obj, interval_seconds=1800))
+                except Exception:
+                    pass
             except Exception:
                 pass
             await trading_loop(app_obj)

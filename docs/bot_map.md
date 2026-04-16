@@ -18,7 +18,7 @@ Core orchestration
     `_fetch_sentiment_market_data`).
   - Build the cycle `decision_context` and invoke `route_trade_decision`.
   - Enforce deterministic rules and submit BUY/SELL/CLOSE orders via
-    `alpaca_trader.safe_submit_order`.
+    `mt5_trader.safe_submit_order`.
   - Persist reports and schedule super-verbose diagnostics.
   - Run a parallel `watchdog_loop` that keeps tightening profitable stops and
     fires immediate SL closes while the main cycle may be blocked on LLM work.
@@ -39,11 +39,13 @@ Core orchestration
 - `llm_prompter.py`: build structured prompts, call the selected LLM provider,
   parse and sanitise JSON responses (robust repair heuristics included).
 
-- `alpaca_trader.py`: Alpaca SDK wrappers — submit orders, fetch bars/quotes,
-  sync the local ledger with broker positions, keep per-lot bracket/OCO
-  protection aligned with the ledger, check symbol shortability, and force the
-  ledger cost basis back into line with Alpaca's aggregate position snapshot on
-  every broker refresh.
+- `mt5_broker.py`: low-level MetaTrader5 adapter — exposes compatibility
+  request/enums/client objects, resolves broker symbols, normalizes MT5 data,
+  and translates market/protection requests into MT5 API calls.
+
+- `mt5_trader.py`: broker facade built on top of `mt5_broker` for order
+  submission, quotes/bars, ledger reconciliation, protection sync, and broker
+  cost-basis alignment.
 
 - `telegram_interface.py`: Telegram handlers, reporting, and error notices.
 
@@ -61,13 +63,14 @@ Decision & execution flow (high level)
   per-lot snapshot does not explicitly recommend `CLOSE`. This allows AI or
   manual reconciliation actions to clean up migrated or externally-created
   positions.
-6. Orders are submitted through `alpaca_trader.safe_submit_order`; fresh
-  entries now use Alpaca bracket orders, while existing lots are synchronized
-  to broker-side OCO/bracket protection each cycle.
+6. Orders are submitted through `mt5_trader.safe_submit_order`; fresh
+  entries are sent to MT5 as market orders with inline SL/TP, while existing
+  lots are synchronized to broker-side position protection each cycle. Close
+  submissions now carry the lot's explicit MT5 position ticket when available.
 7. The trading loop treats standing protective exit legs as non-blocking,
   cancels them before discretionary closes, and re-syncs the local ledger with
-  Alpaca after fills, replacements, or rejections.
-8. In parallel, the watchdog loop polls Alpaca's latest price at a much higher
+  the broker after fills, replacements, or rejections.
+8. In parallel, the watchdog loop polls the latest broker price at a much higher
   cadence, manages profitable local stops, and persists emergency stop-based
   closes through the same shared in-process ledger state. When a long lot is
   up at least `$0.08` and the watchdog's fast technical tendency is not bullish,
@@ -80,10 +83,13 @@ Decision & execution flow (high level)
 
 Key runtime features and safety guards
 - Market-data resiliency: `trading_engine` caches the last successful
-  1-minute DataFrame and computed `rule_inputs`/`tech`. When Alpaca returns
+  1-minute DataFrame and computed `rule_inputs`/`tech`. When the broker returns
   too few minute bars, the engine will reuse cached inputs; if no cache
   exists it builds a conservative fallback `rule_inputs` from the latest
   market price so the loop never stalls.
+- Symbol mapping: the bot reasons about a logical oil symbol
+  (`TARGET_SYMBOL`, default `OIL`), while live MT5 requests are routed to the
+  active WTI or Brent broker symbol for the current Lisbon session window.
 - Shorting gates: configuration includes a runtime toggle `enable_shorts`
   (in `config_manager.bot_state`) and static flags (`ENABLE_SHORTS`,
   `ENABLE_SHORTS_ON_STRONG_SELL`). By default the bot runs long-only
@@ -99,20 +105,33 @@ Key runtime features and safety guards
 - Broker protection sync: each lot now carries broker-order metadata so the
   engine can replace TP/SL legs in place without confusing them for pending
   manual orders.
+- Broker position sync: in MT5 hedging mode the bot no longer collapses
+  same-symbol exposure to the first returned position. It now rebuilds one lot
+  per live broker ticket and keeps an aggregate broker snapshot alongside that
+  per-ticket ledger.
 - Broker-authoritative ledger totals: every broker refresh re-syncs the shared
-  ledger from Alpaca and applies any residual aggregate cost-basis delta back
+  ledger from the broker and applies any residual aggregate cost-basis delta back
   into the newest reconcilable lot. This prevents repeating few-cent P&L sanity
   mismatches from a stale local ledger.
 - Logging & test isolation: `src/logger.configure_file_logging` lets tests
   rebind file handlers so test-generated errors do not pollute workspace logs.
+
+- Automated sanity checks: the application schedules a periodic test runner
+  which runs the full unit-test suite every 30 minutes and reports a concise
+  summary to the admin via Telegram. The report includes the numbers of
+  passed/failed/errored tests and lists only the names of failed/error tests
+  in the Telegram message; the same summary is also written to the
+  `logs/system.log` file. An admin can also invoke the same check on-demand
+  with the `/test` command.
 
 Recommended mental model
 - `trading_engine` = conductor
 - `technical_analysis` + `sentiment_analyzer` = sensors
 - `decision_maker` = deterministic rulebook / safety layer
 - `llm_prompter` = optional advisory engine
-- `alpaca_trader` = actuators (submit orders, reconcile ledger)
+- `mt5_trader` = broker facade (submit orders, reconcile ledger)
+- `mt5_broker` = MetaTrader5 transport and normalization layer
 
 Notes
-- The repository is single-symbol by default (`USO`) but modules are written
-  to be easily adapted to multi-symbol operation with modest changes.
+- The repository is single-strategy by default around one logical oil symbol
+  (`OIL`), with broker-side routing across WTI and Brent sessions.

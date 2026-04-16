@@ -1,0 +1,24 @@
+In this ticket, several issue must be solved:
+1- In the logs, the admin is seeing these messages:
+{
+2026-04-16 13:18:19,291 - WARNING - [TradeBot] - Adjusted the most recent ledger lot entry by the broker aggregate cost-basis delta so cycle-level P&L totals stay broker-authoritative.
+2026-04-16 13:18:19,573 - WARNING - [TradeBot] - Adjusted the most recent ledger lot entry by the broker aggregate cost-basis delta so cycle-level P&L totals stay broker-authoritative.
+2026-04-16 13:18:35,154 - WARNING - [TradeBot] - Adjusted the most recent ledger lot entry by the broker aggregate cost-basis delta so cycle-level P&L totals stay broker-authoritative.
+2026-04-16 13:18:51,414 - WARNING - [TradeBot] - Adjusted the most recent ledger lot entry by the broker aggregate cost-basis delta so cycle-level P&L totals stay broker-authoritative.
+2026-04-16 13:20:17,253 - WARNING - [TradeBot] - Adjusted the most recent ledger lot entry by the broker aggregate cost-basis delta so cycle-level P&L totals stay broker-authoritative.
+2026-04-16 13:20:22,928 - WARNING - [TradeBot] - PnL sanity check FAILED: lot sum $-0.03 vs broker $-0.00 (diff -0.03, abs $0.03 > tol $0.02) using BROKER_POSITION_CURRENT_PRICE @ $91.5740. Trusting broker aggregate position P&L for totals while the lot ledger is reconciled.
+2026-04-16 13:20:52,649 - WARNING - [TradeBot] - Adjusted the most recent ledger lot entry by the broker aggregate cost-basis delta so cycle-level P&L totals stay broker-authoritative.
+2026-04-16 13:20:58,604 - WARNING - [TradeBot] - PnL sanity check FAILED: lot sum $-0.02 vs broker $-0.00 (diff -0.02, abs $0.02 > tol $0.02) using BROKER_POSITION_CURRENT_PRICE @ $91.6340. Trusting broker aggregate position P&L for totals while the lot ledger is reconciled.
+2026-04-16 13:21:16,964 - WARNING - [TradeBot] - PnL sanity check FAILED: lot sum $-0.03 vs broker $-0.00 (diff -0.03, abs $0.03 > tol $0.02) using BROKER_POSITION_CURRENT_PRICE @ $91.6240. Trusting broker aggregate position P&L for totals while the lot ledger is reconciled.
+}
+In every loop, either by watchdog or main loop, the ledger should be directly updated according to broker. So, mismatch doesn't make sense. In the beginning of either of the loops, for each open position, fetch the data from the broker and update the ledger. Be careful to avoid race between the main loop and the watchdog.
+
+2- The orders are being closed by watchdog while they are in the loss zone. 
+a- make sure the loss zone and the profit zone are correctly defined based on the opening price of an order (position)
+b- profit zone is the zone where is the lot is closed, at least +8 cents is gained. Note that the opening price and the closing price are different. So, to calculate the profit or loss zone, fetch the price which will be charged for closing!
+c- for the orders (positions, lots) in the loss zone, the watchdog must do nothing. Only updates the local ledger for that order.
+d- for BUY orders in the profit zone, the watchdog must evaluate the market based on indicators. If the indicators indicate a bullish trend, the positions should stay open, while its SL must be increased slightly to guarantee the profit. If the trend is bearish, the position should be closed immediately.
+
+d- for SELL orders in the profit zone, the watchdog must evaluate the market based on indicators. If the indicators indicate a bullish trend, the positions should be closed immediately. If the trend is bearish, the position should stay open while its SL must be decreased slightly to guarantee the profit.
+
+3- In the logs, the WARNING, INFO, and ERROR words should be in brackets []. Do the same for the time and date, inside brackets like: [2026-04-16 13:18:19,291] - [WARNING] .....

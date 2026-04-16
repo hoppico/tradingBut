@@ -295,7 +295,7 @@ def compute_technical_signals(df):
         )
         macd_momentum = "Strengthening" if abs(macd_hist) > abs(prev_macd_hist) else "Weakening"
 
-        # VWAP — institutional reference level for oil ETF
+        # VWAP — institutional reference level for the oil market session
         vwap_val = compute_vwap_value(df)
         vwap_status = "N/A"
         if vwap_val is not None:
@@ -461,7 +461,7 @@ def build_market_rule_inputs(df):
             rsi_divergence_flag = True
             rsi_divergence_direction = "BULLISH"
 
-        # VWAP — institutional reference for oil ETF
+        # VWAP — institutional reference for the oil market session
         vwap_val = compute_vwap_value(df)
 
         # OBV slope over last 10 bars

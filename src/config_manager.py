@@ -34,7 +34,8 @@ load_dotenv()
 #  Directory layout
 # ------------------------------------------------------------------ #
 
-BASE_DIR = os.path.expanduser("~/trade_bot")
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
+BASE_DIR = os.path.abspath(os.getenv('TRADEBOT_BASE_DIR', PROJECT_ROOT))
 os.makedirs(f"{BASE_DIR}/logs", exist_ok=True)
 os.makedirs(f"{BASE_DIR}/report", exist_ok=True)
 os.makedirs(f"{BASE_DIR}/superverbose", exist_ok=True)
@@ -42,11 +43,36 @@ os.makedirs(f"{BASE_DIR}/superverbose", exist_ok=True)
 CONFIG_PATH = f"{BASE_DIR}/config.json"
 LEDGER_PATH = f"{BASE_DIR}/ledger.json"
 
+
+def _parse_env_list(raw_value, fallback_csv):
+    """Return a tuple of unique comma-separated values from the environment."""
+    source_text = raw_value if raw_value is not None else fallback_csv
+    values = []
+    for item in str(source_text or "").split(","):
+        normalized = item.strip()
+        if normalized and normalized not in values:
+            values.append(normalized)
+    return tuple(values)
+
 # ------------------------------------------------------------------ #
 #  Target instrument
 # ------------------------------------------------------------------ #
 
-TARGET_SYMBOL = "USO"
+DEFAULT_LOGICAL_SYMBOL = 'OIL'
+TRADING_TIMEZONE = os.getenv('TRADING_TIMEZONE', 'Europe/Lisbon')
+TARGET_SYMBOL = os.getenv('TARGET_SYMBOL', DEFAULT_LOGICAL_SYMBOL)
+MT5_PRIMARY_MARKET = (os.getenv('MT5_PRIMARY_MARKET', 'WTI') or 'WTI').strip().upper()
+MT5_WTI_SYMBOL = os.getenv('MT5_WTI_SYMBOL', os.getenv('MT5_SYMBOL', 'USOUSD'))
+MT5_BRENT_SYMBOL = os.getenv('MT5_BRENT_SYMBOL', 'UKOUSD')
+MT5_WTI_SYMBOLS = _parse_env_list(
+    os.getenv('MT5_WTI_SYMBOLS'),
+    f"{MT5_WTI_SYMBOL},USOUSD,USOIL,XTIUSD,WTI,WTIUSD,CL",
+)
+MT5_BRENT_SYMBOLS = _parse_env_list(
+    os.getenv('MT5_BRENT_SYMBOLS'),
+    f"{MT5_BRENT_SYMBOL},UKOUSD,UKOIL,BCOUSD,BRENT,BRN",
+)
+BROKER_SYMBOL = MT5_WTI_SYMBOL
 FINNHUB_KEY = os.getenv('FINNHUB_API_KEY')
 
 # ------------------------------------------------------------------ #
@@ -63,11 +89,8 @@ DEFAULT_CONFIG = {
     "is_trading": True,
     "is_paused": False,
     # Runtime toggle: allow the bot to open new short entries when True.
-    # Default True to permit short-capable strategies; individual
-    # deployments may flip this to False in config.json.
-    # Runtime toggle: allow the bot to open new short entries when True.
     # Default: False because some deployments and brokers do not support
-    # shorting the target instrument (USO). Change this to True in
+    # shorting the active crude-oil market symbol. Change this to True in
     # `config.json` only if your broker and strategy explicitly support shorts.
     "enable_shorts": False,
     "llm_engine": "local"
@@ -90,14 +113,14 @@ MIN_PROFIT_PCT_TO_TAKE = 0.25
 # Minimum gross-profit buffer (percent of entry price × qty) required
 # in addition to estimated regulatory fees before allowing discretionary
 # profit-taking. Increased from 0.08% to 0.25% to be more conservative
-# and ensure exits cover fees and slippage in typical USO microstructure.
+# and ensure exits cover fees and slippage in typical crude-oil microstructure.
 MIN_NET_PROFIT_BUFFER_PCT = 0.25
 MIN_NET_PROFIT_BUFFER_PER_SHARE = 0.05
 SEC_FEE_RATE = 0.0000278
 FINRA_TAF_PER_SHARE = 0.000166
 FINRA_TAF_MAX = 8.30
 MARKET_DATA_BAR_LIMIT = 200
-VWAP_SESSION_TIMEZONE = "America/New_York"
+VWAP_SESSION_TIMEZONE = TRADING_TIMEZONE
 
 # ------------------------------------------------------------------ #
 #  Feature toggles (runtime flags that enable optional behaviors)
@@ -107,7 +130,7 @@ VWAP_SESSION_TIMEZONE = "America/New_York"
 ALLOW_STRONG_BUY_OVERRIDE_HARD_BLOCKS = False
 
 # When True, permit opening new short entries when the SIGNAL SCORECARD
-# is `STRONG SELL` and Alpaca reports the target symbol as borrowable.
+# is `STRONG SELL` and the broker reports the active oil symbol as borrowable.
 # Default: False (most strategies remain long-only unless explicitly enabled).
 ENABLE_SHORTS_ON_STRONG_SELL = False
 
@@ -218,6 +241,7 @@ def load_ledger():
         for lot in ledger:
             lot.setdefault("side", "BUY")
             lot.setdefault("qty", 1)
+            lot.setdefault("broker_volume", coerce_float(lot.get("qty", 1), 1.0))
             entry_price = coerce_float(
                 lot.get("entry_fill_price", lot.get("entry", 0.0)),
                 0.0,
@@ -226,6 +250,15 @@ def load_ledger():
                 lot["entry"] = entry_price
             lot.setdefault("entry_fill_price", entry_price)
             lot.setdefault("entry_order_id", None)
+            if "broker_position_ticket" not in lot:
+                # Older ledgers only stored the synthetic entry id; recover the
+                # broker ticket so close requests can stay position-specific.
+                entry_order_id = str(lot.get("entry_order_id", "") or "").strip()
+                ticket_text = entry_order_id.split(":", 1)[1] if ":" in entry_order_id else ""
+                try:
+                    lot["broker_position_ticket"] = int(float(ticket_text)) if ticket_text else None
+                except Exception:
+                    lot["broker_position_ticket"] = None
             if "entry_price_source" not in lot:
                 if lot.get("entry_order_id"):
                     lot["entry_price_source"] = "ORDER_FILL"

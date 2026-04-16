@@ -11,7 +11,8 @@ Each module has a single responsibility:
 - sentiment_analyzer:  FinBERT pipeline, local-news LLM analysis, sentiment score parsing.
 - decision_maker:      Core trading rules — lot management, signal scorecard, entry filters.
 - llm_prompter:        LLM prompt building, AI response JSON extraction / sanitisation.
-- alpaca_trader:       Alpaca SDK wrappers — order submission, position sync, broker state.
+- mt5_broker:          MetaTrader5 adapter — request compatibility, symbol mapping, data transport.
+- mt5_trader:          MT5 trading facade — order submission, position sync, broker state.
 - telegram_interface:  Telegram bot commands & error messaging.
 - trading_engine:      Main async trading loop and market-data orchestration.
 """
