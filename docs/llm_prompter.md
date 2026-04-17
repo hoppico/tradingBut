@@ -70,6 +70,12 @@ Important notes
   `short_entries_available` fields from the cycle snapshot. Parsed SELL
   recommendations are still downgraded to `HOLD` when shorting is disabled by
   configuration before enforcement runs.
+  - The LLM is explicitly instructed that it may recommend opening a BUY
+    even when there are existing SELL lots currently in the loss zone
+    (and vice versa) provided the cycle snapshot indicates capacity is
+    available (`at_or_over_capacity` is False). Deterministic enforcement
+    will only block fresh opposite-side or same-side layering when the bot
+    is at/over capacity.
 - The prompt now explicitly treats volatile scalp advisories as deterministic,
   side-aware context. A SELL scalp advisory is valid only when short entries
   are available and the same-side deterministic entry snapshot agrees.

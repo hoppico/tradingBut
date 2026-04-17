@@ -1858,14 +1858,21 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
     # Allow exceptions to the loss-zone buy-block when either the overall
     # SIGNAL SCORECARD is STRONG BUY (existing behaviour) OR the scalp
     # execution flow explicitly signals a BUY (e.g. SCALP_FAST_PATH or
-    # SCALP_LLM_ASSISTED).
+    # SCALP_LLM_ASSISTED). Only block BUY when the bot is also at/over
+    # capacity — otherwise allow fresh entries despite existing loss-zone lots
+    # as requested in tradebot-0034.
     scalp_override = str(payload.get("execution_mode", "")).upper().startswith("SCALP")
-    if buy_layering_blocked and not (overall == "STRONG BUY" or scalp_override) and (authoritative_buy_bias or payload.get("new_trade_decision") == "BUY"):
+    if (
+        buy_layering_blocked
+        and not (overall == "STRONG BUY" or scalp_override)
+        and (authoritative_buy_bias or payload.get("new_trade_decision") == "BUY")
+        and entry_rule_snapshot.get("at_or_over_capacity", False)
+    ):
         payload["new_trade_decision"] = "HOLD"
         reason_notes.append(
             "BUY→HOLD: open loss-zone lots present ("
             + ", ".join(loss_zone_open_lots)
-            + "); do not add fresh longs while existing entries are underwater."
+            + "); capacity exhausted — do not add fresh longs while existing entries are underwater."
         )
         buy_blocked_by_loss_zone = True
     if authoritative_buy_bias and not buy_blocked_by_loss_zone:
@@ -1914,12 +1921,20 @@ def enforce_ai_trade_decision(ai_payload, entry_rule_snapshot, ledger=None,
             or entry_rule_snapshot.get("reversal_sell_setup", False)
         )
         sell_layering_blocked = bool(loss_zone_open_lots)
-        if sell_layering_blocked and overall != "STRONG SELL" and (authoritative_sell_bias or payload.get("new_trade_decision") == "SELL"):
+        # Symmetric behaviour to BUY: only block fresh shorts when loss-zone
+        # lots exist and the bot is at/over capacity. Allow fresh shorts when
+        # capacity is available (unless STRONG SELL or scalp override applies).
+        if (
+            sell_layering_blocked
+            and overall != "STRONG SELL"
+            and (authoritative_sell_bias or payload.get("new_trade_decision") == "SELL")
+            and entry_rule_snapshot.get("at_or_over_capacity", False)
+        ):
             payload["new_trade_decision"] = "HOLD"
             reason_notes.append(
                 "SELL→HOLD: open loss-zone lots present ("
                 + ", ".join(loss_zone_open_lots)
-                + "); do not add fresh shorts while existing entries are underwater."
+                + "); capacity exhausted — do not add fresh shorts while existing entries are underwater."
             )
         elif authoritative_sell_bias:
             if entry_rule_snapshot.get("sell_hard_blocked", False):

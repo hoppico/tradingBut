@@ -1,0 +1,36 @@
+tradebot-0034 - Allow fresh entries despite loss-zone when capacity available
+
+Original ticket:
+There is no obligation to avoid opening a new position when there are other orders on the loss zone, if the total number of orders are below the maximum open allowed lots.
+Also, the bot can open BUY order, while there is/are sell orders, and vice versa. Please mention these in the main LLM rules.
+Update the unit tests
+Update documentations.
+
+Changelog:
+- Modified deterministic enforcement in `src/decision_maker.py`:
+  - Adjusted loss-zone layering logic so that fresh BUY/SELL entries are only blocked
+    when there are loss-zone lots AND the cycle snapshot indicates the bot is
+    at/over capacity (`at_or_over_capacity=True`). Strong BUY/STRONG SELL and
+    scalp execution still override the layering block as before.
+  - Added explanatory comments describing the behaviour (tradebot-0034).
+- Updated unit tests `unittests/test_ledger_math.py`:
+  - `test_open_loss_zone_lot_blocks_new_buy_layering` now asserts the blocking
+    occurs only when `at_or_over_capacity=True`.
+  - Added `test_open_loss_zone_allows_new_buy_when_capacity_available` to verify
+    entries are allowed when capacity remains available.
+- Updated documentation:
+  - `docs/llm_prompter.md`: added prompt guidance to allow opposite-side or
+    same-side fresh entries when capacity is available; enforcement blocks only
+    when capacity is exhausted.
+  - `docs/bot_map.md`: noted the change in the LLM prompt and deterministic
+    enforcement behaviour.
+- Ran full unit test suite: `363 passed` (local run, 2026-04-17).
+
+Notes / Follow-ups:
+- The change is narrow and unit-tested. No additional runtime configuration is
+  required. If you want a stricter policy (e.g., never open opposite-side
+  entries while any loss-zone lots exist), create a follow-up ticket
+  (tradebot-00XX) to implement that stricter gating.
+
+Verified-by: automated test run and code review
+Date: 2026-04-17

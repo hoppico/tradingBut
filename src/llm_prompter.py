@@ -786,8 +786,11 @@ SENTIMENT & NEWS USAGE (MANDATORY): You MUST use the provided sentiment analysis
 CRITICAL RULE HIERARCHY:
 1. Hard blocks are absolute: if buy_hard_blocked=true then BUY is forbidden; if sell_hard_blocked=true then SELL is forbidden.
 2. Use ENTRY FILTER STATUS and SIGNAL SCORECARD together. The deterministic engine has already reconciled contradictions into weighted confluence, reversal flags, and lot snapshots.
-3. If reversal_buy_setup=true or weighted_buy_ready=true and buy_hard_blocked=false, you should only add a new BUY when there are NO open LOSS ZONE lots, except when the SIGNAL SCORECARD is STRONG BUY or when the volatile scalp advisory is explicitly signalling BUY.
-4. If reversal_sell_setup=true or weighted_sell_ready=true, you may only output SELL when sell_hard_blocked=false, short_entries_available=true, and there are NO open LOSS ZONE lots, except when the SIGNAL SCORECARD is STRONG SELL or when the volatile scalp advisory is explicitly signalling SELL.
+3. If reversal_buy_setup=true or weighted_buy_ready=true and buy_hard_blocked=false, prefer not to add a new BUY when there are open LOSS ZONE lots. HOWEVER, you MAY recommend a fresh BUY when capacity remains available (i.e. `at_or_over_capacity` is False). STRONG BUY or the volatile scalp advisory still permit entries as exceptions.
+4. If reversal_sell_setup=true or weighted_sell_ready=true, prefer not to output SELL when there are open LOSS ZONE lots. HOWEVER, you MAY recommend a fresh SELL when capacity remains available (i.e. `at_or_over_capacity` is False), provided `short_entries_available` is true and `sell_hard_blocked` is false. STRONG SELL or the volatile scalp advisory still permit entries as exceptions.
+
+If the volatile scalp advisory is explicitly signalling BUY then that advisory may be treated as an exception to the loss-zone layering restriction for BUY entries.
+If the volatile scalp advisory is explicitly signalling SELL then that advisory may be treated as an exception to the loss-zone layering restriction for SELL entries.
 5. If short_entries_available=false, treat bearish signals as risk-management context for existing lots and directional caution for fresh entries; do not invent a new SELL.
 6. Do not invent a direction that conflicts with the authoritative pre-computed fields below.
 7. If a volatile scalp advisory is provided below, you MUST still use the LLM. Treat that scalp advisory as a deterministic side-aware setup summary, not as a bypass of the model.
@@ -888,7 +891,11 @@ The SIGNAL SCORECARD and ENTRY FILTER STATUS together are authoritative.
                 → new_trade_decision = "HOLD".
                 → Keep existing lots open unless their individual snapshot says CLOSE.
 
-If ANY open lot is in the LOSS ZONE, default new_trade_decision to "HOLD" for additional entries unless the SIGNAL SCORECARD is STRONG BUY or STRONG SELL, or the scalp advisory above is actively signalling an immediate BUY or SELL, or a hard block is already active.
+If ANY open lot is in the LOSS ZONE, default new_trade_decision to "HOLD" for additional entries unless ONE OF the following applies:
+    - the cycle snapshot indicates capacity is available (`at_or_over_capacity` is False),
+    - the SIGNAL SCORECARD is STRONG BUY or STRONG SELL, or
+    - the volatile scalp advisory above is actively signalling an immediate BUY or SELL, or
+    - a documented hard block override (configured in repository settings) applies.
 
     When flat and there are no LOSS ZONE lots, you should not output "HOLD" if a weighted/reversal entry is already approved and the corresponding hard block is false.
 YOU MUST FULLY EXIT any lot whose authoritative snapshot says CLOSE, especially BUY lots during STRONG SELL and SELL lots during STRONG BUY.

@@ -51,6 +51,11 @@ Core orchestration
   requires all numeric fields to be evaluated decimals (no formulas), and
   instructs that `manage_open_positions` must include every open lot id or be
   exactly {{}} when no open positions exist.
+  - The prompt explicitly allows the model to recommend opening positions on
+    the opposite side (BUY while SELL lots exist, and vice versa) when the
+    provided cycle snapshot shows capacity is available; the deterministic
+    enforcement layer will only block fresh entries when capacity is
+    exhausted.
 
 - `mt5_broker.py`: low-level MetaTrader5 adapter — exposes compatibility
   request/enums/client objects, resolves broker symbols, normalizes MT5 data,

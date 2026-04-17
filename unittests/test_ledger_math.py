@@ -1462,7 +1462,7 @@ class TestEnforceAiTradeDecision:
 
         result = decision_maker.enforce_ai_trade_decision(
             payload,
-            self._entry_snapshot(weighted_buy_ready=True, reversal_buy_setup=True),
+            self._entry_snapshot(weighted_buy_ready=True, reversal_buy_setup=True, at_or_over_capacity=True),
             [lot],
             self._score_state("BUY"),
             lot_management_snapshots={
@@ -1476,6 +1476,34 @@ class TestEnforceAiTradeDecision:
 
         assert result["new_trade_decision"] == "HOLD"
         assert "loss-zone lots present" in result["reason"]
+
+    def test_open_loss_zone_allows_new_buy_when_capacity_available(self):
+        # If capacity is available (not at/over max positions), open entries
+        # should not be blocked solely because other lots are in the loss zone
+        lot = _lot(lot_id="lot1", side="BUY")
+        payload = {
+            "new_trade_decision": "HOLD",
+            "manage_open_positions": {
+                "lot1": {"action": "HOLD", "sl": lot["sl"], "tp": lot["tp"]},
+            },
+            "reason": "Model stayed cautious.",
+        }
+
+        result = decision_maker.enforce_ai_trade_decision(
+            payload,
+            self._entry_snapshot(weighted_buy_ready=True, reversal_buy_setup=True, at_or_over_capacity=False),
+            [lot],
+            self._score_state("BUY"),
+            lot_management_snapshots={
+                "lot1": {
+                    "recommended_action": "HOLD",
+                    "loss_zone": True,
+                    "catastrophic_loss_close_allowed": False,
+                },
+            },
+        )
+
+        assert result["new_trade_decision"] == "BUY"
 
     def test_open_loss_zone_allows_new_sell_on_strong_sell_when_shortable(self, monkeypatch):
         # When the scorecard is STRONG SELL and shorts are enabled for the

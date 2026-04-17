@@ -1,0 +1,2 @@
+rewrite the prompt for sentiment analysis in a professional way that the 0xroyce/plutus:latest model return a clear picture of market trend. Also, it should return a percentage of being bullish and bearish.
+Search in the internet and find out how to prompt 0xroyce/plutus:latest model to respond smarter. Tune the sentiment analyzer prompt based on that
