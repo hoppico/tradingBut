@@ -837,6 +837,7 @@ def _evaluate_watchdog_positions(ledger, current_price, atr_value, rule_inputs=N
                     open_profit_value,
                 )
                 if trailing_profit_sl is not None and _classify_watchdog_sl_update(lot, trailing_profit_sl):
+                    # Apply tightened stop-loss
                     lot["sl"] = round(trailing_profit_sl, 4)
                     result["ledger_changed"] = True
                     result["updated_lot_ids"].append(lot_id)
@@ -844,6 +845,53 @@ def _evaluate_watchdog_positions(ledger, current_price, atr_value, rule_inputs=N
                         f"🔒 Watchdog locked {lot_side} lot {lot.get('id', 'unknown')} SL -> ${lot['sl']:.2f} | "
                         f"ExitPx ${close_price:.2f} | Profit ${open_profit_value:.2f} | Trend {tendency_direction}"
                     )
+
+                    # Consider TP alongside the SL update. When the fast tendency favors
+                    # the position and the move is ATR-meaningful, nudge the TP in a
+                    # greedy direction so profitable lots can capture more upside while
+                    # respecting side-specific bounds (SELL TP < price, BUY TP > price).
+                    try:
+                        entry_price = coerce_float(lot.get('entry', 0.0), 0.0)
+                        current_px = coerce_float(close_price, 0.0)
+                        favorable_move = (
+                            (current_px - entry_price) if lot_side == "BUY"
+                            else (entry_price - current_px)
+                        )
+                        atr_multiple = (favorable_move / atr_value) if (atr_value and atr_value > 0) else 0.0
+                        trail_tp_candidate = None
+                        trend_in_favor = (
+                            (lot_side == "BUY" and tendency_direction == "UP")
+                            or (lot_side == "SELL" and tendency_direction == "DOWN")
+                        )
+                        if trend_in_favor and atr_multiple >= 1.0 and current_px > 0:
+                            buffer = (atr_value * 0.15) if atr_value and atr_value > 0 else (current_px * 0.0015)
+                            if lot_side == "BUY":
+                                candidate_tp = max(
+                                    coerce_float(lot.get("tp", current_px), current_px),
+                                    current_px + buffer,
+                                )
+                                # Ensure candidate TP is greater than price
+                                if candidate_tp > current_px:
+                                    trail_tp_candidate = candidate_tp
+                            else:
+                                candidate_tp = min(
+                                    coerce_float(lot.get("tp", current_px), current_px),
+                                    current_px - buffer,
+                                )
+                                # Ensure candidate TP is smaller than price
+                                if candidate_tp < current_px and candidate_tp > 0:
+                                    trail_tp_candidate = candidate_tp
+
+                        if trail_tp_candidate is not None and not abs(coerce_float(lot.get('tp', 0.0), 0.0) - trail_tp_candidate) <= 1e-9:
+                            lot['tp'] = round(trail_tp_candidate, 4)
+                            result["ledger_changed"] = True
+                            result["updated_lot_ids"].append(lot_id)
+                            result["action_logs"].append(
+                                f"🔼 Watchdog adjusted {lot_side} lot {lot.get('id', 'unknown')} TP -> ${lot['tp']:.2f} | ExitPx ${current_px:.2f}"
+                            )
+                    except Exception:
+                        # Non-fatal: watchdog should not crash on TP heuristics.
+                        pass
 
         sl_hit, _ = evaluate_exit_levels(lot, close_price)
         if sl_hit:

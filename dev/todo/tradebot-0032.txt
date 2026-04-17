@@ -1,0 +1,4 @@
+In every verbose message the bot sends to Admin Telegram, after the Equity, there should be information about the total loss or profit the bot made today. To find it out, the bot can see the csv of the today, and in the column of the profit and loss, the bot can sum up every order result and report it in the telegram message properly.
+Also, make sure the bot write the correct value of profit or loss in the csv report. This i9s crucial to have a correct report, and admin message.
+Update documentations
+update unit tests.

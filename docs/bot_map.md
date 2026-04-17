@@ -180,4 +180,12 @@ Updates
   comment added to `src/trading_engine.py` around Finnhub news ticker
   resolution. No behavioural changes were made to trading logic.
 
+- tradebot-0057: Watchdog SL/TP consideration updated on 2026-04-17. The
+  watchdog now considers Take-Profit (`TP`) adjustments whenever it tightens
+  a profit-lock Stop-Loss (`SL`). When the fast tendency favors a position
+  and an ATR-meaningful move is observed, the TP is nudged greedily (up for
+  BUY, down for SELL) while preserving side-specific bounds (BUY TP > price,
+  SELL TP < price). See `src/trading_engine.py` `_evaluate_watchdog_positions`
+  for implementation details.
+
 Synced with source: 2026-04-17.

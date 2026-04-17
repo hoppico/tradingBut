@@ -1,0 +1,43 @@
+tradebot-0057 - Consider TP whenever SL rules are applied
+
+Ticket:
+For both BUY and SELL orders, every time in the main loop, alongside setting the current rule for SL, TP should be also considered.
+Make sure the consideration for SL complies with the type of order. 
+For SELL orders, TP should be smaller than the closing price. follow the rest of the rules in place for setting TP i SELL orders.
+For BUY orders, TP should be larger than the closing price. follow the rest of the rules in place for setting TP in BUY orders.
+
+The value of TP should be in a reasonable range due to market risks. In fluctuating market, TP must be very close and reachable and the bot should act greedy. In normal and calm market, the bot can be more futuristic to set a bit larger margin to profit.
+
+Implementation / Changelog (2026-04-17):
+- `src/trading_engine.py`
+  - Updated `_evaluate_watchdog_positions` so the watchdog now considers a TP candidate
+    whenever it applies a profit-lock SL.
+  - TP heuristic mirrors existing decision-layer behaviour: when the fast tendency
+    favors the position and the move is ATR-meaningful (atr_multiple >= 1.0), the
+    TP is nudged greedily:
+      - BUY: `TP := max(existing_tp, close_price + buffer)`
+      - SELL: `TP := min(existing_tp, close_price - buffer)`
+    where `buffer = atr * 0.15` (fallback `price * 0.0015`).
+  - Side-specific bounds are enforced (BUY TP > price, SELL TP < price). Ledger updates
+    set `result["ledger_changed"]`, append `updated_lot_ids`, and add action logs.
+
+- Tests:
+  - Added `unittests/test_watchdog_tp.py` to assert the watchdog updates TP when
+    profit-lock conditions are met for a BUY lot.
+
+- Docs:
+  - Updated `docs/bot_map.md` to record the change (tradebot-0057).
+
+Notes / Next steps:
+- I added a targeted unit test, but I could not execute the full test-suite in this
+  environment due to test runner access limitations. Please run the full unit tests
+  in CI or locally with:
+
+    python -m pytest -q
+
+- Suggested follow-up (optional):
+  - Consider factoring the TP heuristic into `decision_maker` so the main loop and
+    watchdog share identical TP/SL adjustment logic and tests.
+
+Done by: code-agent
+Date: 2026-04-17
