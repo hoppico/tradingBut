@@ -30,6 +30,11 @@ Key functions
    presented as a small reply-keyboard to the configured admin (`MY_TELEGRAM_ID`) so
    common operations are accessible via buttons.
 
+- Note: When `verbose` is turned off, periodic cycle updates to the admin
+  are suppressed unless the number of open lots changes. This reduces
+  Telegram noise during quiet periods while still surfacing important
+  execution logs and error alerts.
+
 Testing tips
 - Simulate `Application` and a dummy `app.bot.send_message` to verify the
   formatting helpers and error throttling behavior.

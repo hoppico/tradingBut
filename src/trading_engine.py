@@ -2311,7 +2311,29 @@ async def trading_loop(app):
                 await _save_shared_ledger()
 
                 # -- Telegram summary --
-                if action_logs or bot_state["verbose"]:
+                # Reporting policy:
+                # - When `verbose` is True: always send the periodic update.
+                # - When `verbose` is False: send update ONLY when the number
+                #   of open lots changes since the last report for this
+                #   runtime loop. The runtime state stores `last_report_pos_count`.
+                runtime_state = _get_runtime_state()
+                pos_count = len(ledger)
+                last_report_pos = runtime_state.get("last_report_pos_count")
+
+                should_send = False
+                if bot_state.get("verbose"):
+                    should_send = True
+                else:
+                    # If this is the first observed cycle, initialize the
+                    # baseline without sending a message. Subsequent changes
+                    # will trigger updates.
+                    if last_report_pos is None:
+                        runtime_state["last_report_pos_count"] = pos_count
+                        should_send = False
+                    elif pos_count != int(last_report_pos):
+                        should_send = True
+
+                if should_send:
                     try:
                         acc = await asyncio.to_thread(trading_client.get_account)
                         equity_str = f"${float(acc.equity):.2f}"
@@ -2456,16 +2478,25 @@ async def trading_loop(app):
                     await app.bot.send_message(
                         chat_id=MY_ID, text=msg, parse_mode='HTML',
                     )
+                    # Record the last reported position count after sending
+                    try:
+                        runtime_state["last_report_pos_count"] = pos_count
+                    except Exception:
+                        pass
 
-            elif not is_open and bot_state["verbose"]:
-                await app.bot.send_message(
-                    chat_id=MY_ID,
-                    text=(
-                        f"🌙 <b>Research</b>\n"
-                        f"{format_reasoning_message(overall_reason, overall_detailed_reasoning)}"
-                    ),
-                    parse_mode='HTML',
-                )
+                elif not is_open and bot_state["verbose"] and not should_send:
+                    # If verbose is True but a full update was not sent above
+                    # (e.g. no ledger lines to display), allow a lightweight
+                    # research message. When verbose is False this branch is
+                    # skipped because `should_send` covers the change-only rule.
+                    await app.bot.send_message(
+                        chat_id=MY_ID,
+                        text=(
+                            f"🌙 <b>Research</b>\n"
+                            f"{format_reasoning_message(overall_reason, overall_detailed_reasoning)}"
+                        ),
+                        parse_mode='HTML',
+                    )
 
             # -- Report logging --
             if pnl_sanity_blocked:

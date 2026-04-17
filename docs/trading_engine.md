@@ -102,6 +102,10 @@ Important notes
 - Telegram update summaries fetch account equity directly from MT5 each cycle,
   while position counts come from the freshly reconciled broker-authoritative
   ledger.
+  - When the `verbose` flag is disabled, periodic Telegram updates are now
+    sent only when the number of open lots changes. This reduces noise for
+    quiet monitoring while preserving immediate action logs and important
+    alerts.
 - The `📰 Sentiment` line in the cycle report now shows the Plutus provider
   bias plus its confidence percentage so the admin sees a directional view,
   not just a generic label.
