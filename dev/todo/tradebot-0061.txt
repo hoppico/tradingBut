@@ -1,0 +1,21 @@
+tradebot-0061 - Run full test suite and CI verification
+
+Description:
+Run the full pytest suite in a CI environment and locally. The working
+changes in tradebot-0060 were implemented, but this environment lacked a
+Python runtime to run `pytest` and validate all tests. Ensure the test
+infrastructure and dependencies are present and that all tests pass.
+
+Tasks:
+1. Install test dependencies (e.g., `pytest`, `pytest-asyncio`, `anyio`).
+2. Run `pytest -q` locally and fix any failing tests.
+3. Ensure CI/runner (GitHub Actions or equivalent) runs the same test matrix
+   and records the results.
+4. If any async test failures remain, update tests or add plugin config
+   (pytest.ini) to load `pytest-asyncio`.
+5. Merge CI fix and close the follow-up ticket.
+
+Notes:
+- Local dev environment in which this change was prepared did not have
+  `python` on PATH, so I couldn't execute the test suite here. This ticket
+  covers running and verifying tests in a proper dev environment.

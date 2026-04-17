@@ -127,3 +127,12 @@ Tests added
   rejection handling.
 
 Synced with source: 2026-04-17.
+
+- 2026-04-17: Broker protection sync improvements (tradebot-0060)
+  - Broker responses indicating "No changes" (code 10025) during TP/SL
+    replacement are now treated as informational and logged at INFO level.
+    These benign responses no longer produce repeated Telegram warnings.
+  - Genuine broker protection sync failures are still propagated to the
+    action logs and recorded as warnings in the application log.
+  - Unit tests added to validate no-change handling in
+    `unittests/test_mt5_trader_protection_and_order_helpers.py`.

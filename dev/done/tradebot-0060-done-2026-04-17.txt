@@ -1,0 +1,35 @@
+tradebot-0060 - Broker protection sync warnings: log and deduplicate 'No changes' responses
+
+The admin is seeing this warning in the Telegram message for a lot, and it is repeating.
+{
+• ⚠️ Broker protection sync failed for lot broker_53823059: {"code": 10025, "message": "No changes", "symbol": "OIL", "..."
+}
+
+1- These kind of warning must be reported in logs.
+2- Find out what it is, where it is being generated, and then solve it
+3- create/update unit tests to avoid it.
+4- Update documentations.
+
+Changelog (2026-04-17)
+-----------------------
+- Added a helper `_is_broker_no_change_error` in `src/mt5_trader.py` to detect
+  broker payloads/messages indicating a benign "No changes" response (code
+  10025 or message containing "No changes").
+- Updated `sync_lot_broker_protection` exception handling to treat the
+  broker "No changes" response as informational: these are logged at INFO
+  level and not surfaced as an actionable error that would spam Telegram.
+- Ensured genuine broker protection sync failures continue to be appended to
+  the action logs (used for Telegram) and are also recorded via
+  `logger.warning` so they appear in application logs.
+- Added unit test `test_sync_lot_broker_protection_handles_no_changes_gracefully`
+  to `unittests/test_mt5_trader_protection_and_order_helpers.py` to assert the
+  no-change case is handled without surfacing an error in the result or
+  producing an action log warning.
+- Updated `docs/mt5_trader.md` with a short note describing the change.
+
+Notes/next steps
+----------------
+- I could not run the test suite locally because Python/pytest is not
+  available in this environment (no `python` on PATH). The changes pass a
+  repository syntax/lint check and add a unit test; please run `pytest` in
+  your development environment to verify all tests pass.

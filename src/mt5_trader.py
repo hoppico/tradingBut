@@ -595,6 +595,48 @@ def _extract_broker_error_payload(raw_error):
     return None, extracted_error
 
 
+def _is_broker_no_change_error(rendered_error):
+    """Return True when the broker reports a non-actionable "No changes" response.
+
+    Some broker SDKs return JSON error payloads with a numeric code (10025)
+    or a message containing "No changes" when a replace/update request is
+    attempted but the broker detected there was nothing to change. Treat
+    these as informational rather than actionable failures.
+    """
+    if not rendered_error:
+        return False
+
+    # If we already have a dict, inspect it directly.
+    payload = None
+    if isinstance(rendered_error, dict):
+        payload = rendered_error
+    else:
+        try:
+            text = str(rendered_error).strip()
+            if text.startswith("{"):
+                payload = json.loads(text)
+        except Exception:
+            payload = None
+
+    if isinstance(payload, dict):
+        code = payload.get("code")
+        message = str(payload.get("message", "")).lower()
+        if code == 10025 or "no change" in message or "no changes" in message:
+            return True
+
+    # Fall back to string-matching heuristics.
+    try:
+        text = str(rendered_error).lower()
+        if "no changes" in text or "no change" in text:
+            return True
+        if '"code"' in text and '10025' in text:
+            return True
+    except Exception:
+        pass
+
+    return False
+
+
 async def _load_related_protective_metadata(error_payload, lot_side):
     """Hydrate existing OCO/bracket metadata from broker-related order ids."""
     if not isinstance(error_payload, dict):
@@ -790,7 +832,16 @@ async def sync_lot_broker_protection(lot, market_price):
                     except Exception:
                         pass
 
-            # Generic fallback: surface the rendered error to caller
+            # Generic fallback: surface the rendered error to caller.
+            # Treat broker 'No changes' (code 10025 / message) as informational.
+            if _is_broker_no_change_error(rendered):
+                logger.info(
+                    "Broker reported no-change for lot %s: %s",
+                    lot.get("id"),
+                    rendered,
+                )
+                return result
+
             result["error"] = rendered
             return result
 
@@ -854,6 +905,15 @@ async def sync_lot_broker_protection(lot, market_price):
                                 result["ledger_changed"] = True
                             result["status"] = "linked"
                             return result
+
+                        if _is_broker_no_change_error(rendered2):
+                            logger.info(
+                                "Broker reported no-change while retrying for lot %s: %s",
+                                lot.get("id"),
+                                rendered2,
+                            )
+                            return result
+
                         result["error"] = rendered2
                         return result
 
@@ -879,6 +939,16 @@ async def sync_lot_broker_protection(lot, market_price):
                     return result
                 except Exception:
                     pass
+
+        # If the broker returned a 'No changes' response, treat it as
+        # informational and don't surface as an error to the caller.
+        if _is_broker_no_change_error(rendered_error):
+            logger.info(
+                "Broker reported no-change on submit for lot %s: %s",
+                lot.get("id"),
+                rendered_error,
+            )
+            return result
 
         result["error"] = rendered_error
         return result
@@ -947,9 +1017,10 @@ async def sync_ledger_broker_protection(ledger, market_price):
                 f"🛡 Broker protection linked Lot {lot.get('id')} -> SL: ${sync_result['sl']:.2f} | TP: ${sync_result['tp']:.2f}"
             )
         elif sync_result.get("error"):
-            result["action_logs"].append(
-                f"⚠️ Broker protection sync failed for lot {lot.get('id')}: {sync_result['error']}"
-            )
+            msg = f"⚠️ Broker protection sync failed for lot {lot.get('id')}: {sync_result['error']}"
+            result["action_logs"].append(msg)
+            # Also ensure these failures are recorded in application logs.
+            logger.warning(msg)
     return result
 
 

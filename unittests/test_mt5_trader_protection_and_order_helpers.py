@@ -484,6 +484,61 @@ class TestLotBrokerProtectionSync:
         assert lot["tp_order_id"] == "oco-parent"
         assert lot["sl_order_id"] == "sl-1"
 
+    @pytest.mark.asyncio
+    async def test_sync_lot_broker_protection_handles_no_changes_gracefully(self, monkeypatch):
+        """When the broker returns a 'No changes' (code 10025) response while
+        attempting to replace order prices, the sync should treat it as
+        informational and not surface an error in the result nor spam action logs.
+        """
+        lot = mt5_trader.build_internal_lot(
+            "BUY", 1, 70.0, lot_id="lot_no_change", sl=69.1, tp=71.8,
+        )
+        lot.update({
+            "risk_order_group_id": "oco-parent",
+            "risk_order_class": "OCO",
+            "risk_client_order_id": "risk_lot_no_change",
+            "tp_order_id": "oco-parent",
+            "sl_order_id": "sl-1",
+        })
+
+        class DummyClient:
+            def get_order_by_id(self, order_id, *args, **kwargs):
+                assert order_id == "oco-parent"
+                return {
+                    "id": "oco-parent",
+                    "order_class": "oco",
+                    "client_order_id": "risk_lot_no_change",
+                    "side": "sell",
+                    "type": "limit",
+                    "limit_price": 71.5,
+                    "legs": [
+                        {
+                            "id": "sl-1",
+                            "order_class": "oco",
+                            "side": "sell",
+                            "type": "stop",
+                            "stop_price": 69.5,
+                        },
+                    ],
+                }
+
+            def replace_order_by_id(self, order_id, order_data=None):
+                # Simulate broker returning a JSON error indicating no changes
+                raise Exception(json.dumps({
+                    "code": 10025,
+                    "message": "No changes",
+                    "symbol": config_manager.TARGET_SYMBOL,
+                }))
+
+        dummy_client = DummyClient()
+        monkeypatch.setattr(mt5_trader, "trading_client", dummy_client)
+
+        result = await mt5_trader.sync_lot_broker_protection(lot, 70.0)
+
+        assert result["error"] is None
+        # Should not append a failure action log for a benign 'no changes' response
+        assert all("Broker protection sync failed" not in a for a in result.get("action_logs", []))
+
 
 class TestBracketEntrySubmission:
     @pytest.mark.asyncio
