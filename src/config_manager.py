@@ -19,6 +19,7 @@ import json
 import uuid
 import asyncio
 import threading
+import time
 from datetime import datetime
 
 from dotenv import load_dotenv
@@ -167,7 +168,26 @@ def _atomic_write_text_unlocked(path, text, newline=None):
             f.write(text)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(temp_path, path)
+        # On Windows the target file can transiently be locked (for example
+        # by antivirus scanners or a concurrent reader) which causes
+        # os.replace() to raise PermissionError / WinError 5. Retry a few
+        # times with short backoff to reduce race-like failures.
+        max_attempts = 6
+        for attempt in range(1, max_attempts + 1):
+            try:
+                os.replace(temp_path, path)
+                break
+            except PermissionError:
+                if attempt == max_attempts:
+                    raise
+                time.sleep(0.05 * attempt)
+            except OSError as e:
+                # Some platforms or Python builds populate `winerror`.
+                winerr = getattr(e, 'winerror', None)
+                if (winerr == 5 or e.errno in (5, 13)) and attempt < max_attempts:
+                    time.sleep(0.05 * attempt)
+                    continue
+                raise
     finally:
         if os.path.exists(temp_path):
             try:

@@ -1,0 +1,5 @@
+Read all the unit tests.
+Find those which are obsolete and which are not being used any more.
+Remove them
+Compare them to the documentations and make sure they are aligned with the documentation. If not, update them
+Finally make sure they are all passed.

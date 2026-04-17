@@ -10,6 +10,9 @@ Key functions & objects
 - **BASE_DIR, CONFIG_PATH, LEDGER_PATH**: filesystem locations used by the bot.
 - **DEFAULT_CONFIG**: baseline configuration written when no config exists.
 - **_atomic_write_text / _atomic_write_text_unlocked**: safe atomic file writes.
+  On Windows transient permission errors during the final `rename/replace`
+  (for example `WinError 5` from antivirus scans or brief file locks) are
+  retried with a short backoff to avoid spurious failures.
 - **load_config / save_config**: read/write `config.json` (async convenience).
 - **load_ledger / save_ledger**: read/write `ledger.json` with lot defaults.
 - **CONFIG_WRITE_LOCK / LEDGER_WRITE_LOCK**: thread locks for concurrent writes.

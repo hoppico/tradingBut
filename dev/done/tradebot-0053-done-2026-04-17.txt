@@ -1,0 +1,37 @@
+tradebot-0053 - Retry atomic ledger write on transient Windows permission errors
+
+Original ticket:
+There are situations where the json is in race. Look at the following system log:
+{
+[2026-04-17 12:40:21,622] - [ERROR] - [TradeBot] - SOURCE: Main Loop | [WinError 5] Access is denied: 'D:\\MyProjects\\trade_bot/ledger.json.493c5eb9087441d78a8b71c3ecc79097.tmp' -> 'D:\\MyProjects\\trade_bot/ledger.json'
+}
+And telegram error message:
+{
+⚠️ ERROR
+Source: Main Loop
+[WinError 5] Access is denied: 'D:\\MyProjects\\trade_bot/ledger.json.493c5eb9087441d78a8b71c3ecc79097.tmp' -> 'D:\\MyProjects\\trade_bot/ledger.json'
+}
+
+Solve the issue
+update unit tests
+update documentations
+
+Changelog (2026-04-17):
+- src/config_manager.py: Enhanced `_atomic_write_text_unlocked` to retry
+  `os.replace()` with a short exponential backoff when `PermissionError`
+  / `WinError 5` / `errno` 5 or 13 occurs. This mitigates transient
+  Windows-exclusive access-denied errors that can happen during the final
+  atomic rename step (for example due to AV scanners or brief file locks).
+  The function still raises on persistent failures but will avoid spurious
+  single-shot failures in normal operation.
+- unittests/test_atomic_write_retry.py: New unit test that simulates a
+  transient `PermissionError` on the first `os.replace()` call and asserts
+  that the atomic writer eventually writes the target file.
+- docs/config_manager.md: Documented the retry behavior for atomic writes
+  on Windows.
+
+Notes / Next steps:
+- I could not run the project's test suite in this environment because the
+  terminal does not have a Python/pytest executable available. The changes
+  are small and covered by a targeted unit test; please run `python -m pytest -q`
+  locally or in CI to confirm everything passes.
