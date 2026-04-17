@@ -56,6 +56,10 @@ Core orchestration
   - Status reporting: trading-engine status updates now use compact per-lot
     summaries and concise action lines instead of large preformatted blocks
     (tradebot-0048).
+  - Lot P&L reporting now prefers the broker's own per-ticket / per-lot
+    unrealized profit values when the broker refresh has attached them to the
+    ledger, so Telegram no longer shows tiny synthetic deltas in place of the
+    MT5 `profit` field.
 
 Decision & execution flow (high level)
 1. `trading_engine` fetches 1-minute+HTF technicals and recent headlines.

@@ -17,6 +17,11 @@ Key functions
    block (`<pre>`) and the Lot Eval section is a concise preformatted list.
    The sentiment line now reports FinBERT-only results (LLM sentiment is no
    longer included in the quick cycle summary).
+ - **Broker-authoritative lot P&L**: `/status` and the trading-cycle Lot Eval
+   summaries now prefer the broker-provided per-lot / per-ticket unrealized
+   profit when it is available on the refreshed ledger snapshot. This avoids
+   MT5 oil positions being shown as tiny local price deltas that ignore the
+   broker's real `profit` valuation.
  - Admin controls: `/help`, `/status`, `/verbose`, and `/superverbose` are
    presented as a small reply-keyboard to the configured admin (`MY_TELEGRAM_ID`) so
    common operations are accessible via buttons.

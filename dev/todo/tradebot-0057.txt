@@ -1,0 +1,6 @@
+For the new sentiment analysis.
+Replace FinBert model with this one: 0xroyce/plutus:latest
+Make sure you prepare a professional prompt, as well as the batch of news for it to evaluate the sentiment for the oil market. You may need to prepare a prompt, and ask it specifically to response in a way to define if the market is bullish or bearish with a percentage.
+The result of the sentiment analysis should be later given to the main LLM prompt. Also, it should be shown to admin in Telegram report.
+Update the unit tests
+update the documentations.

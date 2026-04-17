@@ -497,9 +497,20 @@ def _watchdog_profit_meets_threshold(open_profit_value, threshold):
     return open_profit_value >= (coerce_float(threshold, 0.0) - WATCHDOG_PROFIT_EPSILON)
 
 
-def _classify_watchdog_profit_zone(lot, close_price, profit_threshold=WATCHDOG_REVERSAL_PROFIT_CLOSE_THRESHOLD):
-    """Classify a watchdog lot from the executable close-side price."""
-    pnl_value = calculate_lot_profit_value(lot, close_price)
+def _classify_watchdog_profit_zone(lot, close_price, profit_threshold=WATCHDOG_REVERSAL_PROFIT_CLOSE_THRESHOLD, broker_position_snapshot=None):
+    """Classify a watchdog lot from the executable close-side price.
+
+    Prefer the broker-attached or per-ticket PnL valuation when available so
+    the watchdog uses the same authoritative method as the rest of the bot.
+    """
+    try:
+        pnl_snap = get_unrealized_pnl_snapshot(lot, close_price, broker_position_snapshot)
+        pnl_value = coerce_float(pnl_snap.get("pnl_value", None), None)
+        if pnl_value is None:
+            pnl_value = calculate_lot_profit_value(lot, close_price)
+    except Exception:
+        pnl_value = calculate_lot_profit_value(lot, close_price)
+
     if _watchdog_profit_meets_threshold(pnl_value, profit_threshold):
         return "PROFIT", pnl_value
     if pnl_value < 0:
@@ -508,14 +519,20 @@ def _classify_watchdog_profit_zone(lot, close_price, profit_threshold=WATCHDOG_R
 
 
 def _ledger_has_watchdog_profit_candidate(ledger, current_price, quote_snapshot=None,
-                                          profit_threshold=WATCHDOG_PROFIT_LOCK_THRESHOLD):
-    """Return True when any lot already clears the watchdog profit threshold."""
+                                          profit_threshold=WATCHDOG_PROFIT_LOCK_THRESHOLD,
+                                          broker_position_snapshot=None):
+    """Return True when any lot already clears the watchdog profit threshold.
+
+    Use the same per-lot PnL valuation the bot prefers so small rounding
+    deltas do not make the watchdog behave inconsistently.
+    """
     for lot in ledger or []:
         close_price, _ = _get_watchdog_close_price(lot, current_price, quote_snapshot=quote_snapshot)
         zone, _ = _classify_watchdog_profit_zone(
             lot,
             close_price,
             profit_threshold=profit_threshold,
+            broker_position_snapshot=broker_position_snapshot,
         )
         if zone == "PROFIT":
             return True
@@ -628,7 +645,7 @@ def _classify_watchdog_sl_update(lot, next_sl):
 
 
 def _evaluate_watchdog_positions(ledger, current_price, atr_value, rule_inputs=None,
-                                 quote_snapshot=None):
+                                 quote_snapshot=None, broker_position_snapshot=None):
     """Return watchdog stop updates and close candidates for a local ledger snapshot.
 
     Watchdog policy:
@@ -665,7 +682,13 @@ def _evaluate_watchdog_positions(ledger, current_price, atr_value, rule_inputs=N
 
         lot_id = str(lot.get("id", "unknown"))
         lot_side = str(lot.get("side", "BUY")).upper()
-        open_profit_value = calculate_lot_profit_value(lot, close_price)
+        try:
+            pnl_snap = get_unrealized_pnl_snapshot(lot, close_price, broker_position_snapshot)
+            open_profit_value = coerce_float(pnl_snap.get("pnl_value", None), None)
+            if open_profit_value is None:
+                open_profit_value = calculate_lot_profit_value(lot, close_price)
+        except Exception:
+            open_profit_value = calculate_lot_profit_value(lot, close_price)
         can_lock_profit = _watchdog_profit_meets_threshold(
             open_profit_value,
             WATCHDOG_PROFIT_LOCK_THRESHOLD,
@@ -779,6 +802,7 @@ async def watchdog_loop(app):
                     current_price,
                     quote_snapshot=quote_snapshot,
                     profit_threshold=WATCHDOG_PROFIT_LOCK_THRESHOLD,
+                    broker_position_snapshot=broker_position_snapshot,
                 )
             ):
                 watchdog_rule_inputs = await _get_watchdog_rule_inputs(symbol, runtime_state)
@@ -793,6 +817,7 @@ async def watchdog_loop(app):
                 runtime_state.get("last_atr_value", 0.0),
                 rule_inputs=watchdog_rule_inputs,
                 quote_snapshot=quote_snapshot,
+                broker_position_snapshot=broker_position_snapshot,
             )
             if evaluation["ledger_changed"]:
                 await _save_shared_ledger(ledger)

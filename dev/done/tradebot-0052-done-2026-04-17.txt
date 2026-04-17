@@ -1,0 +1,62 @@
+tradebot-0052 - Fix Telegram lot PnL to use broker-authoritative MT5 profit
+
+Original ticket:
+The value of PnL which the bot is reporting in Telegram is totally wrong. for example, look to this message reported in Telegram:
+
+{
+📍 Lot Eval:
+Lot broker_53820059 SELL x1 | P&L:-0.01 (-0.0%)
+Lot broker_53820253 SELL x1 | P&L:-0.00 (-0.0%)
+Lot broker_53820255 SELL x1 | P&L:-0.00 (-0.0%)
+}
+
+
+Make sure that you are consulting the PnL (called profit) directly from the broker. Make sure you consider the sell price as well when you want to close an order (position).
+Update unit tests
+Update documentations
+Explain to me what was wrong and what have you done.
+
+What was wrong:
+- The MT5 broker snapshot builder in `src/mt5_trader.py` could overwrite the broker's explicit `unrealized_pl` / `profit` with a fallback cost-basis reconstruction whenever `cost_basis` and `market_value` were present.
+- For MT5 oil positions, that fallback could collapse the real broker profit into a tiny synthetic delta such as `-0.01`, especially when the broker snapshot used normalized synthetic quantities while the true MT5 `profit` already reflected the executable broker-side valuation.
+- Telegram lot reporting then consumed that diluted value through the lot PnL snapshot path, so `Lot Eval` and `/status` could show near-zero PnL even though MT5 was reporting a materially different profit.
+
+What I changed:
+- `src/mt5_trader.py`
+  - `get_position_pnl_snapshot(...)` now keeps the broker's explicit `unrealized_pl` as authoritative when it materially differs from the fallback cost-basis reconstruction.
+  - It still uses the cost-basis-derived value when the difference is only small rounding noise, preserving the existing precision behavior for broker snapshots that round the reported profit field.
+- `src/decision_maker.py`
+  - `get_unrealized_pnl_snapshot(...)` now prefers a lot's attached `broker_unrealized_pl` when the broker refresh has already stored it on the ledger.
+  - It still falls back to per-ticket broker snapshots and finally to local lot math only when no direct broker per-lot profit is available.
+- Documentation updated so the operator-facing docs match the new behavior.
+
+Changelog (2026-04-17):
+- `src/mt5_trader.py`
+  - Added `BROKER_UNREALIZED_PL_ROUNDING_TOLERANCE = 0.05`.
+  - Refined `get_position_pnl_snapshot(...)` so explicit broker `unrealized_pl` is preserved for large divergences, while small rounded differences still refine to the cost-basis-derived profit.
+- `src/decision_maker.py`
+  - Updated `get_unrealized_pnl_snapshot(...)` docstring and logic to prefer ledger-attached broker per-lot profit (`broker_unrealized_pl`) before any local fill-vs-price fallback.
+- `unittests/test_pnl_reporting.py`
+  - Added regression coverage for preserving explicit broker profit on SELL tickets.
+  - Added regression coverage for preferring lot-attached broker PnL in lot snapshots.
+  - Added an async `/status` regression test proving Telegram shows the broker profit value instead of a tiny local delta.
+- `docs/bot_map.md`
+  - Documented that Telegram lot PnL now prefers broker per-ticket / per-lot unrealized profit.
+- `docs/decision_maker.md`
+  - Documented the broker-authoritative `get_unrealized_pnl_snapshot(...)` behavior.
+- `docs/mt5_trader.md`
+  - Documented that explicit broker `unrealized_pl` is preserved instead of being blindly overwritten by fallback reconstruction.
+- `docs/telegram_interface.md`
+  - Documented that `/status` and cycle Lot Eval summaries now use broker-authoritative lot profit when available.
+- `docs/trading_engine.md`
+  - Documented that `📍 Lot Eval` prefers refreshed broker lot profit instead of reconstructing tiny local deltas.
+
+Validation performed:
+- Compiled the project with the repository's `tradebot` Python interpreter:
+  - `python -m compileall src unittests bot.py`
+- Ran targeted regression tests for the new broker-PnL behavior.
+- Ran the full test suite successfully:
+  - `352 passed in 11.00s`
+
+Further development:
+- No follow-up ticket is required for this bugfix. The requested behavior is implemented, tested, and documented.

@@ -10,6 +10,10 @@ authoritative snapshots.
 Key functions
 - **get_lot_qty / get_ledger_net_qty / get_position_side**: core ledger helpers.
 - **get_lot_entry_price / calculate_lot_profit(_value/_pct)**: P&L math.
+- **get_unrealized_pnl_snapshot**: open-lot P&L helper that now prefers
+  broker-attached per-lot/per-ticket unrealized profit when available, and
+  only falls back to local fill-vs-price math when no authoritative broker
+  profit is present on the lot or ticket snapshot.
 - **compute_peak_profit_snapshot**: track per-lot peak P&L and drawdown.
 - **should_force_profit_close**: detect force-close scenarios for winners.
 - **build_weighted_confluence_snapshot**: compute weighted vote-based bias.

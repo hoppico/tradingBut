@@ -69,6 +69,7 @@ _pending_entry_fill_hints = []
 PROTECTIVE_ORDER_CLIENT_PREFIX = "risk"
 BROKER_MIN_STOP_GAP = 0.01
 BROKER_ENTRY_STOP_GAP = 0.02
+BROKER_UNREALIZED_PL_ROUNDING_TOLERANCE = 0.05
 PROTECTIVE_CANCEL_SETTLE_ATTEMPTS = 6
 PROTECTIVE_CANCEL_SETTLE_INTERVAL_SECONDS = 0.25
 PROTECTIVE_ORDER_METADATA_ID_FIELDS = (
@@ -1135,7 +1136,9 @@ def get_position_pnl_snapshot(position, fallback_price=0.0):
     current_price, current_price_source = get_position_current_price(position, fallback_price)
     explicit_cost_basis = get_explicit_position_cost_basis(position)
     cost_basis = explicit_cost_basis or get_position_cost_basis(position, current_price)
-    unrealized_pl = _coerce_broker_numeric(_get_object_value(position, "unrealized_pl", 0.0), 0.0)
+    raw_unrealized_pl = _get_object_value(position, "unrealized_pl", None)
+    has_explicit_unrealized_pl = isinstance(raw_unrealized_pl, (str, Number))
+    unrealized_pl = _coerce_broker_numeric(raw_unrealized_pl, 0.0)
     unrealized_plpc = _coerce_broker_numeric(_get_object_value(position, "unrealized_plpc", 0.0), 0.0)
     market_value = abs(_coerce_broker_numeric(_get_object_value(position, "market_value", 0.0), 0.0))
     if market_value <= 0 and current_price > 0:
@@ -1145,10 +1148,20 @@ def get_position_pnl_snapshot(position, fallback_price=0.0):
     derived_unrealized_pl = unrealized_pl
     derived_unrealized_pl_source = "BROKER_POSITION"
     if explicit_cost_basis > 0 and market_value > 0:
-        if side == "SELL":
-            derived_unrealized_pl = explicit_cost_basis - market_value
-        else:
-            derived_unrealized_pl = market_value - explicit_cost_basis
+        candidate_derived_unrealized_pl = (
+            explicit_cost_basis - market_value
+            if side == "SELL"
+            else market_value - explicit_cost_basis
+        )
+    else:
+        candidate_derived_unrealized_pl = None
+
+    if candidate_derived_unrealized_pl is not None and (
+        not has_explicit_unrealized_pl
+        or abs(candidate_derived_unrealized_pl - unrealized_pl)
+        <= BROKER_UNREALIZED_PL_ROUNDING_TOLERANCE
+    ):
+        derived_unrealized_pl = candidate_derived_unrealized_pl
         derived_unrealized_pl_source = "BROKER_POSITION_COST_BASIS"
 
     return {

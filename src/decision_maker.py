@@ -369,8 +369,11 @@ def get_unrealized_pnl_snapshot(lot, current_price, broker_position_snapshot=Non
     """Return the preferred open-position P&L snapshot for *lot*.
 
     The broker Position object is aggregate by symbol, so it is only used here
-    as a source of the current broker market price. The actual unrealized P&L
-    is computed from this specific lot's saved execution fill.
+    as a source of the current broker market price. When the ledger refresh has
+    already attached a broker-provided per-lot ``broker_unrealized_pl`` value,
+    prefer that authoritative profit directly because it already reflects the
+    broker's side-aware valuation. Fall back to lot math only when no direct
+    broker P&L is available.
     """
     market_price = get_unrealized_pnl_valuation_price(
         current_price,
@@ -381,34 +384,69 @@ def get_unrealized_pnl_snapshot(lot, current_price, broker_position_snapshot=Non
         if broker_position_snapshot else "BROKER_DATA_MARK"
     )
 
-    # Prefer a lot-specific per-ticket broker snapshot when available. The
-    # broker refresh path may now attach a `positions_by_ticket` map to the
-    # returned snapshot; use that authoritative PnL when present and a
-    # matching `broker_position_ticket` is found on the lot.
     ticket = lot.get("broker_position_ticket") if isinstance(lot, dict) else None
+    pos_snap = None
     if broker_position_snapshot and isinstance(broker_position_snapshot, dict):
         positions_map = broker_position_snapshot.get("positions_by_ticket") or {}
         if ticket is not None:
             # Keys may be stored as strings; try both
             pos_snap = positions_map.get(ticket) or positions_map.get(str(ticket))
-            if pos_snap:
-                # Compute per-lot PnL by allocating the per-position derived
-                # unrealized PnL pro-rata by lot quantity.
-                pos_qty = abs(int(coerce_float(pos_snap.get("qty", 0), 0))) or abs(int(coerce_float(pos_snap.get("qty_abs", 0), 0))) or 1
-                total_pos_pl = coerce_float(pos_snap.get("derived_unrealized_pl", pos_snap.get("unrealized_pl", 0.0)), 0.0)
-                per_share = total_pos_pl / max(pos_qty, 1)
-                lot_qty = get_lot_qty(lot)
-                entry_price = get_lot_entry_price(lot, market_price)
-                pnl_value = per_share * lot_qty
-                pnl_pct = (pnl_value / (entry_price * lot_qty) * 100.0) if entry_price > 0 else 0.0
-                return {
-                    "entry_price": entry_price,
-                    "pnl_value": pnl_value,
-                    "pnl_pct": pnl_pct,
-                    "market_price": coerce_float(pos_snap.get("current_price", market_price), market_price),
-                    "market_price_source": pos_snap.get("current_price_source", market_price_source),
-                    "source": "BROKER_POSITION_TICKET",
-                }
+
+    if isinstance(lot, dict) and "broker_unrealized_pl" in lot:
+        if pos_snap:
+            pos_market_price = coerce_float(pos_snap.get("current_price", market_price), market_price)
+            if pos_market_price > 0:
+                market_price = pos_market_price
+                market_price_source = pos_snap.get("current_price_source", market_price_source)
+        if market_price <= 0:
+            synced_market_price = coerce_float(lot.get("current_price", 0.0), 0.0)
+            if synced_market_price > 0:
+                market_price = synced_market_price
+                market_price_source = str(lot.get("current_price_source", "LEDGER_PRICE_SYNC"))
+
+        entry_price = get_lot_entry_price(lot, market_price)
+        lot_qty = get_lot_qty(lot)
+        pnl_value = coerce_float(lot.get("broker_unrealized_pl", 0.0), 0.0)
+        pnl_pct = (pnl_value / (entry_price * lot_qty) * 100.0) if entry_price > 0 and lot_qty > 0 else 0.0
+        return {
+            "entry_price": entry_price,
+            "pnl_value": pnl_value,
+            "pnl_pct": pnl_pct,
+            "market_price": market_price,
+            "market_price_source": market_price_source,
+            "source": str(lot.get("broker_unrealized_pl_source", "LOT_BROKER_UNREALIZED_PL")),
+        }
+
+    # Prefer a lot-specific per-ticket broker snapshot when available. The
+    # broker refresh path may now attach a `positions_by_ticket` map to the
+    # returned snapshot; use that authoritative PnL when present and a
+    # matching `broker_position_ticket` is found on the lot.
+    if pos_snap:
+        # Compute per-lot PnL by allocating the per-position broker profit
+        # pro-rata by lot quantity. This keeps legacy multi-lot ledgers that
+        # still map to one broker ticket from duplicating the ticket's P&L.
+        pos_qty = (
+            abs(int(coerce_float(pos_snap.get("qty", 0), 0)))
+            or abs(int(coerce_float(pos_snap.get("qty_abs", 0), 0)))
+            or 1
+        )
+        total_pos_pl = coerce_float(
+            pos_snap.get("derived_unrealized_pl", pos_snap.get("unrealized_pl", 0.0)),
+            0.0,
+        )
+        per_share = total_pos_pl / max(pos_qty, 1)
+        lot_qty = get_lot_qty(lot)
+        entry_price = get_lot_entry_price(lot, market_price)
+        pnl_value = per_share * lot_qty
+        pnl_pct = (pnl_value / (entry_price * lot_qty) * 100.0) if entry_price > 0 and lot_qty > 0 else 0.0
+        return {
+            "entry_price": entry_price,
+            "pnl_value": pnl_value,
+            "pnl_pct": pnl_pct,
+            "market_price": coerce_float(pos_snap.get("current_price", market_price), market_price),
+            "market_price_source": pos_snap.get("current_price_source", market_price_source),
+            "source": "BROKER_POSITION_TICKET",
+        }
 
     if market_price <= 0:
         synced_market_price = coerce_float(lot.get("current_price", 0.0), 0.0)

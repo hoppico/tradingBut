@@ -92,6 +92,10 @@ Important notes
 - Telegram update summaries fetch account equity directly from MT5 each cycle,
   while position counts come from the freshly reconciled broker-authoritative
   ledger.
+- The `📍 Lot Eval` section now prefers broker-attached per-lot unrealized P&L
+  from the refreshed ledger / ticket snapshots instead of reconstructing small
+  local price deltas from the bar close. This keeps Telegram updates aligned
+  with MT5's own `profit` field for open positions.
 - MT5 deployments can use `MT5_SYMBOL` when the live broker ticker differs
   from the strategy/reporting symbol `TARGET_SYMBOL`.
 

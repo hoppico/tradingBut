@@ -23,6 +23,9 @@ Key functions
 - **get_position_qty / get_position_entry_price**: Broker position helpers.
 - **get_position_current_price**: Derive a broker-consistent mark price.
 - **get_position_pnl_snapshot**: Aggregate P&L snapshot from the broker position.
+  When the broker already exposes `unrealized_pl`, that value is preserved as
+  the authoritative profit instead of being overwritten by a fallback
+  cost-basis reconstruction.
   - **get_positions_pnl_snapshot**: Aggregate P&L snapshot for multiple same-symbol
     positions. This now exposes a `positions` list and a `positions_by_ticket`
     map so callers can obtain broker-authoritative per-ticket unrealized P&L
