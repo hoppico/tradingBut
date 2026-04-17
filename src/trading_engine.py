@@ -932,7 +932,12 @@ def _get_realized_close_details(lot, fill_price):
 
 
 def _apply_pnl_sanity_guard(decision_context, action_logs, report_reasons):
-    """Record a PnL mismatch warning without blocking the trading loop."""
+    """Legacy PnL sanity guard.
+
+    The explicit PnL sanity-checking mechanism was removed (tradebot-0046).
+    This compatibility helper remains but will not trigger while
+    `validate_position_pnl_alignment` marks checks as not-performed.
+    """
     pnl_sanity = (decision_context or {}).get("pnl_sanity") or {}
     if not pnl_sanity.get("checked") or pnl_sanity.get("is_valid", True):
         return False

@@ -120,12 +120,13 @@ Key runtime features and safety guards
   same-symbol exposure to the first returned position. It now rebuilds one lot
   per live broker ticket and keeps an aggregate broker snapshot alongside that
   per-ticket ledger.
-- Broker-authoritative ledger totals: both the main trading loop and the fast
+ - Broker-authoritative ledger totals: both the main trading loop and the fast
   watchdog loop now start from a broker-refreshed ledger snapshot. Refreshes are
   serialized through the runtime ledger lock/generation model so the watchdog
-  does not race the main loop on the same in-memory lot list, and the shared
-  ledger stays broker-authoritative enough to avoid repeating few-cent P&L
-  sanity mismatches from stale local state.
+  does not race the main loop on the same in-memory lot list. The system now
+  treats broker-provided P&L (including per-ticket unrealized P&L when
+  available) as authoritative for reporting and decisions; local PnL sanity
+  checks have been removed.
 - Logging & test isolation: `src/logger.configure_file_logging` lets tests
   rebind file handlers so test-generated errors do not pollute workspace logs.
 

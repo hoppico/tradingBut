@@ -301,7 +301,15 @@ def get_broker_snapshot_signed_qty(broker_position_snapshot):
 
 def validate_position_pnl_alignment(ledger, current_price, broker_position_snapshot=None,
                                     *, raise_on_mismatch=False, log_on_mismatch=False):
-    """Reconcile the summed lot unrealized P&L against the broker position P&L."""
+    """Reconcile the summed lot unrealized P&L against the broker position P&L.
+
+    NOTE: tradebot-0046 removed the previous PnL sanity-check blocking/noisy
+    mechanism. The broker-reported unrealized P&L (and per-ticket PnL when
+    available) is now authoritative for reporting and decision-making. This
+    function still returns reconciliation details for visibility but it no
+    longer raises or emits warnings on small mismatches; callers should
+    prefer broker-provided P&L values.
+    """
     ledger = list(ledger or [])
     valuation_price = get_unrealized_pnl_valuation_price(
         current_price,
@@ -330,48 +338,13 @@ def validate_position_pnl_alignment(ledger, current_price, broker_position_snaps
     )
     difference = lot_unrealized_pl - broker_unrealized_pl
     abs_difference = abs(difference)
-    checked = broker_position_snapshot is not None and (bool(ledger) or broker_qty != 0)
-    # If the broker snapshot was explicitly marked authoritative for this
-    # cycle (produced by a forced broker-ledger refresh), skip the PnL
-    # sanity check and avoid noisy warnings: the broker's price and
-    # unrealized P&L are the single source of truth for this cycle.
-    if (
-        broker_position_snapshot
-        and isinstance(broker_position_snapshot, dict)
-        and broker_position_snapshot.get("authoritative_cycle")
-    ):
-        result = {
-            "checked": False,
-            "is_valid": True,
-            "valuation_price": valuation_price,
-            "valuation_price_source": (
-                (broker_position_snapshot or {}).get("current_price_source", "BROKER_DATA_MARK")
-                if broker_position_snapshot else "BROKER_DATA_MARK"
-            ),
-            "ledger_qty": ledger_qty,
-            "broker_qty": broker_qty,
-            "qty_matches": ledger_qty == broker_qty,
-            "lot_unrealized_pl": lot_unrealized_pl,
-            "broker_unrealized_pl": broker_unrealized_pl,
-            "broker_unrealized_pl_source": broker_unrealized_pl_source,
-            "difference": difference,
-            "abs_difference": abs_difference,
-            "tolerance": tolerance,
-            "message": None,
-        }
-        return result
-    qty_matches = ledger_qty == broker_qty
-    pnl_matches = math.isclose(
-        lot_unrealized_pl,
-        broker_unrealized_pl,
-        rel_tol=0.0,
-        abs_tol=tolerance,
-    ) if checked else True
-    is_valid = (not checked) or (qty_matches and pnl_matches)
 
+    # Intentionally skip the previous blocking/noisy sanity-check behavior.
+    # Return reconciliation details but mark the check as not performed so
+    # callers will not treat mismatches as actionable blocks.
     result = {
-        "checked": checked,
-        "is_valid": is_valid,
+        "checked": False,
+        "is_valid": True,
         "valuation_price": valuation_price,
         "valuation_price_source": (
             (broker_position_snapshot or {}).get("current_price_source", "BROKER_DATA_MARK")
@@ -379,7 +352,7 @@ def validate_position_pnl_alignment(ledger, current_price, broker_position_snaps
         ),
         "ledger_qty": ledger_qty,
         "broker_qty": broker_qty,
-        "qty_matches": qty_matches,
+        "qty_matches": ledger_qty == broker_qty,
         "lot_unrealized_pl": lot_unrealized_pl,
         "broker_unrealized_pl": broker_unrealized_pl,
         "broker_unrealized_pl_source": broker_unrealized_pl_source,
@@ -388,22 +361,6 @@ def validate_position_pnl_alignment(ledger, current_price, broker_position_snaps
         "tolerance": tolerance,
         "message": None,
     }
-
-    if checked and not is_valid:
-        qty_note = ""
-        if not qty_matches:
-            qty_note = f" | qty ledger={ledger_qty} vs broker={broker_qty}"
-        message = (
-            f"PnL sanity check FAILED: lot sum ${lot_unrealized_pl:.2f} vs broker ${broker_unrealized_pl:.2f} "
-            f"(diff {difference:+.2f}, abs ${abs_difference:.2f} > tol ${tolerance:.2f}) "
-            f"using {result['valuation_price_source']} @ ${valuation_price:.4f}{qty_note}. "
-            "Trusting broker aggregate position P&L for totals while the lot ledger is reconciled."
-        )
-        result["message"] = message
-        if log_on_mismatch:
-            logger.warning(message)
-        if raise_on_mismatch:
-            raise PnlSanityCheckError(message)
 
     return result
 

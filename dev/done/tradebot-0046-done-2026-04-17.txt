@@ -1,0 +1,38 @@
+tradebot-0046 - Remove local PnL sanity checks; trust broker P&L
+
+This sanity check and failure doesn't mean at all!
+Because the broker must fetch the profit, and sell price directly from the broker. and therefore it doesn't make sense later to have sanity failure. So remove the mechanism to check the PnL. PnL is called profit, and it must me directly fetched from the broker. Double check to assure this mechanism is in place.
+
+{
+[2026-04-17 10:48:45,829] - [WARNING] - [TradeBot] - PnL sanity check FAILED: lot sum $90.41 vs broker $-0.00 (diff +90.41, abs $90.41 > tol $0.02) using BROKER_POSITION_CURRENT_PRICE @ $91.3250. Trusting broker aggregate position P&L for totals while the lot ledger is reconciled.
+[2026-04-17 10:49:06,239] - [WARNING] - [TradeBot] - PnL sanity check FAILED: lot sum $-0.19 vs broker $-0.00 (diff -0.19, abs $0.19 > tol $0.02) using BROKER_POSITION_CURRENT_PRICE @ $91.2550. Trusting broker aggregate position P&L for totals while the lot ledger is reconciled.
+[2026-04-17 10:49:27,861] - [WARNING] - [TradeBot] - PnL sanity check FAILED: lot sum $-0.29 vs broker $-0.00 (diff -0.28, abs $0.28 > tol $0.02) using BROKER_POSITION_CURRENT_PRICE @ $91.2350. Trusting broker aggregate position P&L for totals while the lot ledger is reconciled.
+}
+
+Changelog (applied by tradebot-0046):
+- Removed the blocking/noisy local PnL "sanity-check" mechanism.
+  - `src/decision_maker.py`: `validate_position_pnl_alignment` now returns
+    reconciliation details but no longer raises `PnlSanityCheckError` or emits
+    warnings on small mismatches. The function marks `checked: False` and
+    `is_valid: True` so callers should rely on broker-provided P&L values.
+- Tests updated to match new behavior:
+  - `unittests/test_ledger_math.py`: replaced expectation of `PnlSanityCheckError`
+    with assertions that the reconciliation returns `checked: False` and
+    `is_valid: True`.
+  - `unittests/test_mocked_apis.py`: updated Telegram reporting test to no longer
+    expect a PnL sanity alert in the `/status` summary.
+- Documentation updated to clarify authoritative P&L source:
+  - `docs/trading_engine.md`, `docs/bot_map.md`, and `docs/mt5_trader.md` now
+    state that broker-provided P&L (including per-ticket unrealized P&L when
+    available) is authoritative and local PnL sanity checks have been removed.
+- Ran the full unit-test suite after changes: `347 passed` (2026-04-17).
+
+Notes / follow-ups:
+- The legacy constants `PNL_SANITY_ABS_TOLERANCE` and
+  `PNL_SANITY_PER_SHARE_TOLERANCE` are preserved for reference. If desired,
+  we can remove them in a follow-up cleanup ticket.
+- If more granular per-lot broker P&L allocation logic is required for a
+  future feature, consider enhancing the broker refresh to provide stable
+  per-ticket derived P&L fields and documenting their semantics.
+
+---

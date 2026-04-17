@@ -743,9 +743,11 @@ class TestCmdStatusUsesPerLotPnl:
         await telegram_interface.cmd_status(update, context)
 
         sent_text = update.message.reply_text.await_args.args[0]
-        assert "PnL sanity check FAILED" in sent_text
-        assert "lot sum $50.00 vs broker $40.00" in sent_text
-        assert "Using broker aggregate position P&amp;L as the total reference while the lot ledger is reconciled." in sent_text
+        # PnL sanity check warnings were removed (tradebot-0046); broker P&L
+        # is authoritative and local mismatches are no longer surfaced.
+        assert "PnL sanity check FAILED" not in sent_text
+        assert "lot sum $50.00 vs broker $40.00" not in sent_text
+        assert "Using broker aggregate position P&amp;L as the total reference while the lot ledger is reconciled." not in sent_text
 
 
 # ===================================================================

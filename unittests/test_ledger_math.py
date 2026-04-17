@@ -762,13 +762,18 @@ class TestPerLotOpenPnlTracking:
         position.unrealized_plpc = str(40.0 / (75.0 * 200.0))
         broker_snapshot = mt5_trader.get_position_pnl_snapshot(position, 0.0)
 
-        with pytest.raises(decision_maker.PnlSanityCheckError):
-            decision_maker.validate_position_pnl_alignment(
-                ledger,
-                999.0,
-                broker_snapshot,
-                raise_on_mismatch=True,
-            )
+        pnl = decision_maker.validate_position_pnl_alignment(
+            ledger,
+            999.0,
+            broker_snapshot,
+            raise_on_mismatch=True,
+        )
+        # The legacy blocking/noisy PnL sanity check was removed (tradebot-0046).
+        # The broker-reported unrealized P&L is authoritative; callers should
+        # prefer broker values. The function returns reconciliation details but
+        # does not raise on mismatches.
+        assert pnl["checked"] is False
+        assert pnl["is_valid"] is True
 
     def test_internal_ledger_keeps_distinct_sl_tp_per_lot(self):
         lot_a = mt5_trader.build_internal_lot(

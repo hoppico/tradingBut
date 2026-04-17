@@ -68,12 +68,13 @@ Important notes
   compatibility layer as bracket/OCO-style metadata.
 - Broker refresh produces both:
   - a broker-authoritative ledger that mirrors the live MT5 tickets
-  - an aggregate broker position snapshot used for account-level P&L and sanity
-    checks across all same-symbol positions
+  - an aggregate broker position snapshot used for account-level P&L reporting
   - per-position PnL snapshots (`positions` / `positions_by_ticket`) when the
     broker returns multiple tickets; the ledger builder will attach
     `broker_unrealized_pl` to lots derived from those tickets so reporting and
-    fast-loop decisions can prefer the broker's per-ticket PnL.
+    fast-loop decisions can prefer the broker's per-ticket PnL. The bot treats
+    broker-provided P&L as authoritative and no longer performs local PnL
+    sanity checks that could raise noisy warnings.
 - `safe_submit_order` lazily imports `telegram_interface.send_telegram_error`
   to avoid circular imports.
 

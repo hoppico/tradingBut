@@ -65,10 +65,12 @@ Important notes
     branch that submits SELL entries all consume that same snapshot.
 - Multiple broker resyncs occur in-cycle after submissions to re-evaluate
   state before further actions.
-- Broker refresh is hedging-aware: if MT5 exposes many live tickets for the
-  active symbol, the shared ledger is rebuilt as one lot per live broker
-  position so Telegram summaries, close decisions, and P&L sanity checks all
-  reason about the real broker exposure.
+  - Broker refresh is hedging-aware: if MT5 exposes many live tickets for the
+    active symbol, the shared ledger is rebuilt as one lot per live broker
+    position so Telegram summaries and close decisions reason about the real
+    broker exposure. The system now treats broker-provided P&L (including
+    per-ticket unrealized P&L when available) as authoritative for reporting
+    and decision-making; the former local PnL sanity-checks have been removed.
   - When the broker exposes per-ticket unrealized P&L, the refresh path now
     exposes those per-position snapshots (ticket-level) and the ledger builder
     attaches a `broker_unrealized_pl` value to the corresponding lot. The
@@ -83,9 +85,10 @@ Important notes
   cleared for the affected lot, and they pass that lot's explicit
   `broker_position_ticket` back down to MT5 so the intended hedge-ticket is the
   one that closes.
-- Cycle-start broker refresh, plus the new watchdog-start broker refresh, keep
-  the local lots broker-authoritative enough to avoid repeated
-  `PnL sanity check FAILED` warnings from a stale few-cent mismatch.
+  - Cycle-start broker refresh, plus the new watchdog-start broker refresh, keep
+  the local lots broker-authoritative and surface broker-provided per-ticket
+  P&L for reporting and fast decisions. Local PnL sanity-checks that previously
+  raised noisy warnings have been removed; callers should rely on broker P&L.
 - Telegram update summaries fetch account equity directly from MT5 each cycle,
   while position counts come from the freshly reconciled broker-authoritative
   ledger.

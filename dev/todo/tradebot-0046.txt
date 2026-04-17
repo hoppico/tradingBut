@@ -1,3 +1,0 @@
-Critical issue:
-Make sure that the bot displays entirely correct values for profit of each order. The bot must fetch it directly from the broker. and show it correctly in the Telegram message, as well as the internal calculation for order management.
-Update unit tests.
