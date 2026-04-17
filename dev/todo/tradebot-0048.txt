@@ -1,0 +1,4 @@
+I dont like the current presentation of the telegram message for "📣 Actions".
+The bot uses <pre> and </pre>, but I think it is not a good presentation, especially when there are several lots, it is too lengthy. for each lot, only one short line, all 
+Also, 📍 Lot Eval is loo long, especially when we have several lots. To manages it, each one must be very shorter that current.
+Update corresponding tests and documentations 

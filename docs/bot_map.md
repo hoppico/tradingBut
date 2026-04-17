@@ -145,6 +145,13 @@ Recommended mental model
 - `mt5_trader` = broker facade (submit orders, reconcile ledger)
 - `mt5_broker` = MetaTrader5 transport and normalization layer
 
+Telegram resilience
+-------------------
+The top-level entrypoint now runs the Telegram `Application` with simple
+network-retry semantics to avoid immediately falling back to headless mode
+on transient network errors (e.g., `httpx.ReadError` / `telegram.error.NetworkError`).
+This keeps the admin-facing interface available during short connectivity blips.
+
 Notes
 - The repository is single-strategy by default around one logical oil symbol
   (`OIL`), with broker-side routing across WTI and Brent sessions.

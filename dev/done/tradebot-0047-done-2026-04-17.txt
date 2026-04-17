@@ -1,0 +1,40 @@
+tradebot-0047 - Resilient Telegram polling to handle httpx.ReadError
+
+Critical issue:
+Find the cause of this error and solve it. Then add/modify unit tests. 
+Updates docs.
+{
+Traceback (most recent call last):
+  File ".../telegram/request/_httpxrequest.py", line 279, in do_request
+    res = await self._client.request(...)
+httpx.ReadError
+
+The above exception was the direct cause of the following exception:
+
+telegram.error.NetworkError: httpx.ReadError:
+}
+
+Acceptance criteria:
+- Do not immediately fall back to headless mode on transient Telegram httpx read/network errors.
+- Add unit tests that verify retry behaviour.
+- Update docs to note the improved resilience.
+
+--- Implemented changes / Changelog
+
+- Added a resilient polling helper `_run_telegram_with_retries(app, initial_delay=5, max_delay=300)` to `bot.py`.
+  - This helper catches `telegram.error.NetworkError` (which wraps `httpx.ReadError`) and performs
+    an exponential-backoff retry loop instead of immediately falling back to headless mode.
+  - Non-network exceptions will still be logged and cause an immediate fallback to headless mode.
+- Replaced the direct `app.run_polling()` call in `bot.py` with the resilient helper. If the helper
+  returns False (non-recoverable error), `bot.py` falls back to headless mode as before.
+- Added unit tests: `unittests/test_bot_polling.py` that simulate:
+  - network-like errors triggering a retry and eventual success; and
+  - non-network errors causing an immediate abort / fallback.
+  Tests patch `bot.telegram` and `bot.time.sleep` as needed to avoid real sleeps.
+- Updated `docs/bot_map.md` to document the new Telegram polling resilience.
+
+Notes / Further work:
+- This approach provides a simple and robust fix for transient network failures seen in the traceback
+  (httpx.ReadError → telegram.error.NetworkError). If you prefer a more feature-complete strategy
+  (e.g., jittered backoff, circuit-breaker, or integration with async loop-level restarts), we can
+  extend the helper accordingly in a follow-up ticket.

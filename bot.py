@@ -10,6 +10,7 @@ All business logic lives under the ``src/`` package.
 import os
 import socket
 import asyncio
+import time
 
 from src import config_manager
 from src.logger import logger
@@ -25,6 +26,66 @@ from src.telegram_interface import (
 from src.telegram_interface import cmd_test
 from src.test_runner import schedule_periodic_test_runner
 from src.trading_engine import trading_loop, watchdog_loop
+
+
+def _run_telegram_with_retries(app, initial_delay=5, max_delay=300):
+    """Run Application.run_polling() with simple network-retry semantics.
+
+    This helper is intentionally resilient to allow tests to monkeypatch the
+    local `telegram` symbol. It attempts to detect the library's
+    `NetworkError` class either from the module available in globals() or via
+    direct import; on transient network-like errors it will sleep with
+    exponential backoff and retry. Non-network exceptions abort and return
+    False to signal a fallback to headless mode.
+    """
+    delay = initial_delay
+    while True:
+        try:
+            app.run_polling()
+            return True
+        except Exception as exc:
+            # Prefer a NetworkError class provided via a monkeypatched
+            # `telegram` symbol on the bot module (useful in tests). Fall
+            # back to importing the real class when available.
+            net_err_cls = None
+            telegram_mod = globals().get('telegram')
+            if telegram_mod is not None:
+                net_err_cls = getattr(telegram_mod, 'NetworkError', None) or (
+                    getattr(getattr(telegram_mod, 'error', None), 'NetworkError', None)
+                )
+            if net_err_cls is None:
+                try:
+                    from telegram.error import NetworkError as net_err_cls  # type: ignore
+                except Exception:
+                    net_err_cls = None
+
+            is_network = False
+            if net_err_cls is not None and isinstance(exc, net_err_cls):
+                is_network = True
+            else:
+                # Heuristic: treat httpx.ReadError / NetworkError-like names
+                # as transient network issues.
+                exc_name = getattr(exc.__class__, '__name__', '')
+                if exc_name in ('NetworkError', 'ReadError') or 'httpx.ReadError' in repr(exc):
+                    is_network = True
+
+            if is_network:
+                logger.warning(
+                    "Telegram network error during polling; retrying in %ss: %s",
+                    delay,
+                    exc,
+                )
+                try:
+                    time.sleep(delay)
+                except Exception:
+                    pass
+                delay = min(max_delay, delay * 2)
+                continue
+
+            logger.exception(
+                "Telegram polling failed with unexpected error; falling back to headless mode."
+            )
+            return False
 
 
 if __name__ == "__main__":
@@ -60,7 +121,6 @@ if __name__ == "__main__":
     if TELE_TOKEN and is_telegram_reachable():
         try:
             from telegram.ext import Application, CommandHandler
-
             log_startup_context("telegram")
             app = Application.builder().token(TELE_TOKEN).post_init(post_init).build()
             app.add_handler(CommandHandler("help", cmd_help))
@@ -76,7 +136,11 @@ if __name__ == "__main__":
             app.add_handler(CommandHandler("verbose", cmd_verbose))
             app.add_handler(CommandHandler("superverbose", cmd_superverbose))
             app.add_handler(CommandHandler("test", cmd_test))
-            app.run_polling()
+            # Run polling with network-resilience so transient httpx.ReadError
+            # / NetworkError events do not immediately force a headless fallback.
+            should_continue = _run_telegram_with_retries(app)
+            if not should_continue:
+                raise RuntimeError("Telegram polling aborted; switching to headless mode.")
         except Exception:
             logger.exception(
                 "Telegram polling failed during startup; falling back to headless mode."
