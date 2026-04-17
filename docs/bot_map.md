@@ -188,6 +188,14 @@ Updates
   SELL TP < price). See `src/trading_engine.py` `_evaluate_watchdog_positions`
   for implementation details.
 
+- tradebot-0033: SL reference price alignment (2026-04-17). When computing
+  per-lot SL/TP and applying profit-lock updates, the engine now prefers the
+  executable close-side quote: the bid (sell) price for BUY lots and the ask
+  (buy) price for SELL lots. This resolves edge cases where stop calculations
+  used an undifferentiated mid/close price instead of the actual executable
+  exit price. See `src/trading_engine.py` trading loop and `apply_lot_risk_levels`
+  for details.
+
 - tradebot-0032: Daily P&L in Admin Telegram summary (2026-04-17). Quick
   cycle summaries and the `/status` command now include a Daily P&L value
   computed from today's `report/trade_decisions_YYYY-MM-DD.csv` and displayed

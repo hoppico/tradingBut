@@ -2,7 +2,7 @@
     "frequency": 5,
     "research_frequency": 20,
     "watchdog_frequency_ms": 500,
-    "max_positions": 2,
+    "max_positions": 3,
     "verbose": false,
     "superverbose": true,
     "is_trading": true,

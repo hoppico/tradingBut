@@ -19,11 +19,11 @@
         "peak_price": 82.825,
         "peak_profit": 0.0,
         "time": "2026-04-17 15:57:56",
-        "broker_unrealized_pl": -2.08,
+        "broker_unrealized_pl": -1.92,
         "broker_unrealized_pl_source": "BROKER_POSITION",
-        "current_price": 85.287,
+        "current_price": 85.097,
         "current_price_source": "BROKER_POSITION_CURRENT_PRICE",
-        "last_price_sync_at": "2026-04-17 16:31:31"
+        "last_price_sync_at": "2026-04-17 16:44:15"
     },
     {
         "id": "broker_53822328",
@@ -45,10 +45,36 @@
         "peak_price": 83.265,
         "peak_profit": 0.0,
         "time": "2026-04-17 15:58:12",
-        "broker_unrealized_pl": -1.71,
+        "broker_unrealized_pl": -1.55,
         "broker_unrealized_pl_source": "BROKER_POSITION",
-        "current_price": 85.287,
+        "current_price": 85.097,
         "current_price_source": "BROKER_POSITION_CURRENT_PRICE",
-        "last_price_sync_at": "2026-04-17 16:31:31"
+        "last_price_sync_at": "2026-04-17 16:44:15"
+    },
+    {
+        "id": "broker_53822536",
+        "side": "SELL",
+        "qty": 1,
+        "broker_volume": 0.01,
+        "entry": 84.725,
+        "entry_fill_price": 84.725,
+        "entry_order_id": "entry:53822536",
+        "broker_position_ticket": 53822536,
+        "entry_price_source": "BROKER_POSITION",
+        "sl": 90.56,
+        "tp": 78.684,
+        "risk_order_group_id": "risk:53822536",
+        "risk_order_class": "OCO",
+        "risk_client_order_id": "tradebot_2026041",
+        "tp_order_id": "tp:53822536",
+        "sl_order_id": "sl:53822536",
+        "peak_price": 84.597,
+        "peak_profit": 0.1280000000000001,
+        "time": "2026-04-17 16:40:19",
+        "broker_unrealized_pl": -0.31,
+        "broker_unrealized_pl_source": "BROKER_POSITION",
+        "current_price": 85.097,
+        "current_price_source": "BROKER_POSITION_CURRENT_PRICE",
+        "last_price_sync_at": "2026-04-17 16:44:15"
     }
 ]

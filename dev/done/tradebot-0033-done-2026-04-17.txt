@@ -1,0 +1,33 @@
+tradebot-0033 - Ensure SL calculations consult executable close-side price
+
+Make sure when the bot wants to calculate the SL, it should consult the closing price, or sell price for a BUY order (lot, position).
+As the same time, make sure when the bot wants to calculate the SL, it should consult the closing price, or buy price for a SELL order (lot, position).
+
+
+Changelog:
+- Resolved tradebot-0033 by updating `src/trading_engine.py` to prefer
+  executable close-side quotes when deriving SL/TP reference prices.
+  - Added `_resolve_reference_price_for_lot(lot_side, market_mark, quote)`
+    helper inside the trading loop to return the bid for BUY lots and the
+    ask for SELL lots when available, falling back to the market close mark.
+  - Updated the per-lot risk-normalization pass to use the resolved
+    reference price so `normalize_risk_levels` and `apply_lot_risk_levels`
+    compute side-aware SL/TP values.
+  - Updated AI risk adjustment and post-entry risk application sites to
+    pass the resolved per-lot reference price as well.
+- Added inline comments in `src/trading_engine.py` explaining the change.
+- Updated `docs/bot_map.md` Updates section to record tradebot-0033.
+
+Notes / Testing:
+- The change uses `get_latest_quote_snapshot` when available to obtain
+  bid/ask; watchdog logic already preferred the executable close-side
+  price for its fast loop and remains unchanged.
+- Unit tests were not executed in this environment due to missing local
+  `python`/`pytest` binary; a static syntax/lint check of the modified
+  files showed no errors. Please run `pytest -q` locally or in CI to
+  fully validate behavior.
+
+If further refinement is needed (for example to attach live quote
+snapshots to ledger lots for replayable calculations), open a follow-up
+ticket `tradebot-00XX` specifying persistence requirements and test
+scenarios.

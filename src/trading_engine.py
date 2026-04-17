@@ -1672,6 +1672,11 @@ async def trading_loop(app):
                 TARGET_SYMBOL, price, force_broker_ledger=True,
             )
             lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, price)
+            # Fetch latest bid/ask quote so SL/TP normalization can use executable
+            # close-side prices (bid for BUY exits, ask for SELL exits) when
+            # available. This ensures stop calculations consult the actual
+            # close-side price rather than an undifferentiated mid/close.
+            quote_snapshot = await get_latest_quote_snapshot(TARGET_SYMBOL)
             order_state = _classify_open_orders(open_orders, ledger)
             has_open_orders = order_state["has_blocking_orders"]
             open_orders_summary = order_state["blocking_summary"]
@@ -1698,9 +1703,27 @@ async def trading_loop(app):
             submitted_short_count = 0
 
             # -- Normalise risk levels on every lot --
+            def _resolve_reference_price_for_lot(lot_side, market_mark, quote):
+                """Return executable reference price for SL/TP math.
+
+                For BUY lots the executable close-side (sell) price is the bid;
+                for SELL lots the executable close-side (buy) price is the ask.
+                Fall back to the provided market mark when no quote is available.
+                """
+                market_mark = coerce_float(market_mark, 0.0)
+                quote = quote or {}
+                bid = coerce_float(quote.get('bid_price', 0.0), 0.0)
+                ask = coerce_float(quote.get('ask_price', 0.0), 0.0)
+                side_up = str(lot_side).upper()
+                if side_up == 'BUY' and bid > 0:
+                    return bid
+                if side_up == 'SELL' and ask > 0:
+                    return ask
+                return market_mark if market_mark > 0 else 0.0
+
             for lot in ledger:
                 side = lot.get('side', 'BUY')
-                reference_price = lot_mark_price if lot_mark_price else float(lot.get('entry', 0.0))
+                reference_price = _resolve_reference_price_for_lot(side, lot_mark_price, quote_snapshot) or float(lot.get('entry', 0.0))
                 normalized_sl, normalized_tp = normalize_risk_levels(
                     lot.get('sl', 0.0), lot.get('tp', 0.0),
                     reference_price, atr_value, side, roll_date_active,
@@ -2139,11 +2162,12 @@ async def trading_loop(app):
                                 submission_blocked = True
                                 break
                         else:
+                            ref_price = _resolve_reference_price_for_lot(lot.get('side', 'BUY'), lot_mark_price, quote_snapshot)
                             new_sl, new_tp = apply_lot_risk_levels(
                                 lot,
                                 action_data.get('sl', lot['sl']),
                                 action_data.get('tp', lot['tp']),
-                                lot_mark_price, atr_value,
+                                ref_price, atr_value,
                                 roll_date_active,
                             )
                             if new_sl != lot['sl'] or new_tp != lot['tp']:
@@ -2241,11 +2265,12 @@ async def trading_loop(app):
                                     and coerce_float(lot.get('tp', 0.0), 0.0) > 0):
                                 continue
 
+                            ref_price = _resolve_reference_price_for_lot(lot.get('side', 'BUY'), lot_mark_price, quote_snapshot)
                             entry_sl, entry_tp = apply_lot_risk_levels(
                                 lot,
                                 entry_result.get('normalized_entry_sl', ai_payload.get('new_trade_sl', 0.0)),
                                 entry_result.get('normalized_entry_tp', ai_payload.get('new_trade_tp', 0.0)),
-                                lot_mark_price, atr_value, roll_date_active,
+                                ref_price, atr_value, roll_date_active,
                             )
                             lot['sl'], lot['tp'] = entry_sl, entry_tp
                             ledger_risk_updated = True
