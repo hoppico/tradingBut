@@ -25,6 +25,13 @@ Important notes
   `[2026-04-16 13:18:19,291] - [WARNING] - [TradeBot] - ...` so timestamp,
   level, and logger name are visually distinct in the system log.
 
+Fixes
+- The `schedule_super_verbose` function previously did not perform any write
+  even when `superverbose` was enabled. It now writes the cycle diagnostics
+  immediately using a background thread so files appear on disk as expected.
+  The `critical()` wrapper no longer attempts to schedule a superverbose
+  dump using undefined variables.
+
 Testing tips
 - Use temporary `BASE_DIR` paths and monkeypatch `config_manager` constants to
   validate `_write_report_rows` and `ensure_report_schema` behavior.

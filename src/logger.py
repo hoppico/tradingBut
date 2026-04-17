@@ -355,6 +355,21 @@ def schedule_super_verbose(timestamp, engine, news_raw, news_sentiment,
     # toggle does not silently cancel an already-intended diagnostic file.
     if not config_manager.bot_state.get("superverbose"):
         return None
+    try:
+        from threading import Thread
+
+        Thread(
+            target=_log_super_verbose_sync,
+            args=(
+                timestamp, engine, news_raw, news_sentiment,
+                news_llm_sentiment, tech, prompt, response_raw, decision_payload,
+            ),
+            daemon=True,
+        ).start()
+        return True
+    except Exception as e:
+        logger.error(f"Superverbose scheduling failed: {e}")
+        return None
 
 
 # ------------------------------------------------------------------ #
@@ -402,19 +417,4 @@ def critical(msg, *args, **kwargs):
         logger.critical(msg, *args, **kwargs)
     except Exception:
         pass
-
-    try:
-        from threading import Thread
-
-        Thread(
-            target=_log_super_verbose_sync,
-            args=(
-                timestamp, engine, news_raw, news_sentiment,
-                news_llm_sentiment, tech, prompt, response_raw, decision_payload,
-            ),
-            daemon=True,
-        ).start()
-        return True
-    except Exception as e:
-        logger.error(f"Superverbose scheduling failed: {e}")
-        return None
+    return None

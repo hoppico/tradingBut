@@ -1,0 +1,14 @@
+The value of PnL which the bot is reporting in Telegram is totally wrong. for example, look to this message reported in Telegram:
+
+{
+📍 Lot Eval:
+Lot broker_53820059 SELL x1 | P&L:-0.01 (-0.0%)
+Lot broker_53820253 SELL x1 | P&L:-0.00 (-0.0%)
+Lot broker_53820255 SELL x1 | P&L:-0.00 (-0.0%)
+}
+
+
+Make sure that you are consulting the PnL (called profit) directly from the broker. Make sure you consider the sell price as well when you want to close an order (position).
+Update unit tests
+Update documentations
+Explain to me what was wrong and what have you done.

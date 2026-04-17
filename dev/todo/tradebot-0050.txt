@@ -1,4 +1,0 @@
-It seems the bot is not capable to predict the market trend in the long loop. So, it sometimes opens wrong positions: for example it open BUY, instead of SELL.
-Make sure the proper measures are considered in the main LLM prompt.
-Update the rules in this regards.
-Update corresponding unit tests and documentations.

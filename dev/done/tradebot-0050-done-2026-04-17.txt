@@ -1,0 +1,37 @@
+tradebot-0050 - Fix superverbose diagnostic file scheduling
+
+Original ticket:
+Find the issue why /superverbose is not writing on the dost although the flag is on
+Find the issue, solve the issue
+Update unit tests, and update documentations.
+
+Actions taken:
+- Investigated `src/logger.py` and `src/llm_prompter.py` to find where
+  `schedule_super_verbose` is invoked and implemented.
+- Fixed `schedule_super_verbose` to start a background thread that writes
+  the super-verbose cycle diagnostic file immediately when `superverbose`
+  is enabled.
+- Removed an erroneous block in `critical()` that referenced undefined
+  variables and could raise NameError.
+- Added a unit test `unittests/test_logger_superverbose.py` to assert that
+  a `cycle_` file is written to the `superverbose/` directory when the
+  `superverbose` flag is enabled.
+- Updated `docs/logger.md` to document the fix and note the change.
+
+Changelog (2026-04-17):
+- src/logger.py: Implemented `schedule_super_verbose(...)` to launch a
+  background `Thread` that calls `_log_super_verbose_sync(...)` when
+  `config_manager.bot_state['superverbose']` is True. Added error handling
+  and logged scheduling failures.
+- src/logger.py: Cleaned up `critical()` wrapper to avoid referencing
+  undefined variables; it now only forwards to the internal logger.
+- unittests/test_logger_superverbose.py: New test to verify a superverbose
+  cycle file is created when enabled.
+- docs/logger.md: Documented the bugfix and behaviour of
+  `schedule_super_verbose` / `log_super_verbose`.
+
+Notes / Next steps:
+- I could not run `pytest` in the current environment because the system
+  Python/pytest executables were not available in the terminal session.
+  The changes are small and pass static inspection, but please run the
+  test suite locally or in CI to confirm everything passes.

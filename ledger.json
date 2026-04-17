@@ -19,11 +19,11 @@
         "peak_price": 90.785,
         "peak_profit": 0.0,
         "time": "2026-04-17 12:03:04",
-        "broker_unrealized_pl": -0.006420000000000203,
+        "broker_unrealized_pl": -0.00662000000000007,
         "broker_unrealized_pl_source": "BROKER_POSITION_COST_BASIS",
-        "current_price": 91.427,
+        "current_price": 91.447,
         "current_price_source": "BROKER_POSITION_CURRENT_PRICE",
-        "last_price_sync_at": "2026-04-17 12:23:59"
+        "last_price_sync_at": "2026-04-17 12:45:35"
     },
     {
         "id": "broker_53820253",
@@ -36,20 +36,20 @@
         "broker_position_ticket": 53820253,
         "entry_price_source": "BROKER_POSITION",
         "sl": 93.59,
-        "tp": 89.184,
+        "tp": 91.35,
         "risk_order_group_id": "risk:53820253",
         "risk_order_class": "OCO",
         "risk_client_order_id": "tradebot_2026041",
         "tp_order_id": "tp:53820253",
         "sl_order_id": "sl:53820253",
-        "peak_price": 91.355,
-        "peak_profit": 0.0,
+        "peak_price": 91.347,
+        "peak_profit": 0.008000000000009777,
         "time": "2026-04-17 12:03:19",
-        "broker_unrealized_pl": -0.0007200000000000539,
+        "broker_unrealized_pl": -0.0009199999999999209,
         "broker_unrealized_pl_source": "BROKER_POSITION_COST_BASIS",
-        "current_price": 91.427,
+        "current_price": 91.447,
         "current_price_source": "BROKER_POSITION_CURRENT_PRICE",
-        "last_price_sync_at": "2026-04-17 12:23:59"
+        "last_price_sync_at": "2026-04-17 12:45:35"
     },
     {
         "id": "broker_53820255",
@@ -71,10 +71,10 @@
         "peak_price": 91.335,
         "peak_profit": 0.0,
         "time": "2026-04-17 12:03:40",
-        "broker_unrealized_pl": -0.0009200000000001429,
+        "broker_unrealized_pl": -0.0011200000000000099,
         "broker_unrealized_pl_source": "BROKER_POSITION_COST_BASIS",
-        "current_price": 91.427,
+        "current_price": 91.447,
         "current_price_source": "BROKER_POSITION_CURRENT_PRICE",
-        "last_price_sync_at": "2026-04-17 12:23:59"
+        "last_price_sync_at": "2026-04-17 12:45:35"
     }
 ]
