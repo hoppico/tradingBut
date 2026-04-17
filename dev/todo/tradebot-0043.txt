@@ -1,2 +1,0 @@
-Review all the unit tests.
-If there is an empty file or test, remove it, update documentations, and make sure all the tests are passed.

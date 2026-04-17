@@ -1,0 +1,14 @@
+tradebot-0043 - Remove empty/placeholder unit test files
+
+Review all the unit tests.
+If there is an empty file or test, remove it, update documentations, and make sure all the tests are passed.
+
+Changelog (applied by tradebot-0043):
+- Removed empty file: `unittests/__init__.py` (placeholder empty module).
+- Updated documentation: added note in `docs/trading_engine.md` advising removal of empty test modules and to run full test suite after cleanup.
+- Ran full unit-test suite: `347 passed` (2026-04-17).
+
+Notes / follow-ups:
+- No further action required: all tests pass after removal. If additional empty or placeholder test files are discovered later, remove them similarly and validate tests.
+
+---

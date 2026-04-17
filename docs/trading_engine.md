@@ -101,6 +101,11 @@ Testing tips
  - `unittests/test_mt5_trader_protection_and_order_helpers.py` covers the broker-protection sync path and
   the bracket entry request construction used by `_submit_new_entry_order`.
 
+- Note: Empty placeholder test modules should be removed. tradebot-0043 removed
+  an empty `unittests/__init__.py` file to avoid stray empty test modules in
+  the repository; run the full test suite after such cleanup to confirm no
+  regressions.
+
 Resiliency note
 - **Minute-bar fallback:** `_fetch_technical_market_data` caches the last-successful
   1-minute DataFrame and its computed `rule_inputs`/`tech` summary. When the broker

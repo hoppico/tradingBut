@@ -1,0 +1,3 @@
+Review the trading logic of the bot extensively, both the main LLM rules, and prompt, as well s the decision maker. Make sure the base logics that I have will stay in place, but improve the bot rules to make money. Sometimes, in situation that the market is bearish, the bot decides wrongly, and most of the time, it loses money in those situations. Make sure that the bot acts correctly in the bearish market.
+Any change that you apply, should not disturb the performance of the bot. So, make sure that for any changes, the bot stays functional.
+Finally update all unit tests accordingly. Update all documentations accordingly.

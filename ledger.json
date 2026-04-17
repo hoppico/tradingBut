@@ -9,7 +9,7 @@
         "entry_order_id": "entry:53820059",
         "broker_position_ticket": 53820059,
         "entry_price_source": "BROKER_POSITION",
-        "sl": 93.78,
+        "sl": 94.02,
         "tp": 88.054,
         "risk_order_group_id": "risk:53820059",
         "risk_order_class": "OCO",
@@ -18,6 +18,6 @@
         "sl_order_id": "sl:53820059",
         "peak_price": 90.785,
         "peak_profit": 0.0,
-        "time": "2026-04-17 11:34:16"
+        "time": "2026-04-17 11:47:25"
     }
 ]
