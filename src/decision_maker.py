@@ -74,10 +74,10 @@ def short_entries_enabled_by_config():
     # flags for backward compatibility/testing.
     if "enable_shorts" in config_manager.bot_state:
         return bool(config_manager.bot_state.get("enable_shorts", False))
-    return bool(
-        getattr(config_manager, "ENABLE_SHORTS", False)
-        or getattr(config_manager, "ENABLE_SHORTS_ON_STRONG_SELL", False)
-    )
+    # Fall back to the single static feature flag `ENABLE_SHORTS` when the
+    # runtime `bot_state['enable_shorts']` key is not present (backwards
+    # compatibility for tests and older deployments).
+    return bool(getattr(config_manager, "ENABLE_SHORTS", False))
 
 
 def get_short_entry_status(entry_rule_snapshot=None, check_broker=False):

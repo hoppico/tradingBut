@@ -137,14 +137,15 @@ Recent tweaks (tradebot-0009)
   LLM recommends a least-loss exit. See `enforce_ai_trade_decision` and
   `execute_scalp_strategy` for implementation details.
 
-Feature flags and symmetric SELL handling
------------------------------------------
-- `ENABLE_SHORTS_ON_STRONG_SELL` (default False): when enabled, the
-  enforcement layer may force a fresh `SELL` entry when the SIGNAL SCORECARD
-  is `STRONG SELL`, but only after the cycle snapshot confirms MT5 can open a
-  new short on the active oil symbol. Note: the runtime configuration now
-  defaults to bidirectional trading; set `enable_shorts` to `false` in
-  `config.json` if you want long-only behavior.
+Feature flags and shorting policy
+---------------------------------
+- `ENABLE_SHORTS` (default True): single static fallback flag used when the
+  runtime configuration key `enable_shorts` is not present in
+  `config_manager.bot_state`. The authoritative control for whether the bot
+  may open new short entries is the runtime `bot_state['enable_shorts']` key
+  (present in `DEFAULT_CONFIG`). Deployments can toggle short-enabled
+  behaviour at runtime via `config.json`; the static `ENABLE_SHORTS` exists
+  only for backwards-compatible gating in tests and legacy environments.
 
 - `ALLOW_STRONG_BUY_OVERRIDE_HARD_BLOCKS` (default False): when enabled,
   a `STRONG BUY` scorecard can optionally override deterministic buy hard

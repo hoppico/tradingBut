@@ -1481,7 +1481,8 @@ class TestEnforceAiTradeDecision:
         # When the scorecard is STRONG SELL and shorts are enabled for the
         # symbol, allow adding a fresh SELL even if an existing lot is in
         # the loss zone (tradebot-0009 symmetric behaviour).
-        monkeypatch.setattr(config_manager, "ENABLE_SHORTS_ON_STRONG_SELL", True)
+        # Use the consolidated `ENABLE_SHORTS` static flag for test toggling.
+        monkeypatch.setattr(config_manager, "ENABLE_SHORTS", True)
         monkeypatch.setattr(mt5_trader, "is_shortable_symbol", lambda: True)
 
         lot = _lot(lot_id="lot1", side="BUY")

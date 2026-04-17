@@ -62,7 +62,7 @@ Important notes
     broker-side position protection every cycle. Protective exit state is
     treated as non-blocking, while true pending entries/closes still block
     further submissions.
-  - **Shorting toggle:** runtime `bot_state['enable_shorts']` (default False) controls
+  - **Shorting toggle:** runtime `bot_state['enable_shorts']` (default True) controls
     whether the engine will allow new short entries. `build_cycle_decision_context`
     now resolves broker borrowability once per cycle and stores the result in
     `entry_rule_snapshot`; the prompt, enforcement layer, and the execution

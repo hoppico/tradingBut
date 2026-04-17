@@ -132,11 +132,10 @@ ALLOW_STRONG_BUY_OVERRIDE_HARD_BLOCKS = False
 # When True, permit opening new short entries when the SIGNAL SCORECARD
 # is `STRONG SELL` and MT5 reports the active oil symbol supports shorts,
 # even if the runtime configuration is otherwise more restrictive.
-ENABLE_SHORTS_ON_STRONG_SELL = True
-
 # Global static toggle for shorting behaviour. MT5 oil deployments should
 # generally prefer the runtime `bot_state['enable_shorts']` toggle; this
-# constant exists for backward-compatible feature-flagging and overrides.
+# constant exists for backward-compatible feature-flagging and overrides
+# when an explicit runtime config is not present.
 ENABLE_SHORTS = True
 
 # ------------------------------------------------------------------ #

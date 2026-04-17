@@ -97,6 +97,6 @@ def test_discretionary_close_blocked_when_gross_profit_below_fee_multiplier(monk
     # Gross profit is 10.30, estimated fees 10.00, fee multiplier 1.1 => 11.0
     # The fee-ratio check should block discretionary profit-taking despite
     # the gross profit clearing the base required buffer (10.00 + pct buffer).
-    assert snapshot["pnl"] == pytest.approx(10.30, abs=0.001)
+    assert abs(snapshot["pnl"] - 10.30) < 0.001
     assert snapshot["required_profit_buffer"] >= 10.0
     assert snapshot["recommended_action"] != "CLOSE"

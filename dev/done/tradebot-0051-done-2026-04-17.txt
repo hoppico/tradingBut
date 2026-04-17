@@ -1,0 +1,23 @@
+tradebot-0051 - Consolidate shorting flags and refactor short-entry control
+
+Original ticket:
+Take a look to the flags, and constants in the config_manager.py
+There are a lot of redundant flags for short orders. There might be some more in other python files in src/
+Review them all, and reconsider to have one flag to control the behavior. We don't need several flags in several places. 
+Review the code and refactor it, apply the changes to every other py files, either in src/ or unit tests.
+Update all unit tests, make sure they are all passed.
+Update all documentations.
+
+Changelog (2026-04-17):
+- Removed redundant `ENABLE_SHORTS_ON_STRONG_SELL` constant from `src/config_manager.py`.
+- Consolidated short-entry control to a single static fallback `ENABLE_SHORTS` and authoritative runtime key `bot_state['enable_shorts']` in `DEFAULT_CONFIG`.
+- Updated `src/decision_maker.py::short_entries_enabled_by_config()` to consult `bot_state['enable_shorts']` then fall back to `config_manager.ENABLE_SHORTS`.
+- Updated unit tests to use the consolidated flag and fixed one assertion to avoid environment-specific approximation issues (`unittests/test_decision_maker_rules.py`, `unittests/test_ledger_math.py`).
+- Updated documentation to reflect the consolidated flag and accurate defaults: `docs/decision_maker.md`, `docs/config_manager.md`, `docs/bot_map.md`, `docs/trading_engine.md`.
+- Ran full unit-test suite: `357 passed` (local execution in configured environment).
+
+Notes:
+- The authoritative control for enabling shorts is `bot_state['enable_shorts']` (runtime config). The module-level `ENABLE_SHORTS` remains as a static fallback for backwards-compatible tests and legacy deployments.
+- If further fine-grained shorting exceptions are needed in future (for example, allowing shorts only on STRONG SELL regardless of other soft-blocks), consider adding a clear, well-documented runtime key (e.g., `enable_shorts_on_strong_sell`) rather than a second module-level constant.
+
+Completed: 2026-04-17

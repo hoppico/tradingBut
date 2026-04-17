@@ -116,10 +116,11 @@ Key runtime features and safety guards
   The Finnhub news path also uses that oil-market routing context so the
   company-news request targets `USO` or `BNO` instead of the raw logical
   symbol `OIL`.
-- Shorting gates: configuration includes a runtime toggle `enable_shorts`
-  (in `config_manager.bot_state`) and static flags (`ENABLE_SHORTS`,
-  `ENABLE_SHORTS_ON_STRONG_SELL`). By default the bot runs long-only
-  (`enable_shorts` defaults to False); to enable short entries set
+ - Shorting gates: configuration includes a runtime toggle `enable_shorts`
+  (in `config_manager.bot_state`) which is the authoritative control for
+  whether new short entries are permitted. A static fallback flag
+  `ENABLE_SHORTS` exists for backwards-compatible test gating when the
+  runtime key is absent. To enable short entries at runtime set
   `enable_shorts: true` in `config.json` and ensure your broker permits
   shorting. `decision_maker` resolves broker borrowability into
   `short_entries_available` and `short_entries_status_reason` before

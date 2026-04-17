@@ -1,6 +1,0 @@
-Take a look to the flags, and constants in the config_manager.py
-There are a lot of redundant flags for short orders. There might be some more in other python files in src/
-Review them all, and reconsider to have one flag to control the behavior. We don't need several flags in several places. 
-Review the code and refactor it, apply the changes to every other py files, either in src/ or unit tests.
-Update all unit tests, make sure they are all passed.
-Update all documentations.

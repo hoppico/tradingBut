@@ -23,12 +23,13 @@ Important notes
   to other modules.
 - `bot_state` is eagerly loaded from disk which simplifies runtime access but
   means tests should isolate or patch the file paths when needed.
- - **Shorting toggle**: `DEFAULT_CONFIG` contains `"enable_shorts": False` by default.
-   This runtime flag (`bot_state['enable_shorts']`) lets deployments opt into
-   opening new short entries when explicitly enabled; tests and operators can
-   flip it without changing module-level constants. The repository also
-   exposes static feature flags (`ENABLE_SHORTS`, `ENABLE_SHORTS_ON_STRONG_SELL`)
-   for backwards-compatible gating.
+ - **Shorting toggle**: `DEFAULT_CONFIG` contains `"enable_shorts": True` by default.
+   This runtime flag (`bot_state['enable_shorts']`) is the authoritative control
+   for whether the bot may open new short entries; tests and operators can
+   flip it without changing module-level constants. A single static fallback
+   flag `ENABLE_SHORTS` exists for backwards-compatible gating in legacy
+   environments and tests, but `bot_state['enable_shorts']` should be used in
+   deployments.
  - **Watchdog interval**: `DEFAULT_CONFIG` contains `"watchdog_frequency_ms": 500`.
    `load_config()` backfills the key for older `config.json` files so the fast
    watchdog loop always has a defined interval even after upgrades.
