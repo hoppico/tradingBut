@@ -50,7 +50,9 @@ get_ai_decision (async)
   sentiment fields that were already derived from it.
 - Volatile/scalp conditions no longer bypass the LLM. Instead, the trading
   engine computes a deterministic scalp advisory and injects it into the
-  prompt so the model still participates in every cycle.
+  prompt so the model still participates in every cycle. That advisory is now
+  side-aware: it may signal either BUY or SELL when volatility, Bollinger-band
+  extremes, and the deterministic entry snapshot all align for that side.
 
 Important notes
 - The module preserves the exact Ollama call arguments so deployments that
@@ -68,6 +70,9 @@ Important notes
   `short_entries_available` fields from the cycle snapshot. Parsed SELL
   recommendations are still downgraded to `HOLD` when shorting is disabled by
   configuration before enforcement runs.
+- The prompt now explicitly treats volatile scalp advisories as deterministic,
+  side-aware context. A SELL scalp advisory is valid only when short entries
+  are available and the same-side deterministic entry snapshot agrees.
 
 Testing tips
 - Mock `ollama.chat` and `genai.Client.models.generate_content` to verify

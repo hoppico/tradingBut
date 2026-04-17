@@ -63,6 +63,39 @@ async def test_submit_new_entry_order_submits_short_when_available(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_submit_new_entry_order_uses_scalp_short_context_when_fast_path(monkeypatch):
+    submitted = {}
+
+    async def fake_submit(app, order_request, symbol, price, context=None):
+        submitted["side"] = order_request.side
+        submitted["context"] = context
+        return MagicMock(id="short-scalp-order")
+
+    _patch_trading_engine_broker_helpers(monkeypatch)
+    monkeypatch.setattr(trading_engine, "safe_submit_order", fake_submit)
+
+    result = await trading_engine._submit_new_entry_order(
+        MagicMock(),
+        "SELL",
+        [],
+        70.25,
+        "Bearish volatile scalp.",
+        {
+            "short_entries_available": True,
+            "short_entries_status_reason": "MT5 confirms the active oil symbol can open new short positions.",
+        },
+        submitted_close_count=0,
+        max_positions=3,
+        fast_path_trade=True,
+    )
+
+    assert result["submitted_short_count"] == 1
+    assert submitted["side"] == "SELL"
+    assert submitted["context"] == "Scalp Short Entry"
+    assert "SCALP SHORT BRACKET ORDER SUBMITTED" in result["action_logs"][0]
+
+
+@pytest.mark.asyncio
 async def test_submit_new_entry_order_skips_short_when_unavailable(monkeypatch):
     fake_submit = AsyncMock()
 

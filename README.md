@@ -11,6 +11,9 @@ Highlights
 - Headless or Telegram-driven operation (`bot.py`).
 - Deterministic safety layer in `src/decision_maker.py` to enforce ledger
   authority and side-aware MT5 entry protections.
+- Side-aware volatile scalp advisories: extreme lower-band/oversold setups can
+  arm fast BUY context, while upper-band/overbought setups can arm fast SELL
+  context, but only when the deterministic entry filters approve that side.
 - Hedging-aware MT5 broker sync: the bot can mirror one lot per live MT5
   position ticket for the active oil symbol instead of flattening the broker
   state to the first returned position.

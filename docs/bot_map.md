@@ -27,9 +27,14 @@ Core orchestration
   - Always route trade decisions through the configured LLM, even in volatile
     scalp conditions, while passing a deterministic scalp advisory into the
     prompt for context.
+  - Volatile scalp advisories are side-aware: BUY requires an oversold
+    lower-band touch plus deterministic long approval, while SELL requires an
+    overbought upper-band touch plus deterministic short approval.
 
 - `technical_analysis.py`: compute indicators and assemble `rule_inputs` used
-  by decision logic (RSI, MACD, ATR, Bollinger bands, VWAP, etc.).
+  by decision logic (RSI, MACD, ATR, Bollinger bands, VWAP, etc.). The rule
+  snapshot now exposes both lower-band and upper-band touch flags for the
+  volatile scalp advisory path.
 
  - `sentiment_analyzer.py`: fetch headlines, build an oil-specific news batch,
    run the local `0xroyce/plutus:latest` sentiment model, and derive the
@@ -175,6 +180,12 @@ Notes
 
 Updates
 -------
+- tradebot-0041: Side-aware volatile scalp advisory alignment completed on
+  2026-04-17. Volatile scalp context now supports both BUY and SELL setups,
+  but only when the deterministic entry snapshot approves the same side. The
+  LLM prompt, short-entry submission path, alerts, and tests were updated so
+  volatile SELL setups behave consistently with long setups.
+
 - tradebot-0055: Documentation pass completed on 2026-04-17. Reviewed all
   Python modules under `src/` and verified module docstrings and inline
   comments. Added this note to record the doc-sync and minor clarifying

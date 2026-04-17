@@ -1,0 +1,24 @@
+tradebot-0041 - Align volatile scalp entries with deterministic long/short approvals.
+
+Original ticket
+---------------
+Take a look to the LLM prompt, as well as the indicators. the bot is allowed to open short and long, as well as hold, and close orders. We have some micro decisions for keeping and closing the orders in profit zones. Take them all into consideration. Besides, review the rules for trading and the indicators the bot uses for decision making, both in the main loop and the watchdog loop.
+Make sure the bot acts properly in volatile markets by the main LLM prompt.
+1- Make sure the rules and the indicators are not contradicting each other. The bot must trade if the situation is analyzed well with current measures.
+2- Remember the bot have to trade to make profit. Re-write or add rules to guarantee profitability of orders.
+3- Make sure the unit tests are according to the rules. review and correct them in this regards.
+4- Update all documentations based on the changes.
+
+Changelog
+---------
+- Added side-aware volatile scalp logic so the advisory can arm BUY and SELL setups, not only BUY.
+- Gated volatile scalp setups behind the same deterministic entry approvals used by the main loop, which removes contradictory RSI/Bollinger-only entries in fast markets.
+- Added upper-band touch detection to technical rule inputs so SELL scalp setups use the same indicator vocabulary as BUY scalp setups.
+- Updated the LLM prompt so volatile scalp advisories are explicitly side-aware and so loss-zone exceptions cover both BUY and SELL advisories.
+- Extended post-LLM scalp promotion so SELL advisories can become `SCALP_LLM_ASSISTED` just like BUY advisories.
+- Updated short-entry submission, scalp alerting, and reporting so volatile SELL entries use side-correct order context and notifications.
+- Updated documentation in README, bot_map, and the module docs for technical analysis, decision making, LLM prompting, and trading engine behavior.
+- Added and updated tests for upper-band detection, SELL scalp setups, contradictory volatile BUY filtering, side-aware prompt rules, SELL scalp LLM promotion, and short scalp order submission.
+- Validation completed successfully:
+  - `python -m compileall bot.py src unittests`
+  - `pytest -q` -> `362 passed`

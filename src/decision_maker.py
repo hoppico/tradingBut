@@ -57,6 +57,7 @@ REVERSAL_SETUP_CONFIRMATIONS = 3
 PNL_SANITY_ABS_TOLERANCE = 0.02
 PNL_SANITY_PER_SHARE_TOLERANCE = 0.0001
 SCALP_RSI_ENTRY_THRESHOLD = 30.0
+SCALP_RSI_SELL_ENTRY_THRESHOLD = 70.0
 SCALP_TP_ATR_MULTIPLIER = 1.5
 SCALP_SL_ATR_MULTIPLIER = 1.0
 SCALP_MAX_SPREAD_PCT = 0.12
@@ -2184,11 +2185,12 @@ def _build_default_hold_actions(ledger):
 def execute_scalp_strategy(rule_inputs, entry_rule_snapshot, ledger=None,
                            lot_management_snapshots=None, quote_snapshot=None,
                            signal_score_state=None):
-    """Return a deterministic fast-path payload for volatile scalp entries."""
+    """Return a deterministic fast-path payload for side-aware volatile scalps."""
     rule_inputs = normalize_directional_level_flags(rule_inputs or {})
     entry_rule_snapshot = dict(entry_rule_snapshot or {})
     lot_management_snapshots = lot_management_snapshots or {}
     managed_positions = _build_default_hold_actions(ledger)
+    overall = str((signal_score_state or {}).get("overall", "")).upper().strip()
 
     def hold_payload(reason, detailed_reasoning=None, *, spread=0.0, spread_threshold=0.0):
         detailed = detailed_reasoning or reason
@@ -2205,6 +2207,43 @@ def execute_scalp_strategy(rule_inputs, entry_rule_snapshot, ledger=None,
             "scalp_spread_threshold": round(spread_threshold, 4),
         }
 
+    def side_is_ready(side):
+        side = str(side or "BUY").upper()
+        ready_key = f"{side.lower()}_ready"
+        weighted_key = f"weighted_{side.lower()}_ready"
+        reversal_key = f"reversal_{side.lower()}_setup"
+        if any(key in entry_rule_snapshot for key in (ready_key, weighted_key, reversal_key)):
+            return bool(
+                entry_rule_snapshot.get(ready_key, False)
+                or entry_rule_snapshot.get(weighted_key, False)
+                or entry_rule_snapshot.get(reversal_key, False)
+            )
+        if overall:
+            return overall in {side, f"STRONG {side}"}
+        return True
+
+    def trade_payload(side, band_label, band_price, spread, spread_threshold):
+        scalp_sl, scalp_tp = get_scalp_risk_levels(price, atr_value, side=side)
+        return {
+            "new_trade_decision": side,
+            "new_trade_sl": scalp_sl,
+            "new_trade_tp": scalp_tp,
+            "manage_open_positions": managed_positions,
+            "reason": (
+                f"SCALP {side}: {market_regime} regime, RSI {rsi_value:.2f}, {band_label}-band touch, spread ${spread:.4f}."
+            ),
+            "detailed_reasoning": (
+                f"LLM bypassed because the 1-minute regime flipped to {market_regime}: {rule_inputs.get('market_regime_reason', 'volatility spike detected')}. "
+                f"The side-aware scalp trigger fired with RSI={rsi_value:.2f}, price=${price:.2f}, {band_label} band=${band_price:.2f}, and spread ${spread:.4f} inside the ${spread_threshold:.4f} threshold. "
+                f"The deterministic entry filter already approves a {side}, so the scalp stays aligned with the weighted confluence instead of fighting it. "
+                f"Using ultra-tight scalp risk levels with SL=${scalp_sl:.4f} ({SCALP_SL_ATR_MULTIPLIER:.1f}x ATR) and TP=${scalp_tp:.4f} ({SCALP_TP_ATR_MULTIPLIER:.1f}x ATR)."
+            ),
+            "execution_mode": "SCALP_FAST_PATH",
+            "llm_bypassed": True,
+            "scalp_quote_spread": round(spread, 4),
+            "scalp_spread_threshold": round(spread_threshold, 4),
+        }
+
     market_regime = str(rule_inputs.get("market_regime", MARKET_REGIME_NORMAL)).upper()
     if market_regime != MARKET_REGIME_VOLATILE:
         return hold_payload(
@@ -2212,36 +2251,22 @@ def execute_scalp_strategy(rule_inputs, entry_rule_snapshot, ledger=None,
             f"Scalping fast-path only activates in {MARKET_REGIME_VOLATILE} conditions. Current regime is {market_regime}.",
         )
 
-    if entry_rule_snapshot.get("buy_hard_blocked", False):
-        block_reasons = "; ".join(entry_rule_snapshot.get("buy_hard_block_reasons", [])) or "hard entry lockout active"
-        return hold_payload(
-            f"Scalp BUY blocked: {block_reasons}.",
-            f"The market is volatile but the deterministic entry guard is active, so the scalp fast-path must hold. Block reason: {block_reasons}.",
-        )
-
     loss_zone_open_lots = [
         lot_id for lot_id, snapshot in lot_management_snapshots.items()
         if snapshot.get("loss_zone")
     ]
-    # Allow an exception for the scalp fast-path when the scorecard is a
-    # STRONG BUY (per tradebot-0009) — otherwise block scalping while an
-    # existing lot remains underwater.
-    overall = (signal_score_state or {}).get("overall")
-    if loss_zone_open_lots and overall != "STRONG BUY":
-        return hold_payload(
-            "Scalp BUY blocked: an existing lot is still underwater.",
-            "Volatility alone is not enough to add risk while an open lot remains in the loss zone. Holding existing lots: "
-            + ", ".join(loss_zone_open_lots)
-            + ".",
-        )
 
     price = coerce_float(rule_inputs.get("price", 0.0), 0.0)
     atr_value = coerce_float(rule_inputs.get("atr", 0.0), 0.0)
     rsi_value = coerce_float(rule_inputs.get("rsi", 50.0), 50.0)
     lower_band = coerce_float(rule_inputs.get("bollinger_lower", 0.0), 0.0)
-    lower_band_touch_buffer = max(atr_value * 0.1, price * 0.0005) if price > 0 else 0.0
+    upper_band = coerce_float(rule_inputs.get("bollinger_upper", 0.0), 0.0)
+    band_touch_buffer = max(atr_value * 0.1, price * 0.0005) if price > 0 else 0.0
     touches_lower_band = bool(rule_inputs.get("price_touches_lower_band", False)) or (
-        lower_band > 0 and price <= (lower_band + lower_band_touch_buffer)
+        lower_band > 0 and price <= (lower_band + band_touch_buffer)
+    )
+    touches_upper_band = bool(rule_inputs.get("price_touches_upper_band", False)) or (
+        upper_band > 0 and price >= (upper_band - band_touch_buffer)
     )
 
     spread_ok, spread_reason, spread, spread_threshold = evaluate_scalp_spread_guard(
@@ -2251,7 +2276,7 @@ def execute_scalp_strategy(rule_inputs, entry_rule_snapshot, ledger=None,
     )
     if not spread_ok:
         return hold_payload(
-            f"Scalp BUY aborted: {spread_reason}",
+            f"Scalp setup aborted: {spread_reason}",
             f"The fast-path detected {market_regime} conditions but rejected the scalp because {spread_reason}",
             spread=spread,
             spread_threshold=spread_threshold,
@@ -2259,40 +2284,103 @@ def execute_scalp_strategy(rule_inputs, entry_rule_snapshot, ledger=None,
 
     if price <= 0 or atr_value <= 0:
         return hold_payload(
-            "Scalp BUY aborted: price or ATR is unavailable.",
+            "Scalp setup aborted: price or ATR is unavailable.",
             "The fast-path requires a live price and 1-minute ATR to compute the scalp stop and target. One of those inputs is invalid, so the bot holds.",
             spread=spread,
             spread_threshold=spread_threshold,
         )
 
-    if rsi_value > SCALP_RSI_ENTRY_THRESHOLD or not touches_lower_band:
+    buy_setup_armed = rsi_value <= SCALP_RSI_ENTRY_THRESHOLD and touches_lower_band
+    sell_setup_armed = rsi_value >= SCALP_RSI_SELL_ENTRY_THRESHOLD and touches_upper_band
+
+    if buy_setup_armed and not side_is_ready("BUY"):
         return hold_payload(
-            "Scalp setup not armed: no oversold lower-band touch.",
-            f"The fast-path only buys when volatility is elevated, RSI is <= {SCALP_RSI_ENTRY_THRESHOLD:.0f}, and price is testing the lower Bollinger band. "
-            f"Current RSI={rsi_value:.2f}, price=${price:.2f}, lower band=${lower_band:.2f}.",
+            "Scalp BUY filtered out: broader entry confirmation is missing.",
+            "The market is volatile and the lower-band oversold trigger appeared, but the authoritative entry snapshot still does not approve a new BUY. "
+            "The scalp advisory must stay aligned with the deterministic scorecard instead of fighting it.",
+            spread=spread,
+            spread_threshold=spread_threshold,
+        )
+    if sell_setup_armed and not side_is_ready("SELL"):
+        return hold_payload(
+            "Scalp SELL filtered out: broader entry confirmation is missing.",
+            "The market is volatile and the upper-band overbought trigger appeared, but the authoritative entry snapshot still does not approve a new SELL. "
+            "The scalp advisory must stay aligned with the deterministic scorecard instead of fighting it.",
             spread=spread,
             spread_threshold=spread_threshold,
         )
 
-    scalp_sl, scalp_tp = get_scalp_risk_levels(price, atr_value, side="BUY")
-    return {
-        "new_trade_decision": "BUY",
-        "new_trade_sl": scalp_sl,
-        "new_trade_tp": scalp_tp,
-        "manage_open_positions": managed_positions,
-        "reason": (
-            f"SCALP BUY: {market_regime} regime, RSI {rsi_value:.2f}, lower-band touch, spread ${spread:.4f}."
-        ),
-        "detailed_reasoning": (
-            f"LLM bypassed because the 1-minute regime flipped to {market_regime}: {rule_inputs.get('market_regime_reason', 'volatility spike detected')}. "
-            f"The scalp trigger fired with RSI={rsi_value:.2f}, price=${price:.2f}, lower band=${lower_band:.2f}, and spread ${spread:.4f} inside the ${spread_threshold:.4f} threshold. "
-            f"Using ultra-tight scalp risk levels with SL=${scalp_sl:.4f} ({SCALP_SL_ATR_MULTIPLIER:.1f}x ATR) and TP=${scalp_tp:.4f} ({SCALP_TP_ATR_MULTIPLIER:.1f}x ATR)."
-        ),
-        "execution_mode": "SCALP_FAST_PATH",
-        "llm_bypassed": True,
-        "scalp_quote_spread": round(spread, 4),
-        "scalp_spread_threshold": round(spread_threshold, 4),
-    }
+    chosen_side = None
+    chosen_band_label = ""
+    chosen_band_price = 0.0
+    if buy_setup_armed:
+        chosen_side = "BUY"
+        chosen_band_label = "lower"
+        chosen_band_price = lower_band
+    elif sell_setup_armed:
+        chosen_side = "SELL"
+        chosen_band_label = "upper"
+        chosen_band_price = upper_band
+    else:
+        return hold_payload(
+            "Scalp setup not armed: no side-aware band trigger.",
+            f"The fast-path only enters when volatility is elevated and price reaches an extreme with confirmation: BUY requires RSI <= {SCALP_RSI_ENTRY_THRESHOLD:.0f} plus a lower-band touch, "
+            f"SELL requires RSI >= {SCALP_RSI_SELL_ENTRY_THRESHOLD:.0f} plus an upper-band touch. Current RSI={rsi_value:.2f}, price=${price:.2f}, lower band=${lower_band:.2f}, upper band=${upper_band:.2f}.",
+            spread=spread,
+            spread_threshold=spread_threshold,
+        )
+
+    if chosen_side == "BUY" and entry_rule_snapshot.get("buy_hard_blocked", False):
+        block_reasons = "; ".join(entry_rule_snapshot.get("buy_hard_block_reasons", [])) or "hard entry lockout active"
+        return hold_payload(
+            f"Scalp BUY blocked: {block_reasons}.",
+            f"The market is volatile and a long scalp is armed, but the deterministic entry guard is active. Block reason: {block_reasons}.",
+            spread=spread,
+            spread_threshold=spread_threshold,
+        )
+
+    if chosen_side == "SELL":
+        short_reason = str(
+            entry_rule_snapshot.get(
+                "short_entries_status_reason",
+                "Short entries are unavailable.",
+            )
+        ).strip() or "Short entries are unavailable."
+        if entry_rule_snapshot.get("sell_hard_blocked", False):
+            block_reasons = "; ".join(entry_rule_snapshot.get("sell_hard_block_reasons", [])) or short_reason
+            return hold_payload(
+                f"Scalp SELL blocked: {block_reasons}.",
+                f"The market is volatile and a short scalp is armed, but the deterministic sell guard is active. Block reason: {block_reasons}.",
+                spread=spread,
+                spread_threshold=spread_threshold,
+            )
+        if "short_entries_available" in entry_rule_snapshot and not entry_rule_snapshot.get("short_entries_available", False):
+            return hold_payload(
+                f"Scalp SELL blocked: {short_reason}",
+                f"The volatility trigger reached a short setup, but fresh SELL entries are unavailable this cycle. {short_reason}",
+                spread=spread,
+                spread_threshold=spread_threshold,
+            )
+
+    strong_side_signal = f"STRONG {chosen_side}"
+    if loss_zone_open_lots and overall != strong_side_signal:
+        return hold_payload(
+            f"Scalp {chosen_side} blocked: an existing lot is still underwater.",
+            f"Volatility alone is not enough to add a fresh {chosen_side} while open lots remain in the loss zone. "
+            f"Only {strong_side_signal} may override this safeguard for same-side scalp entries. Holding lots: "
+            + ", ".join(loss_zone_open_lots)
+            + ".",
+            spread=spread,
+            spread_threshold=spread_threshold,
+        )
+
+    return trade_payload(
+        chosen_side,
+        chosen_band_label,
+        chosen_band_price,
+        spread,
+        spread_threshold,
+    )
 
 
 # ------------------------------------------------------------------ #

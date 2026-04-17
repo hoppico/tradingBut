@@ -56,7 +56,10 @@ Important notes
   - **LLM usage in every regime:** even when the 1-minute regime is
     `VOLATILE`, the engine still calls the configured LLM. The old scalp
     fast-path is now reduced to a deterministic advisory snapshot that is fed
-    into the prompt rather than bypassing the model.
+    into the prompt rather than bypassing the model. That advisory is now
+    side-aware: BUY advisories require oversold/lower-band extremes plus
+    deterministic long approval; SELL advisories require overbought/upper-band
+    extremes plus deterministic short approval.
   - **Broker-managed lot protection:** new entries are submitted to MT5 as
     market orders with inline SL/TP, and existing lots are synchronised to
     broker-side position protection every cycle. Protective exit state is
@@ -85,6 +88,9 @@ Important notes
   exchange cloned snapshots and serialize broker refreshes/writes through the
   runtime ledger lock plus a generation counter. This prevents direct in-place
   list mutation races while either task is iterating over its own local view.
+- Volatile scalp submissions now remain symmetric through execution and
+  reporting: SELL scalp entries use the same alert/report path as BUY scalp
+  entries, with side-aware wording in the broker submission and Telegram alert.
 - Discretionary closes now defer submission until broker protection has been
   cleared for the affected lot, and they pass that lot's explicit
   `broker_position_ticket` back down to MT5 so the intended hedge-ticket is the

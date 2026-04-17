@@ -180,7 +180,7 @@ class TestBuildMarketRuleInputs:
             "bb_width", "bb_width_avg", "bb_width_slope", "bb_width_ratio",
             "volume", "volume_avg", "volume_ratio",
             "market_regime", "market_regime_reason",
-            "price_touches_lower_band",
+            "price_touches_lower_band", "price_touches_upper_band",
         ]:
             assert key in result, f"Missing key: {key}"
 
@@ -395,6 +395,67 @@ class TestExecuteScalpStrategy:
         assert payload["new_trade_sl"] < 70.0
         assert payload["new_trade_tp"] > 70.0
         assert payload["scalp_quote_spread"] == pytest.approx(0.02)
+
+    def test_sells_when_volatile_overbought_band_touch_and_short_is_available(self):
+        payload = decision_maker.execute_scalp_strategy(
+            rule_inputs={
+                "market_regime": technical_analysis.MARKET_REGIME_VOLATILE,
+                "market_regime_reason": "ATR and BBW breakout",
+                "price": 70.00,
+                "atr": 0.40,
+                "rsi": 72.0,
+                "bollinger_upper": 69.98,
+                "price_touches_upper_band": True,
+            },
+            entry_rule_snapshot={
+                "sell_hard_blocked": False,
+                "sell_ready": True,
+                "short_entries_available": True,
+            },
+            ledger=[],
+            lot_management_snapshots={},
+            quote_snapshot={
+                "bid_price": 70.00,
+                "ask_price": 70.02,
+                "spread": 0.02,
+            },
+        )
+
+        assert payload["new_trade_decision"] == "SELL"
+        assert payload["execution_mode"] == "SCALP_FAST_PATH"
+        assert payload["llm_bypassed"] is True
+        assert payload["new_trade_sl"] > 70.0
+        assert payload["new_trade_tp"] < 70.0
+        assert payload["scalp_quote_spread"] == pytest.approx(0.02)
+
+    def test_holds_when_volatile_buy_setup_conflicts_with_entry_filter(self):
+        payload = decision_maker.execute_scalp_strategy(
+            rule_inputs={
+                "market_regime": technical_analysis.MARKET_REGIME_VOLATILE,
+                "market_regime_reason": "ATR and BBW breakout",
+                "price": 70.00,
+                "atr": 0.40,
+                "rsi": 28.5,
+                "bollinger_lower": 70.03,
+                "price_touches_lower_band": True,
+            },
+            entry_rule_snapshot={
+                "buy_hard_blocked": False,
+                "buy_ready": False,
+                "weighted_buy_ready": False,
+                "reversal_buy_setup": False,
+            },
+            ledger=[],
+            lot_management_snapshots={},
+            quote_snapshot={
+                "bid_price": 69.98,
+                "ask_price": 70.00,
+                "spread": 0.02,
+            },
+        )
+
+        assert payload["new_trade_decision"] == "HOLD"
+        assert "filtered out" in payload["reason"]
 
     def test_holds_when_scalp_spread_is_too_wide(self):
         payload = decision_maker.execute_scalp_strategy(

@@ -139,6 +139,66 @@ def test_warmup_llm_model_uses_ollama_generate_and_ps(monkeypatch):
     assert captured['keep_alive'] == llm_prompter.get_ollama_keep_alive()
 
 
+def test_get_ai_decision_marks_sell_scalp_as_llm_assisted(monkeypatch):
+    async def fake_call_llm(prompt, model_name=None):
+        return (
+            '{"new_trade_decision":"SELL","new_trade_sl":70.4,'
+            '"new_trade_tp":69.4,"manage_open_positions":{},'
+            '"reason":"sell scalp","detailed_reasoning":"sell scalp confirmed"}'
+        )
+
+    monkeypatch.setattr(llm_prompter, 'call_llm', fake_call_llm)
+    monkeypatch.setattr(llm_prompter, 'enforce_ai_trade_decision', lambda parsed, *args, **kwargs: parsed)
+    monkeypatch.setattr(llm_prompter, 'schedule_super_verbose', lambda *args, **kwargs: None)
+
+    decision_context = {
+        'history': '',
+        'history_stats': {},
+        'rule_inputs': {'price': 70.0, 'atr': 0.4, 'htf': {}},
+        'sentiment_snapshot': {},
+        'signal_scorecard': 'scorecard',
+        'entry_rule_snapshot': {
+            'at_or_over_capacity': False,
+            'market_direction': 'FLAT',
+            'short_entries_status_reason': 'Shorts available.',
+            'short_entries_config_enabled': True,
+            'short_entries_available': True,
+            'buy_hard_blocked': False,
+            'sell_hard_blocked': False,
+        },
+        'lot_management_snapshots': {},
+        'signal_score_state': {'overall': 'SELL'},
+        'scalp_advisory': {
+            'new_trade_decision': 'SELL',
+            'new_trade_sl': 70.4,
+            'new_trade_tp': 69.4,
+            'scalp_quote_spread': 0.02,
+            'scalp_spread_threshold': 0.05,
+            'reason': 'SCALP SELL',
+            'detailed_reasoning': 'Side-aware scalp sell.',
+        },
+    }
+
+    result = asyncio.run(
+        llm_prompter.get_ai_decision(
+            MagicMock(),
+            70.0,
+            'tech',
+            '',
+            [],
+            'Plutus sentiment',
+            'Plutus detail',
+            True,
+            [],
+            decision_context,
+        )
+    )
+
+    assert result['new_trade_decision'] == 'SELL'
+    assert result['execution_mode'] == 'SCALP_LLM_ASSISTED'
+    assert result['scalp_quote_spread'] == pytest.approx(0.02)
+
+
 def test_get_ollama_keep_alive_strips_wrapped_numeric_strings(monkeypatch):
     monkeypatch.setenv('OLLAMA_KEEP_ALIVE', '"-1"')
 

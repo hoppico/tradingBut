@@ -10,7 +10,9 @@ Key functions
 - **compute_technical_signals(df)**: return a detailed multi-line technical
   summary used in the LLM prompt.
 - **build_market_rule_inputs(df)**: produce the flat `rule_inputs` dict used by
-  `decision_maker`.
+  `decision_maker`. This snapshot now includes both `price_touches_lower_band`
+  and `price_touches_upper_band` so volatile scalp logic can evaluate BUY and
+  SELL extremes symmetrically from the same indicator set.
 - **compute_vwap_value(df)**: compute the latest VWAP from an OHLCV DataFrame.
 - **compute_higher_tf_context(df_htf)**: higher-timeframe (15-min) indicators.
 - **classify_rsi_state / classify_stochastic_state**: stable regime labels.
@@ -20,6 +22,10 @@ Important notes
   providing small deterministic DataFrames or mocking the `ta` functions.
 - Functions return `None` or human-friendly fallback strings when input data
   is insufficient.
+- The market-rule snapshot is also the authoritative source for side-aware
+  volatile regime context: band-touch flags, ATR expansion, BB width, and
+  volume expansion are consumed together by the trading engine and the LLM
+  scalp advisory path.
 
 Testing tips
 - Test `build_market_rule_inputs` with small synthetic DataFrames to assert

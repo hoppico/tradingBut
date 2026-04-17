@@ -492,7 +492,7 @@ def build_market_rule_inputs(df):
             'volume': current_volume,
             'volume_avg': volume_avg,
         })
-        lower_band_touch_buffer = max(atr_val * 0.1, current_price * 0.0005) if current_price > 0 else 0.0
+        band_touch_buffer = max(atr_val * 0.1, current_price * 0.0005) if current_price > 0 else 0.0
 
         return {
             "price": round(current_price, 4),
@@ -546,7 +546,8 @@ def build_market_rule_inputs(df):
             "obv_signal": "BULLISH" if obv_slope > 0 else "BEARISH" if obv_slope < 0 else "NEUTRAL",
             "market_regime": regime_snapshot['market_regime'],
             "market_regime_reason": regime_snapshot['reason'],
-            "price_touches_lower_band": bool(bollinger_lower > 0 and current_price <= (bollinger_lower + lower_band_touch_buffer)),
+            "price_touches_lower_band": bool(bollinger_lower > 0 and current_price <= (bollinger_lower + band_touch_buffer)),
+            "price_touches_upper_band": bool(bollinger_upper > 0 and current_price >= (bollinger_upper - band_touch_buffer)),
         }
     except Exception as e:
         logger.error(f"Market rule input build failed: {e}")

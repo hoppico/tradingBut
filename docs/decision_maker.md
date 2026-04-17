@@ -44,10 +44,18 @@ Scalping rules (fast-path)
 - Only activates in the `MARKET_REGIME_VOLATILE` regime (detected by ATR,
   Bollinger Band Width, and volume spike).
 - Requires a tight bid/ask spread relative to ATR and price (`evaluate_scalp_spread_guard`).
-- Entry conditions for a BUY scalp: 1-minute RSI is oversold (<= configured
-  threshold), price is touching the lower Bollinger band, and the spread is
-  inside the computed scalp threshold. SL/TP are ultra-tight and derived from
-  ATR to reflect the small timeframe exit horizon.
+- Entry conditions are now side-aware and must agree with the deterministic
+  entry snapshot so volatile setups do not contradict the scorecard:
+  - BUY scalp: 1-minute RSI is oversold, price is touching the lower
+    Bollinger band, spread is inside the computed scalp threshold, and the
+    entry snapshot approves a fresh BUY.
+  - SELL scalp: 1-minute RSI is overbought, price is touching the upper
+    Bollinger band, spread is inside the computed scalp threshold, shorting is
+    available, and the entry snapshot approves a fresh SELL.
+  - If the broader weighted/reversal entry snapshot does not approve the side,
+    the scalp path returns HOLD instead of fighting the deterministic rulebook.
+- SL/TP remain ultra-tight and ATR-derived to preserve a positive reward-to-
+  risk profile for these short-horizon entries.
 
 Design goals
 ------------
@@ -65,6 +73,9 @@ Important notes
 - This module implements many of the safety checks (loss-zone hold rules,
   strict SL ratchet, forced closes) that keep the bot deterministic even when
   the LLM output is noisy.
+- Volatile scalp signals are intentionally filtered through the same entry
+  approvals used by the main loop so the bot trades more selectively in fast
+  markets instead of reacting to raw RSI/Bollinger extremes in isolation.
   - Note: AI-initiated CLOSE requests that target legacy/manual lots (lot
     ids beginning with `manual_`) are honoured even when the per-lot
     snapshot does not explicitly recommend `CLOSE`. This exception exists to

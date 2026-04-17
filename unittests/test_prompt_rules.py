@@ -39,6 +39,13 @@ def test_llm_prompt_contains_sell_gate_instruction():
     assert 'new_trade_decision = "SELL" when sell_hard_blocked is false and short_entries_available is true, otherwise "HOLD".' in src
 
 
+def test_llm_prompt_contains_side_aware_volatile_scalp_rules():
+    src = inspect.getsource(llm_prompter.get_ai_decision)
+    assert "volatile scalp advisory is explicitly signalling BUY" in src
+    assert "volatile scalp advisory is explicitly signalling SELL" in src
+    assert "actively signalling an immediate BUY or SELL" in src
+
+
 def test_llm_prompt_contains_plutus_sentiment_section():
     src = inspect.getsource(llm_prompter.get_ai_decision)
     assert "Plutus Summary:" in src

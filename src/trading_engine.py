@@ -1258,6 +1258,7 @@ async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
         )
         return result
 
+    entry_context = "Scalp Short Entry" if fast_path_trade else "New Short Entry"
     order = await safe_submit_order(
         app,
         _get_trading_requests_module().MarketOrderRequest(
@@ -1271,15 +1272,21 @@ async def _submit_new_entry_order(app, new_trade_action, ledger, lot_mark_price,
         ),
         config_manager.TARGET_SYMBOL,
         lot_mark_price,
-        context="New Short Entry",
+        context=entry_context,
     )
     if order:
         result["submitted_short_count"] = 1
         result["order"] = order
-        result["action_logs"].append("✅ NEW SHORT BRACKET ORDER SUBMITTED")
-        result["report_reasons"].append(
-            f"SELL entry submitted | {overall_reason}"
-        )
+        if fast_path_trade:
+            result["action_logs"].append("⚡ SCALP SHORT BRACKET ORDER SUBMITTED")
+            result["report_reasons"].append(
+                f"SCALP SELL entry submitted | {overall_reason}"
+            )
+        else:
+            result["action_logs"].append("✅ NEW SHORT BRACKET ORDER SUBMITTED")
+            result["report_reasons"].append(
+                f"SELL entry submitted | {overall_reason}"
+            )
     else:
         result["action_logs"].append(
             "⚠️ New SELL order rejected; broker state reloaded from MetaTrader5."
@@ -1597,11 +1604,11 @@ async def route_trade_decision(app, lot_mark_price, tech, news_txt, news_raw,
 
 
 async def _notify_scalp_execution(app, order, fallback_price, ai_payload, atr_value):
-    """Send the concise scalp alert asynchronously after the order is accepted."""
+    """Send the concise side-aware scalp alert after the order is accepted."""
     fill_price = await get_order_fill_price(order, fallback_price=fallback_price)
     await send_scalp_execution_alert(
         app,
-        side="BUY",
+        side=ai_payload.get("new_trade_decision", "BUY"),
         fill_price=fill_price if fill_price > 0 else fallback_price,
         sl=ai_payload.get("new_trade_sl", 0.0),
         tp=ai_payload.get("new_trade_tp", 0.0),
@@ -2233,7 +2240,7 @@ async def trading_loop(app):
                     report_reasons.extend(entry_result["report_reasons"])
                     submission_blocked = submission_blocked or entry_result["submission_blocked"]
 
-                    if submitted_buy_count > 0 and fast_path_trade:
+                    if fast_path_trade and (submitted_buy_count > 0 or submitted_short_count > 0):
                         asyncio.create_task(
                             _notify_scalp_execution(
                                 app,
@@ -2465,6 +2472,8 @@ async def trading_loop(app):
                 report_decision = "PNL SAFETY HOLD"
             elif fast_path_trade and submitted_buy_count > 0:
                 report_decision = "SCALP BUY SUBMIT"
+            elif fast_path_trade and submitted_short_count > 0:
+                report_decision = "SCALP SELL SUBMIT"
             elif submitted_close_count > 0 and submitted_buy_count > 0:
                 report_decision = f"CLOSE SUBMIT ({submitted_close_count}) & BUY SUBMIT"
             elif submitted_close_count > 0 and submitted_short_count > 0:

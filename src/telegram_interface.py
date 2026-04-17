@@ -67,7 +67,7 @@ async def send_telegram_error(app, source, error_msg, *, log_error=True):
 
 async def send_scalp_execution_alert(app, side, fill_price, sl, tp,
                                      atr_value, spread=0.0, regime_reason=None):
-    """Send a concise scalp execution alert for a volatile LLM-assisted scalp."""
+    """Send a concise scalp execution alert for a volatile LLM-assisted entry."""
     if not app or not getattr(app, "bot", None):
         return
 
