@@ -1,0 +1,9 @@
+Target File: `decision_maker.py` (and potentially `config_manager.py` if variables are stored there).
+
+Objective: Fix the bot's negative Risk-to-Reward (R:R) ratio by allowing winning trades to run further, restricting trades in high-spread environments, and disabling premature "panic" exits.
+
+Required Code Changes:
+1. Locate the variable `SCALP_MAX_SPREAD_ATR_FRACTION`. Reduce its value to `0.15` (or max `0.20`). If the current spread exceeds this fraction of the ATR, the bot must strictly abort the entry.
+2. Locate the Take Profit (TP) and Stop Loss (SL) ATR multipliers. Update `SCALP_TP_ATR_MULTIPLIER` to `3.0` and update `SCALP_SL_ATR_MULTIPLIER` to `1.5` to enforce a 1:2 Risk-to-Reward ratio.
+3. Locate any early exit logic such as `CATASTROPHIC_LOSS_CLOSE_PCT` or `MIN_PROFIT_PCT_TO_TAKE` that force-closes a position before the SL/TP is hit. Disable or remove this logic. The bot must rely deterministically on the ATR-based SL, TP, or a trailing stop rather than prematurely securing micro-profits.
+Please rewrite the relevant functions in `decision_maker.py` to enforce these new constraints.

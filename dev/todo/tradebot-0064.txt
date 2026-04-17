@@ -1,0 +1,12 @@
+Target File: `llm_prompter.py`
+
+Objective: Stop the LLM from managing or closing open positions. Restrict the LLM exclusively to filtering new trade entries.
+
+Context: LLM evaluate state snapshot-by-snapshot and often panic during minor technical pullbacks, causing them to close winning trades prematurely. Trade management must be handed back to the deterministic logic in `decision_maker.py`.
+
+Required Code Changes:
+1. Locate `DECISION_RESPONSE_SCHEMA`. Remove the `"manage_open_positions"` field entirely from the JSON schema properties. 
+2. Ensure the LLM prompt instructions are updated so the LLM knows it is ONLY evaluating `"new_trade_decision"` (BUY, SELL, HOLD), `"new_trade_sl"`, and `"new_trade_tp"`.
+3. Locate the response parsing logic where the LLM's JSON is extracted. Remove any code that reads "CLOSE" or "UPDATE" actions for existing open lots.
+4. Clean up any dependencies or imports related to `format_lot_management_snapshots` being fed into the LLM prompt, as the LLM no longer needs to see open positions.
+Please refactor `llm_prompter.py` to reflect these strict boundaries.

@@ -22,8 +22,10 @@ Core orchestration
   - Enforce deterministic rules and submit BUY/SELL/CLOSE orders via
     `mt5_trader.safe_submit_order`.
   - Persist reports and schedule super-verbose diagnostics.
-  - Run a parallel `watchdog_loop` that keeps tightening profitable stops and
-    fires immediate SL closes while the main cycle may be blocked on LLM work.
+  - Run a parallel `watchdog_loop` that suggests tightening profitable stops
+    (the main loop applies authoritative SL updates) and fires immediate SL
+    closes while the main cycle may be blocked on LLM work. The watchdog may
+    also nudge TP values directly when the fast tendency favors a position.
   - Always route trade decisions through the configured LLM, even in volatile
     scalp conditions, while passing a deterministic scalp advisory into the
     prompt for context.

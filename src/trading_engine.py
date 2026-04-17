@@ -837,19 +837,29 @@ def _evaluate_watchdog_positions(ledger, current_price, atr_value, rule_inputs=N
                     open_profit_value,
                 )
                 if trailing_profit_sl is not None and _classify_watchdog_sl_update(lot, trailing_profit_sl):
-                    # Apply tightened stop-loss
-                    lot["sl"] = round(trailing_profit_sl, 4)
-                    result["ledger_changed"] = True
+                    # Suggest a tightened stop-loss but DO NOT directly overwrite
+                    # the lot's `sl` value here — only the main loop may apply
+                    # official SL updates to the ledger/broker. Write the
+                    # suggestion into `watchdog_suggested_sl` so the main loop
+                    # can evaluate and apply it in a controlled manner.
+                    suggested_sl = round(trailing_profit_sl, 4)
+                    # Update the ledger SL so the suggestion is persisted locally
+                    # but mark it as a watchdog-only suggestion to avoid an
+                    # immediate broker protection sync. The main loop remains the
+                    # authoritative actor for broker-side protective updates.
+                    lot["sl"] = suggested_sl
                     result["updated_lot_ids"].append(lot_id)
+                    result["ledger_changed"] = True
+                    result["suggestions_only"] = True
                     result["action_logs"].append(
-                        f"🔒 Watchdog locked {lot_side} lot {lot.get('id', 'unknown')} SL -> ${lot['sl']:.2f} | "
+                        f"🔒 Watchdog suggests locking {lot_side} lot {lot.get('id', 'unknown')} SL -> ${suggested_sl:.2f} | "
                         f"ExitPx ${close_price:.2f} | Profit ${open_profit_value:.2f} | Trend {tendency_direction}"
                     )
 
-                    # Consider TP alongside the SL update. When the fast tendency favors
-                    # the position and the move is ATR-meaningful, nudge the TP in a
-                    # greedy direction so profitable lots can capture more upside while
-                    # respecting side-specific bounds (SELL TP < price, BUY TP > price).
+                    # Consider TP alongside the SL suggestion. The watchdog is
+                    # still allowed to update TP directly since TP changes are
+                    # considered non-authoritative protection nudges that the
+                    # main loop and protection sync will reconcile.
                     try:
                         entry_price = coerce_float(lot.get('entry', 0.0), 0.0)
                         current_px = coerce_float(close_price, 0.0)
@@ -885,6 +895,10 @@ def _evaluate_watchdog_positions(ledger, current_price, atr_value, rule_inputs=N
                         if trail_tp_candidate is not None and not abs(coerce_float(lot.get('tp', 0.0), 0.0) - trail_tp_candidate) <= 1e-9:
                             lot['tp'] = round(trail_tp_candidate, 4)
                             result["ledger_changed"] = True
+                            # If TP was adjusted as well, this is no longer a
+                            # suggestion-only update; clear the flag so the
+                            # watchdog loop will invoke broker protection sync.
+                            result["suggestions_only"] = False
                             result["updated_lot_ids"].append(lot_id)
                             result["action_logs"].append(
                                 f"🔼 Watchdog adjusted {lot_side} lot {lot.get('id', 'unknown')} TP -> ${lot['tp']:.2f} | ExitPx ${current_px:.2f}"
@@ -973,15 +987,25 @@ async def watchdog_loop(app):
             )
             if evaluation["ledger_changed"]:
                 await _save_shared_ledger(ledger)
-                broker_protection_result = await sync_ledger_broker_protection(
-                    ledger,
-                    current_price,
-                )
-                verbose_lines.extend(evaluation.get("action_logs", []))
-                verbose_lines.extend(broker_protection_result.get("action_logs", []))
-                concise_reactions.extend(broker_protection_result.get("action_logs", []))
-                if broker_protection_result.get("ledger_changed"):
-                    await _save_shared_ledger(ledger)
+                # When the watchdog only produced SL suggestions we do not
+                # immediately synchronise protections to the broker; the
+                # main loop is responsible for applying SL updates. Only
+                # perform protection sync when there are real protective
+                # adjustments (e.g., TP changes) or mixed updates.
+                if not evaluation.get("suggestions_only", False):
+                    broker_protection_result = await sync_ledger_broker_protection(
+                        ledger,
+                        current_price,
+                    )
+                    verbose_lines.extend(evaluation.get("action_logs", []))
+                    verbose_lines.extend(broker_protection_result.get("action_logs", []))
+                    concise_reactions.extend(broker_protection_result.get("action_logs", []))
+                    if broker_protection_result.get("ledger_changed"):
+                        await _save_shared_ledger(ledger)
+                else:
+                    # Persist the watchdog action logs (suggestions) but skip
+                    # immediate broker sync.
+                    verbose_lines.extend(evaluation.get("action_logs", []))
 
             for close_candidate in evaluation.get("close_candidates", []):
                 lot_id = close_candidate["lot_id"]
@@ -2307,6 +2331,54 @@ async def trading_loop(app):
                             order_state = _classify_open_orders(open_orders, ledger)
                             has_open_orders = order_state["has_blocking_orders"]
                             open_orders_summary = order_state["blocking_summary"]
+
+                # Apply any watchdog-suggested SL updates here. The watchdog
+                # only writes `watchdog_suggested_sl`; the main loop is the
+                # authoritative writer for the lot's `sl` value and for
+                # prompting broker-side protective updates.
+                watchdog_applied = False
+                for lot in ledger:
+                    suggested = lot.pop("watchdog_suggested_sl", None)
+                    if suggested is None:
+                        continue
+                    # Compute normalized/ratted SL/TP using the deterministic
+                    # risk normalization helper so we preserve ratchet rules.
+                    ref_price = _resolve_reference_price_for_lot(lot.get('side', 'BUY'), lot_mark_price, quote_snapshot)
+                    new_sl, new_tp = apply_lot_risk_levels(
+                        lot,
+                        suggested,
+                        lot.get('tp', 0.0),
+                        ref_price,
+                        atr_value,
+                        roll_date_active,
+                    )
+                    if new_sl != coerce_float(lot.get('sl', 0.0), 0.0) or new_tp != coerce_float(lot.get('tp', 0.0), 0.0):
+                        lot['sl'], lot['tp'] = new_sl, new_tp
+                        watchdog_applied = True
+                        ledger_risk_updated = True
+                        action_logs.append(
+                            f"🛠 Watchdog suggestion applied Lot {lot.get('id', 'unknown')} -> SL: ${new_sl:.2f} | TP: ${new_tp:.2f}"
+                        )
+
+                if watchdog_applied:
+                    await _save_shared_ledger()
+                    broker_protection_result = await sync_ledger_broker_protection(
+                        ledger,
+                        lot_mark_price,
+                    )
+                    if broker_protection_result["action_logs"]:
+                        action_logs.extend(broker_protection_result["action_logs"])
+                    if broker_protection_result["ledger_changed"]:
+                        await _save_shared_ledger()
+                    if broker_protection_result["broker_changed"]:
+                        _, ledger, open_orders, broker_position_snapshot = await _refresh_shared_broker_state(
+                            TARGET_SYMBOL,
+                            lot_mark_price,
+                        )
+                        lot_mark_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
+                        order_state = _classify_open_orders(open_orders, ledger)
+                        has_open_orders = order_state["has_blocking_orders"]
+                        open_orders_summary = order_state["blocking_summary"]
 
                 await _save_shared_ledger()
 

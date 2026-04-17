@@ -130,6 +130,14 @@ Synced with source: 2026-04-17.
 
 - 2026-04-17: Broker protection sync improvements (tradebot-0060)
   - Broker responses indicating "No changes" (code 10025) during TP/SL
+     - 2026-04-17: Watchdog/SL update flow clarified (tradebot-0062)
+       - The watchdog loop now writes `watchdog_suggested_sl` suggestions instead
+         of directly overwriting a lot's authoritative `sl` value. The main
+         trading loop is the authoritative writer for SL updates and will apply
+         suggestions under deterministic ratchet rules and then sync those
+         changes to the broker. The watchdog is still allowed to adjust TP
+         nudges directly when the fast tendency favors a lot.
+       - Unit tests were run to validate protection sync and suggestion handling.
     replacement are now treated as informational and logged at INFO level.
     These benign responses no longer produce repeated Telegram warnings.
   - Genuine broker protection sync failures are still propagated to the

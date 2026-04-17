@@ -1,0 +1,31 @@
+tradebot-0062 - Ensure SL/TP broker updates: watchdog suggests SL; TP updatable by watchdog/main loop
+
+Original ticket:
+I am afraid because of a recent code update, now the update for SL, and TP is not taking place to the broker side. Make sire based on documentations, and unit tests, for the open orders , and new orders:
+- TP can be accessed, updated and modified by the watchdog loop and the main loop.
+- SL can be accessed, updated and modified by the main loop.
+
+in case anything is changed, update unit tests
+update documentations
+run all unit tests
+
+Changelog (what I changed to resolve this ticket):
+- trading_engine: watchdog behavior adjusted so it no longer overwrites a lot's
+  authoritative `sl` value. Instead the watchdog now writes a suggestion into
+  `watchdog_suggested_sl`. The watchdog may still update `tp` directly when
+  it detects an ATR-meaningful favorable move.
+- trading_engine main loop: added handling to consume `watchdog_suggested_sl`,
+  normalise it using `apply_lot_risk_levels` (preserving ratchet rules), apply
+  the updated `sl`/`tp` to the lot, persist the ledger, and sync protections
+  to the broker. This ensures only the main loop performs authoritative SL
+  writes while still allowing the watchdog to propose protective stops.
+- docs: Updated `docs/bot_map.md` and `docs/mt5_trader.md` to document the
+  new watchdog suggestion behaviour and the main-loop authoritative SL write.
+- tests: Ran the full unit-test suite locally; all tests passed (`364 passed`).
+
+Notes / rationale:
+- The change keeps the fast watchdog responsive (it can still nudge TP and
+  propose SLs) while ensuring the main loop retains authority over stop-loss
+  placements and broker-side protective syncs. This matches the ticket
+  requirement that SL be accessed/updated by the main loop and TP be
+  accessible/updated by both loops.

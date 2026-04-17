@@ -1,0 +1,12 @@
+Target File: `sentiment_analyzer.py` (and potentially how it interfaces with `decision_maker.py`)
+
+Objective: Prevent the bot from blindly shorting into strong technical uptrends just because the news sentiment model outputs a bearish bias. 
+
+Required Code Changes:
+1. Review the output of `parse_sentiment_score` (where it returns `score`, `bias`, etc.). 
+2. We need to introduce a Technical Contradiction check. Assume this module or the receiving `decision_maker.py` has access to the current price relative to the VWAP.
+3. Write logic that states:
+   - If `sentiment_bias == "BEARISH"` BUT `current_price > VWAP`, downgrade the sentiment impact or override the final signal to "HOLD".
+   - If `sentiment_bias == "BULLISH"` BUT `current_price < VWAP`, override the final signal to "HOLD".
+4. If modifying `sentiment_analyzer.py` directly is not the best architectural place for price data, please explain how to pass a `technical_trend_conflict` boolean from the technical module into the sentiment snapshot, and adjust the final output accordingly.
+Please write the exact code needed to implement this technical safety override.
