@@ -44,6 +44,10 @@ get_ai_decision (async)
   calls `call_llm`, attempts robust JSON parsing with retries, and returns
   a fully enforced payload. If parsing fails after retries, it returns a safe
   HOLD payload.
+- The prompt includes the upstream Plutus sentiment summary, the structured
+  Plutus detail block, and the pre-computed `sentiment_snapshot`, so the main
+  decision model sees both the raw news interpretation and the deterministic
+  sentiment fields that were already derived from it.
 - Volatile/scalp conditions no longer bypass the LLM. Instead, the trading
   engine computes a deterministic scalp advisory and injects it into the
   prompt so the model still participates in every cycle.

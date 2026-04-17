@@ -16,6 +16,8 @@ Core orchestration
 - `trading_engine.py`: conductor of each trading cycle. Responsibilities:
   - Collect market data and sentiment (`_fetch_technical_market_data`,
     `_fetch_sentiment_market_data`).
+  - Resolve generic oil routing to Finnhub-compatible company-news tickers
+    (`USO` / `BNO`) before requesting the headline batch for sentiment.
   - Build the cycle `decision_context` and invoke `route_trade_decision`.
   - Enforce deterministic rules and submit BUY/SELL/CLOSE orders via
     `mt5_trader.safe_submit_order`.
@@ -29,8 +31,9 @@ Core orchestration
 - `technical_analysis.py`: compute indicators and assemble `rule_inputs` used
   by decision logic (RSI, MACD, ATR, Bollinger bands, VWAP, etc.).
 
- - `sentiment_analyzer.py`: fetch headlines and run FinBERT-only
-   sentiment analysis (legacy LLM providers removed in tradebot-0026).
+ - `sentiment_analyzer.py`: fetch headlines, build an oil-specific news batch,
+   run the local `0xroyce/plutus:latest` sentiment model, and derive the
+   structured sentiment snapshot used by the rest of the bot.
 
 - `decision_maker.py`: deterministic rulebook. Computes the scorecard,
   per-lot snapshots, risk levels, scalp fast-path, and enforces AI
@@ -56,6 +59,8 @@ Core orchestration
   - Status reporting: trading-engine status updates now use compact per-lot
     summaries and concise action lines instead of large preformatted blocks
     (tradebot-0048).
+  - Sentiment reporting: cycle updates now surface the Plutus sentiment bias
+    and confidence percentage in the quick Telegram summary.
   - Lot P&L reporting now prefers the broker's own per-ticket / per-lot
     unrealized profit values when the broker refresh has attached them to the
     ledger, so Telegram no longer shows tiny synthetic deltas in place of the
@@ -108,6 +113,9 @@ Key runtime features and safety guards
 - Symbol mapping: the bot reasons about a logical oil symbol
   (`TARGET_SYMBOL`, default `OIL`), while live MT5 requests are routed to the
   active WTI or Brent broker symbol for the current Lisbon session window.
+  The Finnhub news path also uses that oil-market routing context so the
+  company-news request targets `USO` or `BNO` instead of the raw logical
+  symbol `OIL`.
 - Shorting gates: configuration includes a runtime toggle `enable_shorts`
   (in `config_manager.bot_state`) and static flags (`ENABLE_SHORTS`,
   `ENABLE_SHORTS_ON_STRONG_SELL`). By default the bot runs long-only

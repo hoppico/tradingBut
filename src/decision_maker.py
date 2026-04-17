@@ -2015,20 +2015,38 @@ def compact_technical_summary(tech_summary=None, rule_inputs=None):
 
 def compact_sentiment_summary(news_sentiment, news_llm_sentiment, sentiment_snapshot=None):
     """One-line sentiment summary for Telegram messages."""
-    # The bot no longer reports LLM sentiment in the cycle summary; keep a
-    # concise FinBERT-centric one-line summary with optional numeric score.
+    # Keep the cycle summary short, but surface the provider label plus the
+    # directional confidence percentage so the admin sees the modeled bias.
     if sentiment_snapshot is not None:
+        provider_label = str(sentiment_snapshot.get('provider', 'PLUTUS')).upper()
+        provider_bias = str(
+            sentiment_snapshot.get('provider_bias', sentiment_snapshot.get('finbert_bias', 'UNKNOWN'))
+        ).upper()
+        provider_confidence = int(coerce_float(
+            sentiment_snapshot.get('provider_confidence', sentiment_snapshot.get('llm_confidence', 0)),
+            0,
+        ))
         return (
             f"Sent {sentiment_snapshot.get('score', 0)} {sentiment_snapshot.get('bias', 'NEUTRAL')} | "
-            f"FinBERT {sentiment_snapshot.get('finbert_bias', 'UNKNOWN')}"
+            f"{provider_label} {provider_bias} {provider_confidence}%"
         )
 
-    finbert_bias = "Unknown"
-    finbert_match = re.search(r'Bias: ([A-Za-z]+)', str(news_sentiment or ''))
-    if finbert_match:
-        finbert_bias = finbert_match.group(1)
+    provider_bias = "Unknown"
+    provider_confidence = 0
+    bias_match = re.search(r'Bias:\s*([A-Za-z]+)', str(news_sentiment or ''), re.IGNORECASE)
+    if bias_match:
+        provider_bias = bias_match.group(1)
+    confidence_match = re.search(
+        r'Confidence:\s*([0-9]{1,3})',
+        f"{news_sentiment or ''}\n{news_llm_sentiment or ''}",
+        re.IGNORECASE,
+    )
+    if confidence_match:
+        provider_confidence = int(coerce_float(confidence_match.group(1), 0))
 
-    return f"FinBERT {finbert_bias}"
+    if provider_confidence > 0:
+        return f"PLUTUS {provider_bias} {provider_confidence}%"
+    return f"PLUTUS {provider_bias}"
 
 
 def format_lot_management_snapshots(lot_snapshots):

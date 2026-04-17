@@ -16,7 +16,7 @@ from src import config_manager
 from src.logger import logger
 from src.llm_prompter import warmup_llm_model
 from src.mt5_broker import get_live_oil_market_snapshot
-from src.sentiment_analyzer import initialize_finbert
+from src.sentiment_analyzer import initialize_sentiment_model
 from src.telegram_interface import (
     post_init,
     cmd_help, cmd_start, cmd_stop, cmd_kill, cmd_status,
@@ -179,7 +179,7 @@ if __name__ == "__main__":
 
         async def _run_headless(app_obj):
             try:
-                asyncio.create_task(asyncio.to_thread(initialize_finbert))
+                asyncio.create_task(asyncio.to_thread(initialize_sentiment_model))
                 asyncio.create_task(warmup_llm_model())
                 asyncio.create_task(watchdog_loop(app_obj))
                 # Start periodic test runner in headless mode as well

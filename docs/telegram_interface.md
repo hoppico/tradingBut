@@ -15,8 +15,9 @@ Key functions
  - **Cycle report formatting**: Recent updates make cycle summaries more
    compact and readable. Action logs are shown as a bulleted monospace
    block (`<pre>`) and the Lot Eval section is a concise preformatted list.
-   The sentiment line now reports FinBERT-only results (LLM sentiment is no
-   longer included in the quick cycle summary).
+   The sentiment line now reports the local Plutus model's bias and
+   confidence percentage so the admin sees an immediately actionable oil-news
+   read in the quick cycle summary.
  - **Broker-authoritative lot P&L**: `/status` and the trading-cycle Lot Eval
    summaries now prefer the broker-provided per-lot / per-ticket unrealized
    profit when it is available on the refreshed ledger snapshot. This avoids

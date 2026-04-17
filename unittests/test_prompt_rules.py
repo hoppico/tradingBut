@@ -37,3 +37,9 @@ def test_llm_prompt_contains_sell_gate_instruction():
     src = inspect.getsource(llm_prompter.get_ai_decision)
     assert 'For new SELL: sl = price +' in src
     assert 'new_trade_decision = "SELL" when sell_hard_blocked is false and short_entries_available is true, otherwise "HOLD".' in src
+
+
+def test_llm_prompt_contains_plutus_sentiment_section():
+    src = inspect.getsource(llm_prompter.get_ai_decision)
+    assert "Plutus Summary:" in src
+    assert "Plutus Detail:" in src

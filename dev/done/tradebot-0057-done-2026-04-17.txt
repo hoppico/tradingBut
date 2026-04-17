@@ -1,0 +1,73 @@
+tradebot-0057 - Replace FinBERT with the Plutus oil-news sentiment pipeline
+
+Original ticket:
+For the new sentiment analysis.
+Replace FinBert model with this one: 0xroyce/plutus:latest
+Make sure you prepare a professional prompt, as well as the batch of news for it to evaluate the sentiment for the oil market. You may need to prepare a prompt, and ask it specifically to response in a way to define if the market is bullish or bearish with a percentage.
+The result of the sentiment analysis should be later given to the main LLM prompt. Also, it should be shown to admin in Telegram report.
+Update the unit tests
+update the documentations.
+
+What I changed:
+- Replaced the old FinBERT-only sentiment path in `src/sentiment_analyzer.py` with a local Ollama sentiment stage that calls `0xroyce/plutus:latest`.
+- Added a professional oil-market prompt that sends a timestamped batch of headlines and summaries to the sentiment model and requires strict JSON output.
+- Required the sentiment model to return a directional bias plus percentages: `market_bias`, `confidence_pct`, `bullish_pct`, `bearish_pct`, `neutral_pct`, and supporting fields such as `key_drivers`, `trading_impact`, and `risk_flags`.
+- Kept the existing bot plumbing stable by returning the same two sentiment strings (`news_sentiment` and `news_llm_sentiment`) while changing their content to Plutus summary/detail output.
+- Updated `parse_sentiment_score(...)` so it now parses the new Plutus summary/detail format, keeps compatibility fields for downstream consumers, and still layers in the existing raw oil-headline keyword logic for macro shocks and inventory/OPEC cues.
+- Fed the new Plutus sentiment summary/detail into the main LLM prompt in `src/llm_prompter.py`.
+- Updated the compact Telegram sentiment summary so admin cycle reports now show the Plutus provider bias and confidence percentage.
+- Updated startup warmup in `bot.py` and `src/telegram_interface.py` so the sentiment model is warmed via `initialize_sentiment_model()`.
+
+Changelog (2026-04-17):
+- `src/sentiment_analyzer.py`
+  - Replaced the FinBERT pipeline implementation with a local Ollama Plutus sentiment client.
+  - Added `SENTIMENT_RESPONSE_SCHEMA` and a professional batch-news prompt builder for oil-market sentiment.
+  - Added structured response normalization for `market_bias`, `confidence_pct`, `bullish_pct`, `bearish_pct`, `neutral_pct`, `summary`, `key_drivers`, `trading_impact`, and `risk_flags`.
+  - Added `initialize_sentiment_model()` and kept `initialize_finbert()` as a backward-compatible alias.
+  - Updated `analyze_news_sentiment_async(...)` to return Plutus summary/detail strings instead of the old FinBERT result plus placeholder text.
+  - Updated `parse_sentiment_score(...)` to parse Plutus outputs and preserve compatibility keys used elsewhere in the bot.
+- `src/decision_maker.py`
+  - Updated `compact_sentiment_summary(...)` so Telegram cycle reports show `PLUTUS <BIAS> <CONFIDENCE>%` instead of the old FinBERT label.
+- `src/trading_engine.py`
+  - Updated sentiment fetch defaults/comments to use Plutus wording.
+  - Passed the full news batch into `analyze_news_sentiment_async(...)` so the sentiment prompt sees timestamps, headlines, and summaries.
+  - Updated the default `sentiment_snapshot` shape to include provider and percentage fields.
+- `src/llm_prompter.py`
+  - Renamed the sentiment section in the main LLM prompt to `Plutus Summary` / `Plutus Detail`.
+- `src/logger.py`
+  - Renamed the superverbose sentiment log headings to `NEWS SENTIMENT SUMMARY` and `NEWS SENTIMENT DETAIL`.
+- `src/telegram_interface.py`
+  - Updated startup comments and switched post-init warmup to `initialize_sentiment_model()`.
+- `src/__init__.py`
+  - Updated the module overview comment for the new Plutus-based sentiment stage.
+- `bot.py`
+  - Updated headless startup to warm the new sentiment model.
+- `unittests/test_sentiment.py`
+  - Reworked sentiment parser tests for the Plutus summary/detail format.
+  - Added prompt-builder coverage for the oil-news batch prompt.
+- `unittests/test_mocked_apis.py`
+  - Reworked mocked sentiment tests to use Plutus payloads.
+  - Updated market-data and compact-summary tests for the new provider strings/fields.
+- `unittests/test_prompt_rules.py`
+  - Added a regression test to ensure the main prompt includes `Plutus Summary:` and `Plutus Detail:`.
+- `docs/sentiment_analyzer.md`
+  - Rewrote the sentiment module documentation for the Plutus pipeline and JSON output contract.
+- `docs/trading_engine.md`
+  - Documented the new Plutus batch sentiment stage and the Telegram sentiment summary behavior.
+- `docs/telegram_interface.md`
+  - Updated the quick cycle-summary docs to describe the Plutus bias/confidence line.
+- `docs/llm_prompter.md`
+  - Documented that the main decision prompt now includes the Plutus sentiment summary/detail plus the parsed sentiment snapshot.
+- `docs/bot_map.md`
+  - Updated the module map to describe the new local Plutus sentiment stage and Telegram sentiment reporting.
+
+Validation performed:
+- Compiled the updated source and tests with the repository's `tradebot` interpreter:
+  - `python -m compileall src bot.py unittests`
+- Ran targeted regression tests for the new sentiment flow:
+  - `87 passed in 0.79s`
+- Ran the full test suite successfully:
+  - `353 passed in 4.94s`
+
+Further development:
+- No follow-up ticket is required for this change. The requested sentiment-model replacement is implemented, tested, and documented.

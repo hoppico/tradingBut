@@ -1,181 +1,387 @@
 """
-sentiment_analyzer — FinBERT headline scoring and sentiment parsing.
+sentiment_analyzer — Plutus-powered oil-news sentiment and sentiment parsing.
 
 Responsibilities
 ~~~~~~~~~~~~~~~~
-- Initialise the FinBERT (ProsusAI/finbert) pipeline on first use.
-- Score a list of headlines via FinBERT (``get_sentiment_score``).
-- Parse FinBERT and raw-headline signals into a structured
-    sentiment snapshot dict (``parse_sentiment_score``).
+- Warm the local Plutus sentiment model on startup when available.
+- Score a list of oil-market headlines via ``0xroyce/plutus:latest``.
+- Build a professional, batch-oriented prompt for short-horizon oil sentiment.
+- Parse structured sentiment output plus raw-headline oil keywords into a
+  sentiment snapshot dict (``parse_sentiment_score``).
 - Detect crude-oil roll windows.
 
-Only FinBERT is used for news sentiment in this module; legacy LLM
-providers (Gemma/local/Ollama) have been removed per tradebot-0026.
-
-Dependencies: ``config_manager``, ``utilities``, ``logger``.
+Dependencies: ``config_manager``, ``logger``, local ``ollama`` runtime.
 """
 
 import os
 import re
+import json
 import asyncio
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from src.config_manager import TARGET_SYMBOL
 from src.logger import logger
 
 try:
-    from transformers import AutoTokenizer, AutoModelForSequenceClassification
-    from transformers import pipeline
-    import torch
+    import ollama
 except ImportError:
-    AutoTokenizer = None
-    AutoModelForSequenceClassification = None
-    pipeline = None
-    torch = None
-
-# ------------------------------------------------------------------ #
-#  Model identifiers
-# ------------------------------------------------------------------ #
-
-FINBERT_MODEL_NAME = "ProsusAI/finbert"
+    ollama = None
 
 
+PLUTUS_SENTIMENT_MODEL = os.getenv("OLLAMA_SENTIMENT_MODEL", "0xroyce/plutus:latest")
+SENTIMENT_HEADLINE_LIMIT = 15
 
-def _build_news_sentiment_prompt(headlines):
-    """Return the shared prompt used by all sentiment LLM providers."""
+SENTIMENT_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "market_bias": {"type": "string", "enum": ["BULLISH", "BEARISH", "NEUTRAL"]},
+        "confidence_pct": {"type": "number"},
+        "bullish_pct": {"type": "number"},
+        "bearish_pct": {"type": "number"},
+        "neutral_pct": {"type": "number"},
+        "summary": {"type": "string"},
+        "key_drivers": {"type": "array", "items": {"type": "string"}},
+        "trading_impact": {"type": "string"},
+        "risk_flags": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": [
+        "market_bias",
+        "confidence_pct",
+        "bullish_pct",
+        "bearish_pct",
+        "neutral_pct",
+        "summary",
+        "key_drivers",
+        "trading_impact",
+        "risk_flags",
+    ],
+}
+
+
+sentiment_model_ready = False
+sentiment_model_init_attempted = False
+sentiment_model_error = None
+
+
+def _get_sentiment_keep_alive():
+    """Return the configured Ollama keep-alive value for the sentiment model."""
+    raw_value = os.getenv("OLLAMA_KEEP_ALIVE", "-1")
+    try:
+        numeric_value = float(raw_value)
+        if numeric_value.is_integer():
+            return int(numeric_value)
+        return numeric_value
+    except Exception:
+        return raw_value
+
+
+def _extract_ollama_response_text(response):
+    """Extract text from common Ollama response objects."""
+    if isinstance(response, dict):
+        return str(response.get("message", {}).get("content", "")).strip()
+
+    message = getattr(response, "message", None)
+    if isinstance(message, dict):
+        return str(message.get("content", "")).strip()
+    if message is not None and hasattr(message, "content"):
+        return str(message.content).strip()
+
+    return str(response).strip()
+
+
+def _normalize_percentage(value, fallback=0):
+    """Clamp one numeric percentage into the inclusive ``0..100`` range."""
+    try:
+        numeric_value = float(value)
+    except Exception:
+        numeric_value = float(fallback)
+    return max(0, min(int(round(numeric_value)), 100))
+
+
+def _build_news_batch(headlines, news_items=None):
+    """Return a normalized news batch for the sentiment prompt."""
+    batch = []
+    news_items = list(news_items or [])
+    for index, headline in enumerate(list(headlines or [])[:SENTIMENT_HEADLINE_LIMIT]):
+        item = news_items[index] if index < len(news_items) and isinstance(news_items[index], dict) else {}
+        timestamp = ""
+        raw_timestamp = item.get("datetime")
+        if raw_timestamp:
+            try:
+                timestamp = datetime.fromtimestamp(raw_timestamp).strftime("%Y-%m-%d %H:%M")
+            except Exception:
+                timestamp = str(raw_timestamp)
+        batch.append({
+            "timestamp": timestamp,
+            "headline": str(headline or "").strip(),
+            "summary": str(item.get("summary", "") or "").strip(),
+        })
+    return [entry for entry in batch if entry["headline"]]
+
+
+def _build_news_sentiment_prompt(headlines, news_items=None):
+    """Return the structured Plutus prompt for one oil-news sentiment batch."""
+    batch = _build_news_batch(headlines, news_items=news_items)
+    batch_text = "\n\n".join(
+        (
+            f"Item {index}:\n"
+            f"Timestamp: {entry['timestamp'] or 'UNKNOWN'}\n"
+            f"Headline: {entry['headline']}\n"
+            f"Summary: {entry['summary'] or 'N/A'}"
+        )
+        for index, entry in enumerate(batch, start=1)
+    )
     return (
-        f"You are analyzing {TARGET_SYMBOL} news headlines for short-term trading sentiment.\n"
-        "Read all headlines and return a concise plain-text summary with exactly these 4 lines:\n"
-        "Overall Sentiment: Bullish, Bearish, or Neutral\n"
-        "Confidence: 0-100\n"
-        "Key Drivers: short comma-separated list\n"
-        "Trading Impact: one concise sentence focused on immediate relevance\n\n"
-        "Headlines:\n"
-        + "\n".join(f"- {headline}" for headline in headlines[:15])
+        f"You are a professional energy-market sentiment analyst focused on short-horizon crude-oil trading for {TARGET_SYMBOL}.\n"
+        "Evaluate the following batch of oil-market news and estimate the directional bias for crude prices over the next several hours.\n"
+        "Weight supply disruptions, OPEC/OPEC+ policy, inventory draws/builds, refinery outages, sanctions, geopolitical escalation, demand weakness, USD strength, and macro growth signals.\n"
+        "Return strict JSON only.\n"
+        "Requirements:\n"
+        "- market_bias must be BULLISH, BEARISH, or NEUTRAL.\n"
+        "- confidence_pct must be 0-100 and represent confidence in market_bias.\n"
+        "- bullish_pct, bearish_pct, and neutral_pct must each be 0-100 and should sum to 100.\n"
+        "- summary must be one professional sentence.\n"
+        "- key_drivers must contain 1 to 5 short phrases.\n"
+        "- trading_impact must explain the likely near-term impact on crude.\n"
+        "- risk_flags must list any caveats, uncertainty, mixed signals, or awaiting-confirmation risks.\n\n"
+        "NEWS BATCH:\n"
+        f"{batch_text}"
     )
 
 
-def _extract_sentiment_confidence(sentiment_text):
-    """Return the integer confidence from a provider response, if present."""
-    match = re.search(r'Confidence:\s*([0-9]{1,3})', str(sentiment_text or ''), re.IGNORECASE)
-    if not match:
-        return -1
+def _extract_json_response_payload(response_text):
+    """Best-effort JSON extraction for the Plutus sentiment response."""
+    response_text = str(response_text or "").strip()
+    if not response_text:
+        return {}
+
     try:
-        return int(match.group(1))
+        return json.loads(response_text)
     except Exception:
-        return -1
+        pass
+
+    json_match = re.search(r"\{.*\}", response_text, re.DOTALL)
+    if not json_match:
+        return {}
+
+    try:
+        return json.loads(json_match.group(0))
+    except Exception:
+        return {}
 
 
-def _is_usable_llm_sentiment(sentiment_text):
-    """Return True when the LLM produced a real sentiment payload."""
-    normalized = str(sentiment_text or '').strip().lower()
-    return bool(normalized) and 'unavailable' not in normalized and 'no news to analyze' not in normalized
+def _derive_default_probabilities(market_bias, confidence_pct):
+    """Return fallback directional probabilities from bias + confidence."""
+    remaining_pct = max(0, 100 - confidence_pct)
+    if market_bias == "BULLISH":
+        return confidence_pct, max(0, remaining_pct - 10), min(remaining_pct, 10)
+    if market_bias == "BEARISH":
+        return max(0, remaining_pct - 10), confidence_pct, min(remaining_pct, 10)
+    neutral_pct = max(confidence_pct, 50)
+    residual = max(0, 100 - neutral_pct)
+    split_residual = residual // 2
+    return split_residual, residual - split_residual, neutral_pct
 
-# ------------------------------------------------------------------ #
-#  Module-level FinBERT state
-# ------------------------------------------------------------------ #
 
-sentiment_pipe = None
-finbert_init_attempted = False
-finbert_error = None
+def _normalize_probabilities(market_bias, confidence_pct, bullish_pct, bearish_pct, neutral_pct):
+    """Return one normalized set of directional probabilities."""
+    total_pct = bullish_pct + bearish_pct + neutral_pct
+    if total_pct <= 0:
+        return _derive_default_probabilities(market_bias, confidence_pct)
+    if total_pct == 100:
+        return bullish_pct, bearish_pct, neutral_pct
+
+    scale = 100.0 / float(total_pct)
+    bullish_pct = _normalize_percentage(bullish_pct * scale, bullish_pct)
+    bearish_pct = _normalize_percentage(bearish_pct * scale, bearish_pct)
+    neutral_pct = max(0, 100 - bullish_pct - bearish_pct)
+    return bullish_pct, bearish_pct, neutral_pct
 
 
-# ------------------------------------------------------------------ #
-#  FinBERT initialisation
-# ------------------------------------------------------------------ #
+def _normalize_sentiment_payload(payload, raw_response=""):
+    """Return a normalized Plutus sentiment payload."""
+    payload = dict(payload or {})
+    raw_bias = str(payload.get("market_bias", payload.get("bias", "NEUTRAL"))).upper()
+    if "BULLISH" in raw_bias:
+        market_bias = "BULLISH"
+    elif "BEARISH" in raw_bias:
+        market_bias = "BEARISH"
+    else:
+        market_bias = "NEUTRAL"
+
+    confidence_pct = _normalize_percentage(
+        payload.get("confidence_pct", payload.get("confidence", 0)),
+        0,
+    )
+    bullish_pct = _normalize_percentage(payload.get("bullish_pct", 0), 0)
+    bearish_pct = _normalize_percentage(payload.get("bearish_pct", 0), 0)
+    neutral_pct = _normalize_percentage(payload.get("neutral_pct", 0), 0)
+    bullish_pct, bearish_pct, neutral_pct = _normalize_probabilities(
+        market_bias,
+        confidence_pct,
+        bullish_pct,
+        bearish_pct,
+        neutral_pct,
+    )
+
+    key_drivers = [
+        str(item).strip()
+        for item in (payload.get("key_drivers") or [])
+        if str(item).strip()
+    ][:5]
+    risk_flags = [
+        str(item).strip()
+        for item in (payload.get("risk_flags") or [])
+        if str(item).strip()
+    ][:5]
+
+    return {
+        "provider": "PLUTUS",
+        "market_bias": market_bias,
+        "confidence_pct": confidence_pct,
+        "bullish_pct": bullish_pct,
+        "bearish_pct": bearish_pct,
+        "neutral_pct": neutral_pct,
+        "summary": str(payload.get("summary", "") or "").strip(),
+        "key_drivers": key_drivers,
+        "trading_impact": str(payload.get("trading_impact", "") or "").strip(),
+        "risk_flags": risk_flags,
+        "raw_response": str(raw_response or "").strip(),
+    }
+
+
+def _request_plutus_sentiment_payload(headlines, news_items=None):
+    """Call the local Plutus model and return one normalized sentiment payload."""
+    if ollama is None:
+        raise RuntimeError("ollama package is not installed")
+
+    prompt = _build_news_sentiment_prompt(headlines, news_items=news_items)
+    response = ollama.chat(
+        model=PLUTUS_SENTIMENT_MODEL,
+        messages=[{"role": "user", "content": prompt}],
+        format=SENTIMENT_RESPONSE_SCHEMA,
+        options={"temperature": 0.1},
+        keep_alive=_get_sentiment_keep_alive(),
+    )
+    response_text = _extract_ollama_response_text(response)
+    payload = _extract_json_response_payload(response_text)
+    if not payload:
+        raise RuntimeError("Plutus returned an empty or non-JSON sentiment payload")
+    return _normalize_sentiment_payload(payload, raw_response=response_text)
+
+
+def _format_plutus_sentiment_summary(payload):
+    """Return a concise one-line sentiment summary for logs and prompts."""
+    payload = _normalize_sentiment_payload(payload)
+    return (
+        f"Plutus Sentiment: Bias: {payload['market_bias'].title()} | "
+        f"Confidence: {payload['confidence_pct']}% | "
+        f"Bullish: {payload['bullish_pct']}% | "
+        f"Bearish: {payload['bearish_pct']}% | "
+        f"Neutral: {payload['neutral_pct']}%"
+    )
+
+
+def _format_plutus_sentiment_detail(payload):
+    """Return the structured multi-line sentiment detail for prompt context."""
+    payload = _normalize_sentiment_payload(payload)
+    key_drivers = ", ".join(payload.get("key_drivers") or []) or "None"
+    risk_flags = ", ".join(payload.get("risk_flags") or []) or "None"
+    return (
+        f"Provider: {payload['provider']}\n"
+        f"Overall Sentiment: {payload['market_bias'].title()}\n"
+        f"Confidence: {payload['confidence_pct']}\n"
+        f"Bullish Probability: {payload['bullish_pct']}\n"
+        f"Bearish Probability: {payload['bearish_pct']}\n"
+        f"Neutral Probability: {payload['neutral_pct']}\n"
+        f"Summary: {payload.get('summary') or 'N/A'}\n"
+        f"Key Drivers: {key_drivers}\n"
+        f"Trading Impact: {payload.get('trading_impact') or 'N/A'}\n"
+        f"Risk Flags: {risk_flags}"
+    )
+
+
+def initialize_sentiment_model():
+    """Warm the local Plutus sentiment model so later cycles respond faster."""
+    global sentiment_model_ready, sentiment_model_init_attempted, sentiment_model_error
+
+    if sentiment_model_ready:
+        return True
+    if sentiment_model_init_attempted and sentiment_model_error:
+        return False
+
+    sentiment_model_init_attempted = True
+
+    if ollama is None:
+        sentiment_model_error = "ollama package is not installed"
+        logger.warning(f"Plutus sentiment model unavailable: {sentiment_model_error}")
+        return False
+
+    try:
+        logger.info(f"Warming Plutus sentiment model: {PLUTUS_SENTIMENT_MODEL}")
+        response = ollama.chat(
+            model=PLUTUS_SENTIMENT_MODEL,
+            messages=[{"role": "user", "content": "Reply with READY only."}],
+            options={"temperature": 0},
+            keep_alive=_get_sentiment_keep_alive(),
+        )
+        warmup_text = _extract_ollama_response_text(response)
+        if not warmup_text:
+            raise RuntimeError("empty warmup response")
+        sentiment_model_ready = True
+        sentiment_model_error = None
+        return True
+    except Exception as e:
+        sentiment_model_error = str(e)
+        logger.warning(f"Plutus sentiment model warmup failed: {e}")
+        return False
+
 
 def initialize_finbert():
-    """Lazily load the FinBERT model from local cache (no download)."""
-    global sentiment_pipe, finbert_init_attempted, finbert_error
-
-    if sentiment_pipe is not None:
-        return sentiment_pipe
-    if finbert_init_attempted:
-        return None
-
-    finbert_init_attempted = True
-
-    if not all([AutoTokenizer, AutoModelForSequenceClassification, pipeline, torch]):
-        finbert_error = "transformers and torch are not installed"
-        logger.warning(f"FinBERT unavailable: {finbert_error}")
-        return None
-
-    try:
-        use_gpu = torch.cuda.is_available()
-        logger.info(f"Initializing FinBERT on {'GPU' if use_gpu else 'CPU'}...")
-        tokenizer = AutoTokenizer.from_pretrained(FINBERT_MODEL_NAME, local_files_only=True)
-        model = AutoModelForSequenceClassification.from_pretrained(FINBERT_MODEL_NAME, local_files_only=True)
-        sentiment_pipe = pipeline(
-            "sentiment-analysis",
-            model=model,
-            tokenizer=tokenizer,
-            device=0 if use_gpu else -1,
-        )
-        finbert_error = None
-        return sentiment_pipe
-    except Exception as e:
-        finbert_error = f"local cache unavailable or invalid: {e}"
-        logger.warning(f"FinBERT unavailable without local cache: {e}")
-        return None
+    """Backward-compatible alias kept for older startup code paths."""
+    return initialize_sentiment_model()
 
 
-# ------------------------------------------------------------------ #
-#  FinBERT headline scoring
-# ------------------------------------------------------------------ #
-
-def get_sentiment_score(headlines):
-    """Run FinBERT over *headlines* and return a human-readable summary."""
+def get_sentiment_score(headlines, news_items=None):
+    """Run the local Plutus sentiment model and return a concise summary."""
     if not headlines:
-        return "Sentiment Analysis: No news to analyze."
-
-    pipe = initialize_finbert()
-    if pipe is None:
-        return f"Sentiment Analysis unavailable: {finbert_error or 'unknown error'}"
+        return "Plutus Sentiment: No news to analyze."
 
     try:
-        results = pipe(headlines[:15])
-        pos = sum(1 for r in results if r['label'].lower() == 'positive')
-        neg = sum(1 for r in results if r['label'].lower() == 'negative')
-        neu = sum(1 for r in results if r['label'].lower() == 'neutral')
-
-        if pos > neg:
-            bias = "Positive"
-        elif neg > pos:
-            bias = "Negative"
-        else:
-            bias = "Neutral"
-
-        return f"Sentiment Analysis: {pos} Positive, {neg} Negative, {neu} Neutral | Bias: {bias}"
+        payload = _request_plutus_sentiment_payload(headlines, news_items=news_items)
+        return _format_plutus_sentiment_summary(payload)
     except Exception as e:
-        logger.error(f"FinBERT inference failed: {e}")
-        return f"Sentiment Analysis unavailable: {e}"
+        logger.error(f"Plutus sentiment inference failed: {e}")
+        return f"Plutus Sentiment unavailable: {e}"
 
 
-# ------------------------------------------------------------------ #
-#  Ollama content extraction
-# ------------------------------------------------------------------ #
+async def analyze_news_sentiment_async(headlines, news_items=None):
+    """Compute oil-market sentiment with the local Plutus model.
 
-async def analyze_news_sentiment_async(headlines):
-    """Compute FinBERT news sentiment only.
-
-    The bot no longer uses the Gemma/local LLM provider for news sentiment
-    (see tradebot-0026). This helper runs FinBERT in a worker thread and
-    returns a placeholder LLM string so callers that expect a two-tuple
-    remain compatible.
+    The helper returns two strings so the rest of the bot can keep using the
+    existing sentiment plumbing: a concise summary and a structured detailed
+    breakdown for prompt/logging context.
     """
     if not headlines:
         return (
-            "Sentiment Analysis: No news to analyze.",
-            "Local News LLM Analysis: removed (FinBERT-only)",
+            "Plutus Sentiment: No news to analyze.",
+            "Plutus Detail: No news to analyze.",
         )
 
     try:
-        finbert_result = await asyncio.to_thread(get_sentiment_score, headlines)
+        payload = await asyncio.to_thread(
+            _request_plutus_sentiment_payload,
+            headlines,
+            news_items,
+        )
     except Exception as e:
-        logger.error(f"FinBERT sentiment task failed: {e}")
-        finbert_result = f"Sentiment Analysis unavailable: {e}"
+        logger.error(f"Plutus sentiment task failed: {e}")
+        return (
+            f"Plutus Sentiment unavailable: {e}",
+            f"Plutus Detail unavailable: {e}",
+        )
 
-    return finbert_result, "Local News LLM Analysis: removed (FinBERT-only)"
+    return _format_plutus_sentiment_summary(payload), _format_plutus_sentiment_detail(payload)
 
 
 # ------------------------------------------------------------------ #
@@ -192,51 +398,92 @@ def is_oil_roll_window(reference_time=None):
 #  Combined sentiment-score parsing
 # ------------------------------------------------------------------ #
 
+
+def _extract_sentiment_bias(summary_text, detail_text):
+    """Return the normalized provider bias from sentiment summary/detail text."""
+    combined_text = "\n".join(str(part or "") for part in (summary_text, detail_text))
+    bias_match = re.search(
+        r"(?:Overall Sentiment|Bias):\s*([A-Za-z]+)",
+        combined_text,
+        re.IGNORECASE,
+    )
+    if not bias_match:
+        return "NEUTRAL"
+
+    raw_bias = bias_match.group(1).strip().upper()
+    if "BULLISH" in raw_bias or raw_bias == "POSITIVE":
+        return "BULLISH"
+    if "BEARISH" in raw_bias or raw_bias == "NEGATIVE":
+        return "BEARISH"
+    return "NEUTRAL"
+
+
+def _extract_sentiment_confidence(summary_text, detail_text):
+    """Return the provider confidence percentage from sentiment text."""
+    combined_text = "\n".join(str(part or "") for part in (summary_text, detail_text))
+    confidence_match = re.search(r"Confidence:\s*([0-9]{1,3})", combined_text, re.IGNORECASE)
+    if not confidence_match:
+        return 0
+    return _normalize_percentage(confidence_match.group(1), 0)
+
+
+def _extract_named_probability(summary_text, detail_text, label):
+    """Return one named directional probability from sentiment text."""
+    pattern = rf"{label}(?:\s+Probability)?:\s*([0-9]{{1,3}})"
+    combined_text = "\n".join(str(part or "") for part in (summary_text, detail_text))
+    probability_match = re.search(pattern, combined_text, re.IGNORECASE)
+    if not probability_match:
+        return 0
+    return _normalize_percentage(probability_match.group(1), 0)
+
+
+def _extract_detail_field(detail_text, label):
+    """Return one single-line field from the multi-line sentiment detail block."""
+    detail_match = re.search(rf"{label}:\s*([^\n]+)", str(detail_text or ""), re.IGNORECASE)
+    if not detail_match:
+        return ""
+    return detail_match.group(1).strip()
+
 def parse_sentiment_score(news_sentiment, news_llm_sentiment, news_raw=None):
-    """Merge FinBERT bias, LLM bias, and raw-headline keyword scanning
-    into a single structured sentiment snapshot dict.
+    """Merge Plutus sentiment output and raw-headline oil cues.
 
     The returned dict includes:
-      score, bias, finbert_bias, llm_bias, llm_confidence,
-      macro_shock, roll_date_active, oil_bias_notes.
+      score, bias, provider/provider_bias/provider_confidence,
+      llm_bias/llm_confidence compatibility fields, macro_shock,
+      roll_date_active, and oil-specific bias notes.
     """
     score = 0
-    finbert_bias = "NEUTRAL"
-    llm_bias = "NEUTRAL"
-    llm_confidence = 0
+    provider_bias = _extract_sentiment_bias(news_sentiment, news_llm_sentiment)
+    provider_confidence = _extract_sentiment_confidence(news_sentiment, news_llm_sentiment)
+    bullish_pct = _extract_named_probability(news_sentiment, news_llm_sentiment, "Bullish")
+    bearish_pct = _extract_named_probability(news_sentiment, news_llm_sentiment, "Bearish")
+    neutral_pct = _extract_named_probability(news_sentiment, news_llm_sentiment, "Neutral")
+    bullish_pct, bearish_pct, neutral_pct = _normalize_probabilities(
+        provider_bias,
+        provider_confidence,
+        bullish_pct,
+        bearish_pct,
+        neutral_pct,
+    )
     macro_shock = False
     roll_date_active = is_oil_roll_window()
     oil_bias_notes = []
+    sentiment_summary = _extract_detail_field(news_llm_sentiment, "Summary")
+    trading_impact = _extract_detail_field(news_llm_sentiment, "Trading Impact")
+    risk_flags_text = _extract_detail_field(news_llm_sentiment, "Risk Flags")
+    risk_flags = [flag.strip() for flag in risk_flags_text.split(",") if flag.strip()][:5]
+    key_drivers_text = _extract_detail_field(news_llm_sentiment, "Key Drivers")
+    key_drivers = [driver.strip() for driver in key_drivers_text.split(",") if driver.strip()][:5]
 
-    # --- FinBERT bias ---
-    finbert_match = re.search(r'Bias: ([A-Za-z]+)', str(news_sentiment or ''), re.IGNORECASE)
-    if finbert_match:
-        finbert_bias = finbert_match.group(1).upper()
-        if finbert_bias == "POSITIVE":
-            score += 1
-        elif finbert_bias == "NEGATIVE":
-            score -= 1
+    if provider_bias == "BULLISH":
+        score += 1
+    elif provider_bias == "BEARISH":
+        score -= 1
 
-    # --- LLM bias ---
-    llm_match = re.search(r'Overall Sentiment:\s*([^\n]+)', str(news_llm_sentiment or ''), re.IGNORECASE)
-    if llm_match:
-        llm_bias = llm_match.group(1).strip().upper()
-        if "BULLISH" in llm_bias:
-            score += 1
-            llm_bias = "BULLISH"
-        elif "BEARISH" in llm_bias:
-            score -= 1
-            llm_bias = "BEARISH"
-        else:
-            llm_bias = "NEUTRAL"
-
-    conf_match = re.search(r'Confidence:\s*([0-9]{1,3})', str(news_llm_sentiment or ''), re.IGNORECASE)
-    if conf_match:
-        llm_confidence = int(conf_match.group(1))
-        if llm_confidence >= 75 and llm_bias == "BULLISH":
-            score += 1
-        elif llm_confidence >= 75 and llm_bias == "BEARISH":
-            score -= 1
+    if provider_confidence >= 75 and provider_bias == "BULLISH":
+        score += 1
+    elif provider_confidence >= 75 and provider_bias == "BEARISH":
+        score -= 1
 
     # --- Raw headline keyword scanning ---
     for item in news_raw or []:
@@ -270,9 +517,19 @@ def parse_sentiment_score(news_sentiment, news_llm_sentiment, news_raw=None):
     return {
         "score": score,
         "bias": bias,
-        "finbert_bias": finbert_bias,
-        "llm_bias": llm_bias,
-        "llm_confidence": llm_confidence,
+        "provider": "PLUTUS",
+        "provider_bias": provider_bias,
+        "provider_confidence": provider_confidence,
+        "bullish_pct": bullish_pct,
+        "bearish_pct": bearish_pct,
+        "neutral_pct": neutral_pct,
+        "summary": sentiment_summary,
+        "key_drivers": key_drivers,
+        "trading_impact": trading_impact,
+        "risk_flags": risk_flags,
+        "llm_bias": provider_bias,
+        "llm_confidence": provider_confidence,
+        "finbert_bias": provider_bias,
         "macro_shock": macro_shock,
         "roll_date_active": roll_date_active,
         "oil_bias_notes": oil_bias_notes[:5],

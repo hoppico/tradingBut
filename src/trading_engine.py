@@ -31,6 +31,7 @@ from src.mt5_broker import (
     StockBarsRequest,
     TimeFrame,
     TimeFrameUnit,
+    get_oil_market_session_snapshot,
     get_trading_enums_module as mt5_get_trading_enums_module,
     get_trading_requests_module as mt5_get_trading_requests_module,
 )
@@ -128,6 +129,105 @@ WATCHDOG_PROFIT_LOCK_THRESHOLD = 0.03
 WATCHDOG_PROFIT_LOCK_DISTANCE = 0.03
 WATCHDOG_REVERSAL_PROFIT_CLOSE_THRESHOLD = 0.08
 WATCHDOG_PROFIT_EPSILON = 1e-6
+FINNHUB_WTI_NEWS_SYMBOL = "USO"
+FINNHUB_BRENT_NEWS_SYMBOL = "BNO"
+GENERIC_OIL_NEWS_SYMBOLS = {"OIL", "CRUDE", "CRUDEOIL"}
+WTI_NEWS_SYMBOL_ALIASES = {"WTI", "USO", "USOUSD", "USOIL", "XTIUSD", "WTIUSD", "CL"}
+BRENT_NEWS_SYMBOL_ALIASES = {"BRENT", "BNO", "UKOUSD", "UKOIL", "BCOUSD", "BRN"}
+_logged_finnhub_symbol_mappings = set()
+
+
+def _normalize_news_symbol_key(symbol):
+    """Return a normalized lookup key for one news/broker symbol."""
+    return re.sub(r"[^A-Z0-9]+", "", str(symbol or "").upper())
+
+
+def _unique_news_symbols(values):
+    """Return uppercase news tickers without duplicates while preserving order."""
+    unique_values = []
+    for value in values or []:
+        normalized = str(value or "").strip().upper()
+        if normalized and normalized not in unique_values:
+            unique_values.append(normalized)
+    return unique_values
+
+
+def _get_finnhub_news_symbol_candidates(reference_time=None):
+    """Return Finnhub company-news ticker candidates for the configured oil route."""
+    target_symbol = str(getattr(config_manager, "TARGET_SYMBOL", "") or "").strip().upper()
+    normalized_target = _normalize_news_symbol_key(target_symbol)
+    if not normalized_target:
+        return []
+
+    if normalized_target in WTI_NEWS_SYMBOL_ALIASES:
+        return [FINNHUB_WTI_NEWS_SYMBOL, FINNHUB_BRENT_NEWS_SYMBOL]
+    if normalized_target in BRENT_NEWS_SYMBOL_ALIASES:
+        return [FINNHUB_BRENT_NEWS_SYMBOL, FINNHUB_WTI_NEWS_SYMBOL]
+    if normalized_target not in GENERIC_OIL_NEWS_SYMBOLS:
+        return [target_symbol]
+
+    session_snapshot = get_oil_market_session_snapshot(reference_time)
+    market_order = []
+    for market_name in (
+        session_snapshot.get("selected_market"),
+        session_snapshot.get("preferred_market"),
+        *(session_snapshot.get("active_markets") or []),
+        "WTI",
+        "BRENT",
+    ):
+        market_label = str(market_name or "").upper()
+        if market_label and market_label not in market_order:
+            market_order.append(market_label)
+
+    candidates = []
+    for market_name in market_order:
+        if market_name == "WTI":
+            candidates.append(FINNHUB_WTI_NEWS_SYMBOL)
+        elif market_name == "BRENT":
+            candidates.append(FINNHUB_BRENT_NEWS_SYMBOL)
+    return _unique_news_symbols(candidates) or [FINNHUB_WTI_NEWS_SYMBOL, FINNHUB_BRENT_NEWS_SYMBOL]
+
+
+def _fetch_finnhub_company_news(symbol, from_date, to_date, api_key):
+    """Fetch one Finnhub company-news batch for *symbol*."""
+    url = (
+        f"https://finnhub.io/api/v1/company-news"
+        f"?symbol={symbol}&from={from_date}&to={to_date}"
+        f"&token={api_key}"
+    )
+    response = requests.get(url, timeout=10)
+    response.raise_for_status()
+    payload = response.json()
+
+    if isinstance(payload, dict):
+        error_message = str(payload.get("error") or payload.get("message") or "").strip()
+        if error_message:
+            raise RuntimeError(f"Finnhub company-news error for {symbol}: {error_message}")
+        if isinstance(payload.get("data"), list):
+            payload = payload.get("data") or []
+        else:
+            raise RuntimeError(
+                f"Finnhub company-news returned an unexpected payload type for {symbol}."
+            )
+
+    if not isinstance(payload, list):
+        raise RuntimeError(
+            f"Finnhub company-news returned {type(payload).__name__} instead of a list for {symbol}."
+        )
+    return payload
+
+
+def _log_finnhub_symbol_mapping_once(logical_symbol, news_symbol):
+    """Log the logical-to-news symbol mapping once per runtime."""
+    mapping_key = f"{str(logical_symbol or '').upper()}->{str(news_symbol or '').upper()}"
+    if mapping_key in _logged_finnhub_symbol_mappings:
+        return
+    _logged_finnhub_symbol_mappings.add(mapping_key)
+    logger.info(
+        "Finnhub company-news mapped logical symbol %s to ticker %s.",
+        logical_symbol,
+        news_symbol,
+    )
 
 
 def _get_runtime_state():
@@ -1292,41 +1392,72 @@ async def _fetch_sentiment_market_data(app):
     """Fetch headlines and sentiment independently from technical analysis.
 
     News retrieval runs in parallel with broker market-data work. After the
-    headlines arrive, FinBERT and the sentiment LLM providers are gathered
-    concurrently inside ``analyze_news_sentiment_async``.
+    headlines arrive, the local Plutus sentiment stage evaluates the full
+    oil-news batch and returns a compact summary plus a structured detail
+    block for the main prompt. Generic oil strategy symbols are mapped to
+    Finnhub company-news tickers so the request does not query the endpoint
+    with the non-company symbol ``OIL``.
     """
     TARGET_SYMBOL = config_manager.TARGET_SYMBOL
     FINNHUB_KEY = config_manager.FINNHUB_KEY
 
     news_raw, news_txt = [], ""
-    news_sentiment = "Sentiment Analysis: No news to analyze."
-    news_llm_sentiment = "Local News LLM Analysis: No news to analyze."
+    news_sentiment = "Plutus Sentiment: No news to analyze."
+    news_llm_sentiment = "Plutus Detail: No news to analyze."
     sentiment_snapshot = {
         "score": 0, "bias": "NEUTRAL", "macro_shock": False,
-        "roll_date_active": False, "finbert_bias": "NEUTRAL",
-        "llm_bias": "NEUTRAL", "llm_confidence": 0, "oil_bias_notes": [],
+        "roll_date_active": False, "provider": "PLUTUS",
+        "provider_bias": "NEUTRAL", "provider_confidence": 0,
+        "bullish_pct": 0, "bearish_pct": 0, "neutral_pct": 100,
+        "llm_bias": "NEUTRAL", "llm_confidence": 0,
+        "finbert_bias": "NEUTRAL", "oil_bias_notes": [],
     }
 
     try:
+        if not FINNHUB_KEY:
+            raise RuntimeError("FINNHUB_API_KEY is not configured.")
+
         from_date = (datetime.now() - timedelta(days=5)).strftime('%Y-%m-%d')
         to_date = datetime.now().strftime('%Y-%m-%d')
-        url = (
-            f"https://finnhub.io/api/v1/company-news"
-            f"?symbol={TARGET_SYMBOL}&from={from_date}&to={to_date}"
-            f"&token={FINNHUB_KEY}"
-        )
-        resp = await asyncio.to_thread(requests.get, url, timeout=10)
-        news_raw = resp.json()[:15]
+        news_symbol_used = None
+        for news_symbol in _get_finnhub_news_symbol_candidates():
+            candidate_news = await asyncio.to_thread(
+                _fetch_finnhub_company_news,
+                news_symbol,
+                from_date,
+                to_date,
+                FINNHUB_KEY,
+            )
+            candidate_news = list(candidate_news or [])[:15]
+            if not candidate_news:
+                continue
+            news_symbol_used = news_symbol
+            news_raw = candidate_news
+            break
+
+        if news_symbol_used and news_symbol_used != str(TARGET_SYMBOL or "").strip().upper():
+            _log_finnhub_symbol_mapping_once(TARGET_SYMBOL, news_symbol_used)
+
         headlines = []
         for item in news_raw:
             headline = item.get('headline', '').strip()
             if not headline:
                 continue
             headlines.append(headline)
-            dt_str = datetime.fromtimestamp(item['datetime']).strftime('%Y-%m-%d %H:%M')
+            raw_timestamp = item.get('datetime')
+            if raw_timestamp:
+                try:
+                    dt_str = datetime.fromtimestamp(raw_timestamp).strftime('%Y-%m-%d %H:%M')
+                except Exception:
+                    dt_str = str(raw_timestamp)
+            else:
+                dt_str = 'UNKNOWN'
             news_txt += f"[{dt_str}] - {headline}\n"
 
-        news_sentiment, news_llm_sentiment = await analyze_news_sentiment_async(headlines)
+        news_sentiment, news_llm_sentiment = await analyze_news_sentiment_async(
+            headlines,
+            news_items=news_raw,
+        )
         sentiment_snapshot = parse_sentiment_score(
             news_sentiment, news_llm_sentiment, news_raw,
         )

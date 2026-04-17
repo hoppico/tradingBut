@@ -9,7 +9,11 @@ via `mt5_trader`, and posts Telegram reports.
 
 Key functions & concepts
 - **get_market_data** (async): collect 1-min / 15-min technicals and news
-  sentiment (skips heavy sentiment work when volatile fast-path is active).
+  sentiment every cycle, including volatile regimes. The sentiment stage now
+  sends the full oil-news batch to the local Plutus model and returns both a
+  compact summary and a structured detail block. For generic oil routing, the
+  Finnhub fetch maps the logical strategy symbol to company-news tickers such
+  as `USO` (WTI-first) or `BNO` (Brent-first) before requesting headlines.
 - **route_trade_decision** (async): choose between the volatile scalp fast-path
   and the normal LLM decision path.
 - **trading_loop** (async): the main loop that executes every cycle:
@@ -92,6 +96,9 @@ Important notes
 - Telegram update summaries fetch account equity directly from MT5 each cycle,
   while position counts come from the freshly reconciled broker-authoritative
   ledger.
+- The `📰 Sentiment` line in the cycle report now shows the Plutus provider
+  bias plus its confidence percentage so the admin sees a directional view,
+  not just a generic label.
 - The `📍 Lot Eval` section now prefers broker-attached per-lot unrealized P&L
   from the refreshed ledger / ticket snapshots instead of reconstructing small
   local price deltas from the bar close. This keeps Telegram updates aligned

@@ -1,11 +1,6 @@
-"""
-Tests for sentiment parsing:
-  parse_sentiment_score, is_uso_roll_window.
-"""
-from datetime import datetime
-from unittest.mock import patch
+"""Tests for the Plutus sentiment parser and oil roll-window helpers."""
 
-import pytest
+from datetime import datetime
 
 from src import sentiment_analyzer
 
@@ -41,77 +36,89 @@ class TestIsUsoRollWindow:
 
 
 # ===================================================================
-# parse_sentiment_score  —  FinBERT + LLM bias parsing
+# parse_sentiment_score  —  Plutus bias / probability parsing
 # ===================================================================
 
-class TestParseSentimentFinBertLLM:
-    def test_positive_finbert_bias(self):
+
+class TestParseSentimentPlutus:
+    def test_positive_provider_bias_from_summary(self):
         result = sentiment_analyzer.parse_sentiment_score(
-            "Sentiment Analysis: 5 Positive, 1 Negative, 2 Neutral | Bias: Positive",
+            "Plutus Sentiment: Bias: Bullish | Confidence: 72% | Bullish: 72% | Bearish: 18% | Neutral: 10%",
             None,
         )
-        assert result["finbert_bias"] == "POSITIVE"
+        assert result["provider_bias"] == "BULLISH"
         assert result["score"] >= 1
 
-    def test_negative_finbert_bias(self):
+    def test_negative_provider_bias_from_summary(self):
         result = sentiment_analyzer.parse_sentiment_score(
-            "Sentiment Analysis: 1 Positive, 5 Negative, 2 Neutral | Bias: Negative",
+            "Plutus Sentiment: Bias: Bearish | Confidence: 68% | Bullish: 15% | Bearish: 68% | Neutral: 17%",
             None,
         )
-        assert result["finbert_bias"] == "NEGATIVE"
+        assert result["provider_bias"] == "BEARISH"
         assert result["score"] <= -1
 
-    def test_neutral_finbert_bias(self):
+    def test_neutral_provider_bias_from_summary(self):
         result = sentiment_analyzer.parse_sentiment_score(
-            "Sentiment Analysis: 3 Positive, 3 Negative, 4 Neutral | Bias: Neutral",
+            "Plutus Sentiment: Bias: Neutral | Confidence: 55% | Bullish: 23% | Bearish: 22% | Neutral: 55%",
             None,
         )
-        assert result["finbert_bias"] == "NEUTRAL"
+        assert result["provider_bias"] == "NEUTRAL"
 
-    def test_bullish_llm_sentiment(self):
+    def test_bullish_detail_sets_confidence_and_probabilities(self):
         result = sentiment_analyzer.parse_sentiment_score(
             None,
-            "Overall Sentiment: Bullish\nConfidence: 80\nKey Drivers: supply cut\nTrading Impact: positive",
+            "Provider: PLUTUS\nOverall Sentiment: Bullish\nConfidence: 80\nBullish Probability: 80\nBearish Probability: 12\nNeutral Probability: 8\nSummary: supply is tightening\nKey Drivers: OPEC+ discipline, inventory draw\nTrading Impact: near-term upside bias for crude\nRisk Flags: awaiting EIA confirmation",
         )
         assert result["llm_bias"] == "BULLISH"
         assert result["llm_confidence"] == 80
-        # High-confidence bullish: score ≥ 2 (1 for bullish + 1 for conf≥75)
+        assert result["bullish_pct"] == 80
+        assert result["bearish_pct"] == 12
+        assert result["neutral_pct"] == 8
+        assert result["summary"] == "supply is tightening"
+        assert result["trading_impact"] == "near-term upside bias for crude"
         assert result["score"] >= 2
 
-    def test_bearish_llm_sentiment(self):
+    def test_bearish_detail_sets_confidence(self):
         result = sentiment_analyzer.parse_sentiment_score(
             None,
-            "Overall Sentiment: Bearish\nConfidence: 90\nKey Drivers: demand drop",
+            "Provider: PLUTUS\nOverall Sentiment: Bearish\nConfidence: 90\nBullish Probability: 6\nBearish Probability: 90\nNeutral Probability: 4\nSummary: demand tone is deteriorating\nKey Drivers: growth fears, refinery weakness\nTrading Impact: downside pressure for crude\nRisk Flags: headline sentiment may already be priced in",
         )
         assert result["llm_bias"] == "BEARISH"
         assert result["llm_confidence"] == 90
         assert result["score"] <= -2
 
-    def test_neutral_llm_sentiment(self):
-        result = sentiment_analyzer.parse_sentiment_score(
-            None,
-            "Overall Sentiment: Neutral\nConfidence: 50",
-        )
-        assert result["llm_bias"] == "NEUTRAL"
-        assert result["score"] == 0
-
     def test_low_confidence_no_extra_point(self):
         result = sentiment_analyzer.parse_sentiment_score(
             None,
-            "Overall Sentiment: Bullish\nConfidence: 40",
+            "Provider: PLUTUS\nOverall Sentiment: Bullish\nConfidence: 40\nBullish Probability: 55\nBearish Probability: 20\nNeutral Probability: 25",
         )
         assert result["llm_confidence"] == 40
-        # Only 1 point for bullish, not 2 (confidence < 75)
         assert result["score"] == 1
 
-    def test_combined_finbert_and_llm(self):
+    def test_combined_summary_and_detail_do_not_double_count(self):
         result = sentiment_analyzer.parse_sentiment_score(
-            "Bias: Positive",
-            "Overall Sentiment: Bullish\nConfidence: 80",
+            "Plutus Sentiment: Bias: Bullish | Confidence: 80% | Bullish: 80% | Bearish: 12% | Neutral: 8%",
+            "Provider: PLUTUS\nOverall Sentiment: Bullish\nConfidence: 80\nBullish Probability: 80\nBearish Probability: 12\nNeutral Probability: 8",
         )
-        # +1 finbert + +1 bullish + +1 high-conf bullish = 3
-        assert result["score"] == 3
+        assert result["score"] == 2
         assert result["bias"] == "BULLISH"
+
+
+class TestPlutusSentimentPrompt:
+    def test_prompt_includes_professional_batch_requirements(self):
+        prompt = sentiment_analyzer._build_news_sentiment_prompt(
+            ["OPEC+ signals deeper production restraint"],
+            news_items=[
+                {
+                    "datetime": 1776418200,
+                    "summary": "Officials flagged tighter supply discipline.",
+                }
+            ],
+        )
+        assert "professional energy-market sentiment analyst" in prompt
+        assert "bullish_pct, bearish_pct, and neutral_pct" in prompt
+        assert "NEWS BATCH" in prompt
+        assert "OPEC+ signals deeper production restraint" in prompt
 
 
 # ===================================================================
@@ -210,8 +217,8 @@ class TestParseSentimentScoreClamping:
             {"headline": "sanction on oil exports", "summary": ""},
         ]
         result = sentiment_analyzer.parse_sentiment_score(
-            "Bias: Positive",
-            "Overall Sentiment: Bullish\nConfidence: 90",
+            "Plutus Sentiment: Bias: Bullish | Confidence: 90% | Bullish: 90% | Bearish: 6% | Neutral: 4%",
+            "Provider: PLUTUS\nOverall Sentiment: Bullish\nConfidence: 90",
             news_raw,
         )
         assert result["score"] <= 4
@@ -225,8 +232,8 @@ class TestParseSentimentScoreClamping:
             {"headline": "supply increase globally", "summary": ""},
         ]
         result = sentiment_analyzer.parse_sentiment_score(
-            "Bias: Negative",
-            "Overall Sentiment: Bearish\nConfidence: 95",
+            "Plutus Sentiment: Bias: Bearish | Confidence: 95% | Bullish: 3% | Bearish: 95% | Neutral: 2%",
+            "Provider: PLUTUS\nOverall Sentiment: Bearish\nConfidence: 95",
             news_raw,
         )
         assert result["score"] >= -4
@@ -238,11 +245,17 @@ class TestParseSentimentScoreClamping:
 
 class TestParseSentimentBiasField:
     def test_bullish_bias(self):
-        result = sentiment_analyzer.parse_sentiment_score("Bias: Positive", None)
+        result = sentiment_analyzer.parse_sentiment_score(
+            "Plutus Sentiment: Bias: Bullish | Confidence: 62% | Bullish: 62% | Bearish: 23% | Neutral: 15%",
+            None,
+        )
         assert result["bias"] == "BULLISH"
 
     def test_bearish_bias(self):
-        result = sentiment_analyzer.parse_sentiment_score("Bias: Negative", None)
+        result = sentiment_analyzer.parse_sentiment_score(
+            "Plutus Sentiment: Bias: Bearish | Confidence: 64% | Bullish: 18% | Bearish: 64% | Neutral: 18%",
+            None,
+        )
         assert result["bias"] == "BEARISH"
 
     def test_neutral_bias(self):
@@ -260,6 +273,7 @@ class TestParseSentimentEdgeCases:
         result = sentiment_analyzer.parse_sentiment_score(None, None, None)
         assert result["score"] == 0
         assert result["bias"] == "NEUTRAL"
+        assert result["provider_bias"] == "NEUTRAL"
         assert result["macro_shock"] is False
         assert result["oil_bias_notes"] == []
 

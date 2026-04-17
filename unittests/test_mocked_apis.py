@@ -1,5 +1,5 @@
 """
-Tests that mock external APIs (broker, Telegram, Ollama/Gemini, FinBERT)
+Tests that mock external APIs (broker, Telegram, Ollama/Gemini, Plutus)
 to verify the bot's integration glue without network calls.
 """
 import json
@@ -39,39 +39,66 @@ def _reset_gemini_quota_backoff():
 
 
 # ===================================================================
-# get_sentiment_score  —  FinBERT pipeline mocked
+# get_sentiment_score  —  Plutus sentiment mocked
 # ===================================================================
 
 class TestGetSentimentScoreMocked:
     def test_positive_dominates(self, monkeypatch):
-        fake_pipe = MagicMock()
-        fake_pipe.return_value = [
-            {"label": "positive", "score": 0.9},
-            {"label": "positive", "score": 0.8},
-            {"label": "negative", "score": 0.7},
-        ]
-        monkeypatch.setattr(sentiment_analyzer, "sentiment_pipe", fake_pipe)
+        monkeypatch.setattr(
+            sentiment_analyzer,
+            "_request_plutus_sentiment_payload",
+            lambda headlines, news_items=None: {
+                "market_bias": "BULLISH",
+                "confidence_pct": 78,
+                "bullish_pct": 78,
+                "bearish_pct": 12,
+                "neutral_pct": 10,
+                "summary": "tightening supply tone",
+                "key_drivers": ["supply cut"],
+                "trading_impact": "near-term upside bias",
+                "risk_flags": ["awaiting EIA"],
+            },
+        )
         result = sentiment_analyzer.get_sentiment_score(["good news", "oil up", "oil down"])
-        assert "Positive" in result or "Bias: Positive" in result
+        assert "Bullish" in result
+        assert "78%" in result
 
     def test_negative_dominates(self, monkeypatch):
-        fake_pipe = MagicMock()
-        fake_pipe.return_value = [
-            {"label": "negative", "score": 0.9},
-            {"label": "negative", "score": 0.9},
-            {"label": "positive", "score": 0.5},
-        ]
-        monkeypatch.setattr(sentiment_analyzer, "sentiment_pipe", fake_pipe)
+        monkeypatch.setattr(
+            sentiment_analyzer,
+            "_request_plutus_sentiment_payload",
+            lambda headlines, news_items=None: {
+                "market_bias": "BEARISH",
+                "confidence_pct": 81,
+                "bullish_pct": 9,
+                "bearish_pct": 81,
+                "neutral_pct": 10,
+                "summary": "demand tone is weakening",
+                "key_drivers": ["demand drop"],
+                "trading_impact": "near-term downside bias",
+                "risk_flags": ["mixed macro data"],
+            },
+        )
         result = sentiment_analyzer.get_sentiment_score(["bad", "worse", "ok"])
-        assert "Negative" in result or "Bias: Negative" in result
+        assert "Bearish" in result
+        assert "81%" in result
 
     def test_neutral_when_tied(self, monkeypatch):
-        fake_pipe = MagicMock()
-        fake_pipe.return_value = [
-            {"label": "positive", "score": 0.8},
-            {"label": "negative", "score": 0.8},
-        ]
-        monkeypatch.setattr(sentiment_analyzer, "sentiment_pipe", fake_pipe)
+        monkeypatch.setattr(
+            sentiment_analyzer,
+            "_request_plutus_sentiment_payload",
+            lambda headlines, news_items=None: {
+                "market_bias": "NEUTRAL",
+                "confidence_pct": 55,
+                "bullish_pct": 20,
+                "bearish_pct": 25,
+                "neutral_pct": 55,
+                "summary": "headline mix is balanced",
+                "key_drivers": ["mixed signals"],
+                "trading_impact": "limited directional edge",
+                "risk_flags": ["choppy tape"],
+            },
+        )
         result = sentiment_analyzer.get_sentiment_score(["up", "down"])
         assert "Neutral" in result
 
@@ -80,16 +107,17 @@ class TestGetSentimentScoreMocked:
         assert "No news" in result
 
     def test_pipeline_none(self, monkeypatch):
-        monkeypatch.setattr(sentiment_analyzer, "sentiment_pipe", None)
-        monkeypatch.setattr(sentiment_analyzer, "finbert_init_attempted", True)
-        monkeypatch.setattr(sentiment_analyzer, "finbert_error", "test error")
+        monkeypatch.setattr(
+            sentiment_analyzer,
+            "_request_plutus_sentiment_payload",
+            MagicMock(side_effect=RuntimeError("test error")),
+        )
         result = sentiment_analyzer.get_sentiment_score(["some headline"])
         assert "unavailable" in result.lower()
 
 
-# The legacy Ollama/Gemma-based sentiment providers were removed in
-# tradebot-0026. FinBERT remains the single news-sentiment provider and
-# the related Ollama helper tests have been removed accordingly.
+# The old FinBERT-only path was replaced by the local Plutus sentiment model.
+# These tests keep the rest of the bot isolated from the live Ollama runtime.
 
 
 # ===================================================================
@@ -526,9 +554,9 @@ class TestGetMarketDataVolatileFlow:
         sentiment_fetch = AsyncMock(return_value=(
             "headline text",
             [{"headline": "headline"}],
-            "FinBERT sentiment",
-            "LLM sentiment placeholder",
-            {"score": 1, "llm_bias": "NEUTRAL"},
+            "Plutus sentiment",
+            "Plutus detail",
+            {"score": 1, "llm_bias": "NEUTRAL", "provider": "PLUTUS"},
         ))
         monkeypatch.setattr(trading_engine, "_fetch_sentiment_market_data", sentiment_fetch)
 
@@ -540,10 +568,119 @@ class TestGetMarketDataVolatileFlow:
         assert result[2]["market_regime"] == "VOLATILE"
         assert result[3] == "headline text"
         assert result[4] == [{"headline": "headline"}]
-        assert result[5] == "FinBERT sentiment"
-        assert result[6] == "LLM sentiment placeholder"
+        assert result[5] == "Plutus sentiment"
+        assert result[6] == "Plutus detail"
         assert result[7]["llm_bias"] == "NEUTRAL"
         sentiment_fetch.assert_awaited_once()
+
+
+class TestFetchSentimentMarketData:
+    @pytest.mark.asyncio
+    async def test_maps_logical_oil_symbol_to_finnhub_company_ticker(self, monkeypatch):
+        monkeypatch.setattr(config_manager, "TARGET_SYMBOL", "OIL")
+        monkeypatch.setattr(config_manager, "FINNHUB_KEY", "test-finnhub")
+        monkeypatch.setattr(
+            trading_engine,
+            "get_oil_market_session_snapshot",
+            lambda reference_time=None: {
+                "selected_market": "WTI",
+                "preferred_market": "WTI",
+                "active_markets": ["WTI"],
+            },
+        )
+
+        requested_urls = []
+
+        class DummyResponse:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return [{
+                    "headline": "OPEC+ signals tighter output discipline",
+                    "summary": "Supply tone remains firm.",
+                    "datetime": 1776418200,
+                }]
+
+        def fake_get(url, timeout=10):
+            requested_urls.append(url)
+            return DummyResponse()
+
+        sentiment = AsyncMock(return_value=("Plutus sentiment", "Plutus detail"))
+        parsed_snapshot = {"score": 1, "bias": "BULLISH"}
+        monkeypatch.setattr(trading_engine.requests, "get", fake_get)
+        monkeypatch.setattr(trading_engine, "analyze_news_sentiment_async", sentiment)
+        monkeypatch.setattr(trading_engine, "parse_sentiment_score", MagicMock(return_value=parsed_snapshot))
+        monkeypatch.setattr(trading_engine, "send_telegram_error", AsyncMock())
+
+        news_txt, news_raw, news_sentiment, news_llm_sentiment, snapshot = await trading_engine._fetch_sentiment_market_data(MagicMock())
+
+        assert requested_urls
+        assert all("symbol=OIL" not in url for url in requested_urls)
+        assert "symbol=USO" in requested_urls[0]
+        assert news_raw[0]["headline"] == "OPEC+ signals tighter output discipline"
+        assert "OPEC+ signals tighter output discipline" in news_txt
+        assert news_sentiment == "Plutus sentiment"
+        assert news_llm_sentiment == "Plutus detail"
+        assert snapshot == parsed_snapshot
+        sentiment.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_retries_alternate_finnhub_ticker_when_first_company_batch_is_empty(self, monkeypatch):
+        monkeypatch.setattr(config_manager, "TARGET_SYMBOL", "OIL")
+        monkeypatch.setattr(config_manager, "FINNHUB_KEY", "test-finnhub")
+        monkeypatch.setattr(
+            trading_engine,
+            "get_oil_market_session_snapshot",
+            lambda reference_time=None: {
+                "selected_market": "WTI",
+                "preferred_market": "WTI",
+                "active_markets": ["WTI", "BRENT"],
+            },
+        )
+
+        requested_urls = []
+
+        class DummyResponse:
+            def __init__(self, payload):
+                self._payload = payload
+
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return self._payload
+
+        def fake_get(url, timeout=10):
+            requested_urls.append(url)
+            if "symbol=USO" in url:
+                return DummyResponse([])
+            if "symbol=BNO" in url:
+                return DummyResponse([{
+                    "headline": "Brent supply disruption lifts crude complex",
+                    "summary": "North Sea outage tightens prompt market.",
+                    "datetime": 1776419200,
+                }])
+            raise AssertionError(f"Unexpected Finnhub URL: {url}")
+
+        sentiment = AsyncMock(return_value=("Plutus sentiment", "Plutus detail"))
+        parsed_snapshot = {"score": 2, "bias": "BULLISH"}
+        monkeypatch.setattr(trading_engine.requests, "get", fake_get)
+        monkeypatch.setattr(trading_engine, "analyze_news_sentiment_async", sentiment)
+        monkeypatch.setattr(trading_engine, "parse_sentiment_score", MagicMock(return_value=parsed_snapshot))
+        monkeypatch.setattr(trading_engine, "send_telegram_error", AsyncMock())
+
+        news_txt, news_raw, news_sentiment, news_llm_sentiment, snapshot = await trading_engine._fetch_sentiment_market_data(MagicMock())
+
+        assert len(requested_urls) == 2
+        assert "symbol=USO" in requested_urls[0]
+        assert "symbol=BNO" in requested_urls[1]
+        assert news_raw[0]["headline"] == "Brent supply disruption lifts crude complex"
+        assert "Brent supply disruption lifts crude complex" in news_txt
+        assert news_sentiment == "Plutus sentiment"
+        assert news_llm_sentiment == "Plutus detail"
+        assert snapshot == parsed_snapshot
+        sentiment.assert_awaited_once()
 
 
 class TestRouteTradeDecision:
@@ -774,19 +911,27 @@ class TestCompactTechnicalSummary:
 
 class TestCompactSentimentSummary:
     def test_with_snapshot(self):
-        snap = {"score": 2, "bias": "BULLISH", "finbert_bias": "POSITIVE",
-                "llm_bias": "BULLISH", "llm_confidence": 80}
+        snap = {
+            "score": 2,
+            "bias": "BULLISH",
+            "provider": "PLUTUS",
+            "provider_bias": "BULLISH",
+            "provider_confidence": 80,
+            "llm_bias": "BULLISH",
+            "llm_confidence": 80,
+        }
         result = decision_maker.compact_sentiment_summary("", "", sentiment_snapshot=snap)
         assert "BULLISH" in result
-        assert "POSITIVE" in result
+        assert "PLUTUS" in result
+        assert "80%" in result
 
     def test_without_snapshot(self):
         result = decision_maker.compact_sentiment_summary(
-            "Bias: Positive",
-            "Overall Sentiment: Bullish\nConfidence: 75",
+            "Plutus Sentiment: Bias: Bullish | Confidence: 75% | Bullish: 75% | Bearish: 15% | Neutral: 10%",
+            "Provider: PLUTUS\nOverall Sentiment: Bullish\nConfidence: 75",
         )
-        assert "Positive" in result
-        assert "FinBERT" in result
+        assert "Bullish" in result
+        assert "PLUTUS" in result
 
 
 # ===================================================================

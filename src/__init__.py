@@ -8,7 +8,7 @@ Each module has a single responsibility:
 - config_manager:      Configuration, ledger I/O, constants, thread locks.
 - logger:              Logging setup, trade report I/O, daily history retrieval.
 - technical_analysis:  Indicator calculations via pandas_ta (RSI, MACD, ADX, VWAP, etc.).
-- sentiment_analyzer:  FinBERT pipeline, local-news LLM analysis, sentiment score parsing.
+- sentiment_analyzer:  Plutus news sentiment stage, oil-news batch prompting, sentiment score parsing.
 - decision_maker:      Core trading rules — lot management, signal scorecard, entry filters.
 - llm_prompter:        LLM prompt building, AI response JSON extraction / sanitisation.
 - mt5_broker:          MetaTrader5 adapter — request compatibility, symbol mapping, data transport.

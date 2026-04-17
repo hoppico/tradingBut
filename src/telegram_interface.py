@@ -11,7 +11,7 @@ Responsibilities
 * Expose watchdog controls (`/wdfreq`) for the fast risk loop.
 
 Dependencies: ``config_manager``, ``utilities``, ``logger``,
-              ``sentiment_analyzer`` (for ``initialize_finbert``).
+              ``sentiment_analyzer`` (for ``initialize_sentiment_model``).
 Uses **lazy imports** for ``mt5_trader`` functions inside
 ``cmd_status`` to avoid a circular dependency.
 """
@@ -476,15 +476,15 @@ async def cmd_test(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def post_init(application: Application):
     """Called once after the Telegram Application is built.
 
-    Starts FinBERT initialisation, the main trading loop, and the fast
+    Starts sentiment-model warmup, the main trading loop, and the fast
     watchdog risk loop as
     background tasks.
     """
-    from src.sentiment_analyzer import initialize_finbert
+    from src.sentiment_analyzer import initialize_sentiment_model
     from src.llm_prompter import warmup_llm_model
     from src.trading_engine import trading_loop, watchdog_loop
 
-    asyncio.create_task(asyncio.to_thread(initialize_finbert))
+    asyncio.create_task(asyncio.to_thread(initialize_sentiment_model))
     asyncio.create_task(warmup_llm_model())
     asyncio.create_task(watchdog_loop(application))
     # Periodic sanity-check runner: run tests every 30 minutes and report

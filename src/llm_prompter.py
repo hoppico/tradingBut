@@ -831,8 +831,8 @@ If buy_ready is true, the deterministic engine already approves a BUY. If sell_r
 {lot_snapshot_json}
 
 === SENTIMENT DATA ===
-FinBERT: {news_sentiment}
-LLM Analysis: {news_llm_sentiment}
+Plutus Summary: {news_sentiment}
+Plutus Detail: {news_llm_sentiment}
 
 === PRE-CALCULATED SENTIMENT SNAPSHOT (AUTHORITATIVE) ===
 {sentiment_snapshot_json}
