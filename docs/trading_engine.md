@@ -106,6 +106,13 @@ Testing tips
   the repository; run the full test suite after such cleanup to confirm no
   regressions.
 
+- Status message formatting: tradebot-0048 compacts Telegram status updates
+  delivered by the trading engine. The `📣 Actions` block no longer uses
+  preformatted `<pre>` monospace blocks; instead each action is reduced to a
+  single short line. `📍 Lot Eval` entries are now compact one-line summaries
+  per lot (id, side, qty, concise P&L) to keep messages readable when many
+  lots are present.
+
 Resiliency note
 - **Minute-bar fallback:** `_fetch_technical_market_data` caches the last-successful
   1-minute DataFrame and its computed `rule_inputs`/`tech` summary. When the broker

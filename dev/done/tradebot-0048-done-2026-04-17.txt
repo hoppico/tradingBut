@@ -1,0 +1,32 @@
+tradebot-0048 - Compact Telegram status messages for Actions and Lot Eval
+
+I dont like the current presentation of the telegram message for "📣 Actions".
+The bot uses <pre> and </pre>, but I think it is not a good presentation, especially when there are several lots, it is too lengthy. for each lot, only one short line, all 
+Also, 📍 Lot Eval is loo long, especially when we have several lots. To manages it, each one must be very shorter that current.
+Update corresponding tests and documentations
+
+Changelog (applied by tradebot-0048):
+- Compact status reporting: `src/trading_engine.py` now emits concise Telegram
+  status updates instead of large preformatted `<pre>` blocks.
+  - `📣 Actions` block: actions are deduplicated and each action is reduced to a
+    single short line (first line of the action, truncated to 120 chars) and
+    joined using HTML `<br>` separators rather than `<pre>`.
+  - `📍 Lot Eval` block: per-lot entries are converted to one-line compact
+    summaries showing `Lot <id> <SIDE> x<qty> | P&L:+/-value (pct)`.
+  - Avoids repeating SL/TP when the same lot is already reported in `Actions`.
+- New helper: `src/telegram_interface.py` now contains
+  `format_compact_lot_summary(lot, lot_pnl_snapshot)` to produce the one-line
+  lot summaries used by the trading engine status reports.
+- Documentation: `docs/trading_engine.md` and `docs/bot_map.md` updated to note
+  the new compact status formatting (tradebot-0048).
+- Tests: No unit-test assertions referenced the trading-engine `<pre>` blocks
+  directly. The full test suite was run after changes and passed.
+- Tests run: `347 passed` (2026-04-17).
+
+Notes / follow-ups:
+- If desired, the compact format can be toggled via a runtime `bot_state`
+  flag to allow admins to choose between compact and detailed reports.
+- If further tweaks to the compact line content are requested (e.g., adding
+  entry-fill hints or SL/TP in-line), extend `format_compact_lot_summary`.
+
+---

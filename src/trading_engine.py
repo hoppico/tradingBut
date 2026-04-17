@@ -103,6 +103,7 @@ from src.mt5_trader import (
 from src.telegram_interface import (
     send_telegram_error,
     format_lot_action_message,
+    format_compact_lot_summary,
     format_reasoning_message,
     send_scalp_execution_alert,
     MY_ID,
@@ -2138,27 +2139,49 @@ async def trading_loop(app):
 
                     pos_count = len(ledger)
 
-                    # Deduplicate and present action logs compactly
+                    # Deduplicate and present action logs compactly (short one-line entries)
                     unique_actions = list(dict.fromkeys(action_logs)) if action_logs else []
                     actions_block = ""
                     if unique_actions:
-                        # Prefix bullets and present as a monospace block for readability
-                        actions_text = "\n".join(f"• {a}" for a in unique_actions)
-                        safe_actions_block = escape_telegram_html(actions_text)
-                        actions_block = f"📣 <b>Actions</b>:\n<pre>{safe_actions_block}</pre>\n\n"
+                        # Keep only the first line of each action and truncate for brevity.
+                        safe_actions_lines = []
+                        for a in unique_actions:
+                            one_line = str(a).splitlines()[0].strip()
+                            if len(one_line) > 120:
+                                one_line = one_line[:117] + "..."
+                            safe_actions_lines.append(escape_telegram_html(f"• {one_line}"))
+                        actions_block = f"📣 <b>Actions</b>:\n" + "\n".join(safe_actions_lines) + "\n\n"
 
                     # Suppress repeated SL/TP in lot-eval when the same lot appears in actions
+                    # and convert each lot evaluation to a compact single-line summary.
                     deduped_lot_lines = []
-                    for line in (lot_status_lines or []):
+                    for idx, line in enumerate((lot_status_lines or [])):
+                        # Use the compact lot summary for status reports so multiple
+                        # lots remain readable in the Telegram update.
+                        lot = ledger[idx] if idx < len(ledger) else None
+                        if lot:
+                            # The lot_pnl_snapshot used originally was assembled in the
+                            # loop above; attempt to reuse that snapshot by recomputing
+                            # a minimal snapshot here via get_unrealized_pnl_snapshot
+                            try:
+                                lot_pnl_snapshot = get_unrealized_pnl_snapshot(
+                                    lot,
+                                    latest_summary_price,
+                                    broker_position_snapshot,
+                                )
+                                short_line = format_compact_lot_summary(lot, lot_pnl_snapshot)
+                            except Exception:
+                                short_line = str(line).splitlines()[0]
+                        else:
+                            short_line = str(line).splitlines()[0]
+                        # If the lot id appears in actions, don't duplicate SL/TP details
                         m = re.search(r"Lot\s+([^\s]+)", line)
-                        if m:
-                            lot_id = m.group(1)
-                            if any(str(lot_id) in a for a in unique_actions):
-                                # Remove SL/TP segment for brevity when already reported
-                                line = re.sub(r"\s*\|\s*SL:\s*\$[0-9.,-]+\s*\|\s*TP:\s*\$[0-9.,-]+", "", line)
-                        deduped_lot_lines.append(line)
+                        if m and any(str(m.group(1)) in a for a in unique_actions):
+                            # already reported via Actions; keep the compact line only
+                            pass
+                        deduped_lot_lines.append(short_line)
 
-                    safe_deduped_lot_status = escape_telegram_html("\n".join(deduped_lot_lines) if deduped_lot_lines else "No open lots evaluated.")
+                    safe_deduped_lot_status = "\n".join(escape_telegram_html(l) for l in deduped_lot_lines) if deduped_lot_lines else "No open lots evaluated."
 
                     # Build compact Telegram HTML message with monospace blocks for lists
                     msg = (
@@ -2166,7 +2189,7 @@ async def trading_loop(app):
                         f"💰 <b>Equity:</b> {safe_equity} | <b>Pos:</b> {pos_count}/{bot_state['max_positions']}\n"
                         f"📌 <b>Open Orders:</b> {safe_open_orders}\n\n"
                         f"{actions_block}"
-                        f"📍 <b>Lot Eval</b>:\n<pre>{safe_deduped_lot_status}</pre>\n\n"
+                        f"📍 <b>Lot Eval</b>:\n{safe_deduped_lot_status}\n\n"
                         f"🧠 <b>Math:</b> {safe_tech}\n"
                         f"📰 <b>Sentiment:</b> {safe_sentiment}\n\n"
                         f"{reasoning_block}"

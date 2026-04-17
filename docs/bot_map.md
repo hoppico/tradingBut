@@ -53,6 +53,9 @@ Core orchestration
   cost-basis alignment.
 
 - `telegram_interface.py`: Telegram handlers, reporting, and error notices.
+  - Status reporting: trading-engine status updates now use compact per-lot
+    summaries and concise action lines instead of large preformatted blocks
+    (tradebot-0048).
 
 Decision & execution flow (high level)
 1. `trading_engine` fetches 1-minute+HTF technicals and recent headlines.

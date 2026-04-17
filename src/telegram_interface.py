@@ -146,6 +146,24 @@ def format_lot_action_message(lot, action_label, pnl_value, pnl_pct,
     return line
 
 
+def format_compact_lot_summary(lot, lot_pnl_snapshot):
+    """Return a compact single-line summary for a lot used in status reports.
+
+    Designed to be short and readable when multiple lots are present. Shows
+    only the lot id, side, quantity, and a concise P&L value/percentage.
+    """
+    lot_id = str(lot.get('id', 'unknown'))
+    side = str(lot.get('side', 'BUY')).upper()
+    qty = int(coerce_float(lot.get('qty', 1), 1))
+    pnl_value = lot_pnl_snapshot.get('pnl_value') if isinstance(lot_pnl_snapshot, dict) else None
+    pnl_pct = lot_pnl_snapshot.get('pnl_pct') if isinstance(lot_pnl_snapshot, dict) else None
+    if pnl_value is None or pnl_pct is None:
+        pnl_str = "P&L: N/A"
+    else:
+        pnl_str = f"P&L:{pnl_value:+.2f} ({pnl_pct:+.1f}%)"
+    return f"Lot {lot_id} {side} x{qty} | {pnl_str}"
+
+
 def format_reasoning_message(reason, detailed_reasoning=None):
     """Format short and expanded AI reasoning for Telegram HTML messages."""
     short_reason = str(reason or '').strip() or 'No explanation provided.'
