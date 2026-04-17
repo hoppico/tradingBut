@@ -1,3 +1,0 @@
-Investigate in the internet for metatrader5 python package that the bot is using. Make sure the codes to close an order is correctly in place, and used. Correct if necessary
-Update the unit tests if necessary. Also make sure for sell order, the TP is set less than the close_price, so that the order will be closed definitely in profit.
-Update the documentations if necessary

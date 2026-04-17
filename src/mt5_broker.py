@@ -9,6 +9,28 @@ The bot continues to use ``TARGET_SYMBOL`` for strategy, reporting, and
 sentiment work. Actual broker calls are routed to ``BROKER_SYMBOL`` so MT5
 deployments can use broker-specific tickers such as ``USOIL`` or ``XTIUSD``
 without changing the rest of the bot.
+
+Closing positions
+~~~~~~~~~~~~~~~~~
+This adapter implements position closes by submitting a market "deal" to
+the MetaTrader5 terminal. The compatibility layer accepts a ``position_id``
+attribute on ``MarketOrderRequest`` and maps it into the MT5 request
+dictionary as the ``position`` field when calling ``mt5.order_send`` with an
+action of ``TRADE_ACTION_DEAL``. Using an explicit broker ticket keeps
+hedging-mode closes position-specific and avoids accidentally closing the
+wrong aggregated symbol exposure.
+
+Protective legs and SELL TP semantics
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Protective stop/take-profit logic enforces broker-side stop/limit thresholds
+that are valid against the live book. In particular, when building or
+normalising protective exits for a SELL lot the adapter guarantees the take
+profit (TP) is placed strictly below the market/reference price (by at least
+the configured minimum gap) so a TP leg for a SELL position represents a
+realizable profit target (TP < close/reference price). The helper
+``prepare_broker_protective_prices`` and the decision-layer normalisation
+helpers implement this behaviour.
+
 """
 
 import json

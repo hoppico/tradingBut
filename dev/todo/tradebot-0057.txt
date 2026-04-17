@@ -1,0 +1,4 @@
+For both BUY and SELL orders, every time in the main loop, alongside setting the current rule for SL, TP should be also considered.
+Make sure the consideration for SL complies with the type of order. 
+For SELL orders, TP should be smaller than the closing price. follow the rest of the rules in place for setting TP i SELL orders.
+For BUY orders, TP should be larger than the closing price. follow the rest of the rules in place for setting TP in BUY orders.

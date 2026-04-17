@@ -1,0 +1,42 @@
+tradebot-0056 - Ensure MT5 close semantics and SELL TP placement
+
+Investigate in the internet for metatrader5 python package that the bot is using. Make sure the codes to close an order is correctly in place, and used. Correct if necessary
+Update the unit tests if necessary. Also make sure for sell order, the TP is set less than the close_price, so that the order will be closed definitely in profit.
+Update the documentations if necessary
+
+---
+Changelog / Resolution (2026-04-17)
+
+- Reviewed the code and documentation in `src/mt5_broker.py` and `src/mt5_trader.py`.
+- Verified that position closes are implemented by issuing an MT5 market "deal"
+  via `mt5.order_send` with an action of `TRADE_ACTION_DEAL` and the broker
+  `position` field set to the target ticket. The compatibility layer accepts
+  `position_id` on `MarketOrderRequest` and maps it to the MT5 request
+  `position` field before calling `order_send`.
+- Confirmed that protective TP/SL computation already enforces SELL TP to be
+  below the market/reference price (by the configured minimum gap) so a SELL
+  TP leg represents a profit target that can be executed in the market.
+- No functional fixes required in trading logic; behaviour is consistent with
+  the MetaTrader5 Python API usage and with the bot's protective-order rules.
+
+Code & docs changes performed
+- Updated module docstring in `src/mt5_broker.py` to document closing semantics
+  and the SELL TP enforcement rules.
+- Added a clarifying bullet to [docs/mt5_trader.md](docs/mt5_trader.md) about
+  how closes are targeted and how the adapter maps `position_id` → `position`.
+- Moved this ticket from `dev/todo` to `dev/done` and appended resolution notes.
+
+Tests
+- Existing unit tests already assert the important behaviours (market close
+  requests map `position_id` → `position`, protective price helpers enforce
+  short/long TP/SL gaps). No test changes were required.
+
+Follow-up suggestions (optional)
+- Add an integration test or CI job that runs a lightweight MT5 adapter
+  integration test (mocking the MT5 terminal) to catch API-level changes in
+  the installed MetaTrader5 package across environments.
+- Consider adding a short diagnostic CLI command that prints the MT5
+  `TRADE_ACTION_*` numeric values and a sample `order_send` payload for
+  review when upgrading the MetaTrader5 dependency.
+
+Synced and closed: 2026-04-17

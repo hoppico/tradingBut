@@ -44,6 +44,14 @@ Key functions
   group before a discretionary/manual close.
 - **safe_submit_order** (async): Submit order with robust error handling & resync.
 
+- **Closing positions**: Close requests target the exact MT5 position ticket
+  when available by passing a `position_id` on the compatibility
+  `MarketOrderRequest`. The underlying adapter maps this to the MT5
+  `position` field and issues a `TRADE_ACTION_DEAL` via `order_send` so a
+  single-position close is applied to the intended ticket (important in
+  hedging accounts).
+
+
 Important notes
 - Uses module-level `trading_client` and `data_client` imported from
   `src.mt5_broker`.
