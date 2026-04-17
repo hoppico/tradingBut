@@ -75,8 +75,8 @@ Important notes
   `build_cycle_decision_context` resolves short-entry availability once per
   cycle and stores `short_entries_available`, `short_entries_status_reason`,
   and related fields inside `entry_rule_snapshot`. New `SELL` entries are hard
-  blocked when configuration disables shorts or the broker reports the symbol
-  as non-borrowable. `enforce_ai_trade_decision` consumes that same snapshot so
+  blocked when configuration disables shorts or MT5 reports the active oil
+  symbol cannot currently open a new short. `enforce_ai_trade_decision` consumes that same snapshot so
   the prompt, rulebook, and execution path stay aligned.
 - Public functions are designed to be called from the trading loop; many
   helpers expect ledger objects to conform to the internal lot shape.
@@ -135,10 +135,10 @@ Feature flags and symmetric SELL handling
 -----------------------------------------
 - `ENABLE_SHORTS_ON_STRONG_SELL` (default False): when enabled, the
   enforcement layer may force a fresh `SELL` entry when the SIGNAL SCORECARD
-  is `STRONG SELL`, but only after the cycle snapshot confirms the asset is
-  borrowable for new shorts. Note: by default the bot is long-only and
-  short entries are disabled in the runtime configuration unless explicitly
-  enabled in `config.json`.
+  is `STRONG SELL`, but only after the cycle snapshot confirms MT5 can open a
+  new short on the active oil symbol. Note: the runtime configuration now
+  defaults to bidirectional trading; set `enable_shorts` to `false` in
+  `config.json` if you want long-only behavior.
 
 - `ALLOW_STRONG_BUY_OVERRIDE_HARD_BLOCKS` (default False): when enabled,
   a `STRONG BUY` scorecard can optionally override deterministic buy hard

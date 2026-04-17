@@ -1,8 +1,0 @@
-In Mt5, opening short positions are available. So, you need to apply these changes:
-- Investigate online and see how we can open short positions
-- While keeping the ability to open long positions, update main LLM prompts to allow opening short. I need both.
-- Update the main LLM prompt professionally, while keeping the strategies I had
-- In the configs, search and update the flags to also allow opening short positions.
-- In decision maker, update the rules, to allow also opening short positions.
-- Update unit tests and allow also opening short positions.
-- Update all documentations in this regards.

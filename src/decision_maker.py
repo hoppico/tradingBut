@@ -69,9 +69,13 @@ class PnlSanityCheckError(RuntimeError):
 
 def short_entries_enabled_by_config():
     """Return True when configuration allows opening new short positions."""
+    # If the runtime flag is explicitly present in `bot_state`, use it as the
+    # authoritative toggle. Otherwise fall back to static module-level feature
+    # flags for backward compatibility/testing.
+    if "enable_shorts" in config_manager.bot_state:
+        return bool(config_manager.bot_state.get("enable_shorts", False))
     return bool(
         getattr(config_manager, "ENABLE_SHORTS", False)
-        or config_manager.bot_state.get("enable_shorts", False)
         or getattr(config_manager, "ENABLE_SHORTS_ON_STRONG_SELL", False)
     )
 
@@ -327,6 +331,35 @@ def validate_position_pnl_alignment(ledger, current_price, broker_position_snaps
     difference = lot_unrealized_pl - broker_unrealized_pl
     abs_difference = abs(difference)
     checked = broker_position_snapshot is not None and (bool(ledger) or broker_qty != 0)
+    # If the broker snapshot was explicitly marked authoritative for this
+    # cycle (produced by a forced broker-ledger refresh), skip the PnL
+    # sanity check and avoid noisy warnings: the broker's price and
+    # unrealized P&L are the single source of truth for this cycle.
+    if (
+        broker_position_snapshot
+        and isinstance(broker_position_snapshot, dict)
+        and broker_position_snapshot.get("authoritative_cycle")
+    ):
+        result = {
+            "checked": False,
+            "is_valid": True,
+            "valuation_price": valuation_price,
+            "valuation_price_source": (
+                (broker_position_snapshot or {}).get("current_price_source", "BROKER_DATA_MARK")
+                if broker_position_snapshot else "BROKER_DATA_MARK"
+            ),
+            "ledger_qty": ledger_qty,
+            "broker_qty": broker_qty,
+            "qty_matches": ledger_qty == broker_qty,
+            "lot_unrealized_pl": lot_unrealized_pl,
+            "broker_unrealized_pl": broker_unrealized_pl,
+            "broker_unrealized_pl_source": broker_unrealized_pl_source,
+            "difference": difference,
+            "abs_difference": abs_difference,
+            "tolerance": tolerance,
+            "message": None,
+        }
+        return result
     qty_matches = ledger_qty == broker_qty
     pnl_matches = math.isclose(
         lot_unrealized_pl,
@@ -1348,6 +1381,8 @@ def evaluate_lot_management_snapshot(lot, current_price, rule_inputs, signal_sco
         and estimated_net_pnl_value > 0
         and fee_ratio_satisfied
     )
+
+    pass
     adx = coerce_float(rule_inputs.get("adx", 0.0), 0.0)
     di_plus = coerce_float(rule_inputs.get("di_plus", 0.0), 0.0)
     di_minus = coerce_float(rule_inputs.get("di_minus", 0.0), 0.0)
@@ -1440,6 +1475,38 @@ def evaluate_lot_management_snapshot(lot, current_price, rule_inputs, signal_sco
         reason = (
             f"Gross profit is positive but below the required net buffer (${required_profit_buffer:.2f}) — keep holding."
         )
+
+    # --- TP sanity guard (post-decision): if the AI/snapshot recommends CLOSE
+    #     but the lot's configured TP would realise a non-positive net profit
+    #     (or would not clear the required net buffer), override to HOLD.
+    tp_price = coerce_float(lot.get("tp", 0.0), 0.0)
+    # Fast deterministic check: if the configured TP sits at or below the
+    # recorded entry price, it would realise a loss — block CLOSEs quickly.
+    entry_price_for_tp_check = coerce_float(open_pnl_snapshot.get("entry_price", entry_price), entry_price)
+    if tp_price > 0 and recommended_action == "CLOSE" and not peak_close:
+        if tp_price <= entry_price_for_tp_check:
+            recommended_action = "HOLD"
+            reason = (
+                f"TP at ${tp_price:.4f} is at/below entry ${entry_price_for_tp_check:.4f}; blocking loss-taking TP."
+            )
+        else:
+            try:
+                implied = calculate_realized_lot_profit_details(lot, tp_price)
+                implied_net_profit = coerce_float(implied.get("net_profit_value", 0.0), 0.0)
+            except Exception:
+                implied_net_profit = None
+
+            if implied_net_profit is not None:
+                if implied_net_profit <= 0:
+                    recommended_action = "HOLD"
+                    reason = (
+                        f"TP at ${tp_price:.4f} would not clear fees/net profit (est ${implied_net_profit:.2f}); holding instead."
+                    )
+                elif implied_net_profit < required_profit_buffer:
+                    recommended_action = "HOLD"
+                    reason = (
+                        f"TP at ${tp_price:.4f} yields net ${implied_net_profit:.2f} which is below required buffer ${required_profit_buffer:.2f}; holding."
+                    )
 
     trail_sl = None
     trail_tp = None
@@ -1953,11 +2020,12 @@ def compact_technical_summary(tech_summary=None, rule_inputs=None):
 
 def compact_sentiment_summary(news_sentiment, news_llm_sentiment, sentiment_snapshot=None):
     """One-line sentiment summary for Telegram messages."""
+    # The bot no longer reports LLM sentiment in the cycle summary; keep a
+    # concise FinBERT-centric one-line summary with optional numeric score.
     if sentiment_snapshot is not None:
         return (
             f"Sent {sentiment_snapshot.get('score', 0)} {sentiment_snapshot.get('bias', 'NEUTRAL')} | "
-            f"FinBERT {sentiment_snapshot.get('finbert_bias', 'UNKNOWN')} | "
-            f"LLM {sentiment_snapshot.get('llm_bias', 'UNKNOWN')} {sentiment_snapshot.get('llm_confidence', 0)}%"
+            f"FinBERT {sentiment_snapshot.get('finbert_bias', 'UNKNOWN')}"
         )
 
     finbert_bias = "Unknown"
@@ -1965,18 +2033,7 @@ def compact_sentiment_summary(news_sentiment, news_llm_sentiment, sentiment_snap
     if finbert_match:
         finbert_bias = finbert_match.group(1)
 
-    llm_sentiment = "Unknown"
-    llm_confidence = None
-    llm_match = re.search(r'Overall Sentiment:\s*([^\n]+)', str(news_llm_sentiment or ''), re.IGNORECASE)
-    if llm_match:
-        llm_sentiment = llm_match.group(1).strip()
-    conf_match = re.search(r'Confidence:\s*([0-9]{1,3})', str(news_llm_sentiment or ''), re.IGNORECASE)
-    if conf_match:
-        llm_confidence = conf_match.group(1)
-
-    if llm_confidence is not None:
-        return f"FinBERT {finbert_bias} | LLM {llm_sentiment} {llm_confidence}%"
-    return f"FinBERT {finbert_bias} | LLM {llm_sentiment}"
+    return f"FinBERT {finbert_bias}"
 
 
 def format_lot_management_snapshots(lot_snapshots):

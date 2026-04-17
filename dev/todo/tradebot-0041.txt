@@ -1,0 +1,5 @@
+Take a look to the LLM prompt, as well as the indicators. the bot is allowed to open short and long, as well as hold, and close orders. We have some micro decisions for keeping and closing the orders in profit zones. Take them all into consideration. Besides, review the rules for trading and the indicators the bot uses for decision making, both in the main loop and the watchdog. 
+1- Make sure the rules and the indicators are not contradicting each other. The bot must trade if the situation is analyzed well with current measures.
+2- Remember the bot have to trade to make profit. Re-write or add rules to guarantee profitability of orders. 
+3- Make sure the unit tests are according to the rules. review and correct them in this regards.
+4- Update all documentations based on the changes.

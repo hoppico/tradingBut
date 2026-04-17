@@ -58,8 +58,9 @@ Important notes
 - `OLLAMA_MODEL` is the canonical local-model setting; `LLM_MODEL=local` is
   retained only as a backwards-compatible alias.
 - The AI decision schema accepts `SELL` as a valid `new_trade_decision`.
-  The base prompt is now side-aware for both long and short lots, but it ties
-  fresh SELL recommendations to the authoritative `sell_hard_blocked` and
+  The base prompt is now side-aware for MT5 oil trading and keeps the same
+  scorecard/lot-management strategy for both long and short lots. Fresh SELL
+  recommendations are tied to the authoritative `sell_hard_blocked` and
   `short_entries_available` fields from the cycle snapshot. Parsed SELL
   recommendations are still downgraded to `HOLD` when shorting is disabled by
   configuration before enforcement runs.

@@ -23,6 +23,7 @@ import copy
 import weakref
 import requests
 import pandas as pd
+import re
 from datetime import datetime, timedelta, timezone
 
 from src.mt5_broker import (
@@ -296,6 +297,11 @@ async def _refresh_shared_broker_state(symbol, current_price, force_broker_ledge
         else:
             refreshed_ledger = build_minimal_ledger_from_position(position, current_price)
         broker_position_snapshot = get_positions_pnl_snapshot(target_positions, current_price)
+        # Mark this snapshot as authoritative for the current cycle so callers
+        # (e.g. PnL sanity checks) can skip noisy warnings — the broker is
+        # the single source of truth when `force_broker_ledger=True`.
+        if isinstance(broker_position_snapshot, dict):
+            broker_position_snapshot["authoritative_cycle"] = True
 
         refreshed_ledger = _clone_ledger(refreshed_ledger or [])
         async with runtime_state["ledger_lock"]:
@@ -2126,13 +2132,36 @@ async def trading_loop(app):
                     )
 
                     pos_count = len(ledger)
+
+                    # Deduplicate and present action logs compactly
+                    unique_actions = list(dict.fromkeys(action_logs)) if action_logs else []
+                    actions_block = ""
+                    if unique_actions:
+                        # Prefix bullets and present as a monospace block for readability
+                        actions_text = "\n".join(f"• {a}" for a in unique_actions)
+                        safe_actions_block = escape_telegram_html(actions_text)
+                        actions_block = f"📣 <b>Actions</b>:\n<pre>{safe_actions_block}</pre>\n\n"
+
+                    # Suppress repeated SL/TP in lot-eval when the same lot appears in actions
+                    deduped_lot_lines = []
+                    for line in (lot_status_lines or []):
+                        m = re.search(r"Lot\s+([^\s]+)", line)
+                        if m:
+                            lot_id = m.group(1)
+                            if any(str(lot_id) in a for a in unique_actions):
+                                # Remove SL/TP segment for brevity when already reported
+                                line = re.sub(r"\s*\|\s*SL:\s*\$[0-9.,-]+\s*\|\s*TP:\s*\$[0-9.,-]+", "", line)
+                        deduped_lot_lines.append(line)
+
+                    safe_deduped_lot_status = escape_telegram_html("\n".join(deduped_lot_lines) if deduped_lot_lines else "No open lots evaluated.")
+
+                    # Build compact Telegram HTML message with monospace blocks for lists
                     msg = (
                         f"📊 <b>Update</b> | Price: ${latest_summary_price:.2f}\n"
-                        f"💰 <b>Equity:</b> {safe_equity} | "
-                        f"<b>Pos:</b> {pos_count}/{bot_state['max_positions']}\n"
-                        f"📌 <b>Open Orders:</b> {safe_open_orders}\n"
-                        f"{safe_actions}\n\n"
-                        f"📍 <b>Lot Eval:</b>\n{safe_lot_status}\n\n"
+                        f"💰 <b>Equity:</b> {safe_equity} | <b>Pos:</b> {pos_count}/{bot_state['max_positions']}\n"
+                        f"📌 <b>Open Orders:</b> {safe_open_orders}\n\n"
+                        f"{actions_block}"
+                        f"📍 <b>Lot Eval</b>:\n<pre>{safe_deduped_lot_status}</pre>\n\n"
                         f"🧠 <b>Math:</b> {safe_tech}\n"
                         f"📰 <b>Sentiment:</b> {safe_sentiment}\n\n"
                         f"{reasoning_block}"

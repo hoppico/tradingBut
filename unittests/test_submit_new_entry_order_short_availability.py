@@ -49,7 +49,7 @@ async def test_submit_new_entry_order_submits_short_when_available(monkeypatch):
         "Bearish scorecard.",
         {
             "short_entries_available": True,
-            "short_entries_status_reason": "Broker confirms the symbol is borrowable for new short entries.",
+            "short_entries_status_reason": "MT5 confirms the active oil symbol can open new short positions.",
         },
         submitted_close_count=0,
         max_positions=3,
@@ -77,7 +77,7 @@ async def test_submit_new_entry_order_skips_short_when_unavailable(monkeypatch):
         "Bearish scorecard.",
         {
             "short_entries_available": False,
-            "short_entries_status_reason": "Broker reports the symbol is not borrowable for new short entries.",
+            "short_entries_status_reason": "MT5 reports the active oil symbol is not currently available for new short positions.",
         },
         submitted_close_count=0,
         max_positions=3,
@@ -86,6 +86,6 @@ async def test_submit_new_entry_order_skips_short_when_unavailable(monkeypatch):
     assert result["submitted_short_count"] == 0
     assert result["submission_blocked"] is False
     assert result["action_logs"] == [
-        "⏭ SELL skipped: Broker reports the symbol is not borrowable for new short entries."
+        "⏭ SELL skipped: MT5 reports the active oil symbol is not currently available for new short positions."
     ]
     fake_submit.assert_not_awaited()

@@ -138,7 +138,9 @@ def format_lot_action_message(lot, action_label, pnl_value, pnl_pct,
     if note:
         line += f" | {note}"
     if expectation:
+        # Strip any redundant 'Expectation:' prefixes to avoid duplication
         exp_str = str(expectation).strip()
+        exp_str = re.sub(r'^(Expectation:\s*)+', '', exp_str, flags=re.IGNORECASE).strip()
         if exp_str:
             line += f" | Expectation: {exp_str}"
     return line
@@ -160,8 +162,11 @@ def format_reasoning_message(reason, detailed_reasoning=None):
     ]
     if not sentences:
         return f"📝 <b>Reason:</b> <i>{safe_reason}</i>"
-
-    detailed_block = "\n".join(f"- {sentence}" for sentence in sentences)
+    # Keep Telegram messages compact: show up to 3 detail sentences
+    preview = sentences[:5]
+    if len(sentences) > 5:
+        preview.append("...")
+    detailed_block = "\n".join(f"• {sentence}" for sentence in preview)
     return (
         f"📝 <b>Reason:</b> <i>{safe_reason}</i>\n"
         f"📚 <b>Detail:</b>\n{detailed_block}"

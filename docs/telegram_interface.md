@@ -12,6 +12,11 @@ Key functions
 - **format_reasoning_message**: format short + expanded reasoning for Telegram.
 - **cmd_*** handlers (async): `/help`, `/start`, `/stop`, `/status`, `/setllm`,
   `/setmax`, `/setfreq`, `/setresfreq`, `/wdfreq`, `/verbose`, `/superverbose`, `/kill`.
+ - **Cycle report formatting**: Recent updates make cycle summaries more
+   compact and readable. Action logs are shown as a bulleted monospace
+   block (`<pre>`) and the Lot Eval section is a concise preformatted list.
+   The sentiment line now reports FinBERT-only results (LLM sentiment is no
+   longer included in the quick cycle summary).
  - Admin controls: `/help`, `/status`, `/verbose`, and `/superverbose` are
    presented as a small reply-keyboard to the configured admin (`MY_TELEGRAM_ID`) so
    common operations are accessible via buttons.

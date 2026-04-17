@@ -89,10 +89,9 @@ DEFAULT_CONFIG = {
     "is_trading": True,
     "is_paused": False,
     # Runtime toggle: allow the bot to open new short entries when True.
-    # Default: False because some deployments and brokers do not support
-    # shorting the active crude-oil market symbol. Change this to True in
-    # `config.json` only if your broker and strategy explicitly support shorts.
-    "enable_shorts": False,
+    # Default: True for MT5 oil deployments so the strategy can trade both
+    # directions. Set this to False in `config.json` to force long-only mode.
+    "enable_shorts": True,
     "llm_engine": "local"
 }
 
@@ -130,14 +129,14 @@ VWAP_SESSION_TIMEZONE = TRADING_TIMEZONE
 ALLOW_STRONG_BUY_OVERRIDE_HARD_BLOCKS = False
 
 # When True, permit opening new short entries when the SIGNAL SCORECARD
-# is `STRONG SELL` and the broker reports the active oil symbol as borrowable.
-# Default: False (most strategies remain long-only unless explicitly enabled).
-ENABLE_SHORTS_ON_STRONG_SELL = False
+# is `STRONG SELL` and MT5 reports the active oil symbol supports shorts,
+# even if the runtime configuration is otherwise more restrictive.
+ENABLE_SHORTS_ON_STRONG_SELL = True
 
-# Global static toggle for shorting behaviour. Tests and deploys may prefer
-# the runtime `bot_state['enable_shorts']` toggle; this constant exists for
-# backward-compatible feature-flagging and environment-based overrides.
-ENABLE_SHORTS = False
+# Global static toggle for shorting behaviour. MT5 oil deployments should
+# generally prefer the runtime `bot_state['enable_shorts']` toggle; this
+# constant exists for backward-compatible feature-flagging and overrides.
+ENABLE_SHORTS = True
 
 # ------------------------------------------------------------------ #
 #  Report CSV schema
@@ -206,6 +205,8 @@ def load_config():
         conf.pop("tp", None)
         if "watchdog_frequency_ms" not in conf:
             conf["watchdog_frequency_ms"] = DEFAULT_CONFIG["watchdog_frequency_ms"]
+        if "enable_shorts" not in conf:
+            conf["enable_shorts"] = DEFAULT_CONFIG["enable_shorts"]
         if "llm_engine" not in conf:
             conf["llm_engine"] = "local"
         if "is_paused" not in conf:

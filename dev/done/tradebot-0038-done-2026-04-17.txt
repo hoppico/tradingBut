@@ -1,0 +1,53 @@
+tradebot-0038 - Compact Telegram cycle report and sentiment cleanup
+
+Take a look to the Telegram report the bot generates:
+{
+📊 Update | Price: $93.53
+💰 Equity: $496.33 | Pos: 3/5
+📌 Open Orders: None
+🛡 Broker protection linked Lot broker_53816592 -> SL: $92.95 | TP: $97.02
+🛡 Broker protection linked Lot broker_53816601 -> SL: $92.95 | TP: $97.04
+🛡 Broker protection linked Lot broker_53816709 -> SL: $92.94 | TP: $97.15
+🔄 Risk Adjusted Lot broker_53816592 -> SL: $92.95 | TP: $97.02
+🔄 Risk Adjusted Lot broker_53816601 -> SL: $92.95 | TP: $97.04
+🔄 Risk Adjusted Lot broker_53816709 -> SL: $92.94 | TP: $97.15
+🛡 Broker protection linked Lot broker_53816592 -> SL: $92.95 | TP: $97.02
+🛡 Broker protection linked Lot broker_53816601 -> SL: $92.95 | TP: $97.04
+🛡 Broker protection linked Lot broker_53816709 -> SL: $92.94 | TP: $97.15
+
+📍 Lot Eval:
+Lot broker_53816592 BUY UPDATE | Broker Px: $93.45 | Per-LOT Unrealized P&L: -0.02 (-0.02%) | SL: $92.95 | TP: $97.02 | EntryFill: $95.27 | Expectation: Expectation: Continued consolidation in the loss zone; awaiting a clear reversal signal.
+Lot broker_53816601 BUY UPDATE | Broker Px: $93.45 | Per-LOT Unrealized P&L: -0.02 (-0.02%) | SL: $92.95 | TP: $97.04 | EntryFill: $95.23 | Expectation: Expectation: Continued consolidation in the loss zone; awaiting a clear reversal signal.
+Lot broker_53816709 BUY UPDATE | Broker Px: $93.45 | Per-LOT Unrealized P&L: -0.02 (-0.02%) | SL: $92.94 | TP: $97.15 | EntryFill: $95.09 | Expectation: Expectation: Continued consolidation in the loss zone; awaiting a clear reversal signal.
+
+🧠 Math: RSI 42.65 BEARISH | MACD BULLISH STRENGTHENING | ADX 36.32 slope -1.1371 | ATR $0.0908 | VWAP BELOW | OBV BEARISH
+📰 Sentiment: Sent 0 NEUTRAL | FinBERT NEUTRAL | LLM NEUTRAL 0%
+
+📝 Reason: The overall weighted confluence is bearish, and all open positions are in the loss zone, mandating a cautious HOLD and no new entries. | SELL→HOLD: open loss-zone lots present (broker_53816592, broker_53816601, broker_53816709); do not add fresh shorts while existing entries are underwater.
+📚 Detail:
+- The Signal Scorecard heavily favors SELL (5.50 vs 2.00), supported by bearish indicators like RSI (42.65), EMA cross, and falling OBV, while the price remains below VWAP and SMA 50.
+- Since all three open BUY lots are deep in the LOSS ZONE, and the bearish bias is strong, no new BUY entries are permitted, and the existing positions must be held for now, awaiting a clear reversal or a catastrophic signal.
+- SELL→HOLD: open loss-zone lots present (broker_53816592, broker_53816601, broker_53816709); do not add fresh shorts while existing entries are underwater.
+}
+
+-- Ticket requests / acceptance criteria
+
+1- Remove the repeated section in the beginning, show it in a better way, indeed. You can use Telegram Tags and find a better representation for it.
+2- For the 📍 Lot Eval, it can also be improved to show better. It has repeated information as well, which can be combined with the previous stage.
+3- 📰 Sentiment can also be improved. the bot is no more uses LLM, so the last part can be eliminated
+4- 📚 Detail section is too lengthy, while it can be shown using better presentation by Telegram tags.
+
+5- Use advanced Telegram tags for professional representation (list, quote, code, ...). Find those tags online. Also, write shorter. It is unacceptable too lengthy!
+
+6- Apply changes,
+7- Update documentations
+
+--- Changelog (done)
+- Compacted the cycle Telegram report to reduce repetition and improve readability.
+- Deduplicated action logs and present them as a bulleted monospace `<pre>` block under an "Actions" header.
+- Lot Eval is now presented as a concise preformatted list; when an action for the same lot appears in the Actions block the SL/TP fragment is suppressed to avoid duplication.
+- `format_lot_action_message()` now strips redundant leading "Expectation:" prefixes to avoid double-prefixes in the output.
+- `format_reasoning_message()` now limits expanded details to three sentences and uses bullet markers for clarity.
+- `compact_sentiment_summary()` was changed to report FinBERT-only sentiment (LLM output removed from the quick cycle summary).
+- Updated unit tests to reflect new message formatting and sentiment behaviour.
+- Updated `docs/telegram_interface.md` to document the new reporting format and FinBERT-only sentiment line.

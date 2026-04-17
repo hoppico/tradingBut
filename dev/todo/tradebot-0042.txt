@@ -1,0 +1,1 @@
+When the admin summon status command, it should also inform the admin about the profit or loss the bot made today. You may investigate if you can query the broker to get this info for the today, and report it in the status telegram message.

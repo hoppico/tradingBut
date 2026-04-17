@@ -1156,14 +1156,14 @@ class TestBuildEntryRuleSnapshot:
                 "config_enabled": True,
                 "broker_shortable": False,
                 "available": False,
-                "reason": "Broker reports the symbol is not borrowable for new short entries.",
+                "reason": "MT5 reports the active oil symbol is not currently available for new short positions.",
             },
         )
 
         assert entry_snapshot["weighted_sell_ready"] is True
         assert entry_snapshot["sell_hard_blocked"] is True
         assert entry_snapshot["sell_ready"] is False
-        assert "not borrowable" in " ".join(entry_snapshot["sell_hard_block_reasons"])
+        assert "not currently available" in " ".join(entry_snapshot["sell_hard_block_reasons"])
 
     def test_sell_ready_when_short_entries_are_available(self):
         rule_inputs = {
@@ -1206,7 +1206,7 @@ class TestBuildEntryRuleSnapshot:
                 "config_enabled": True,
                 "broker_shortable": True,
                 "available": True,
-                "reason": "Broker confirms the symbol is borrowable for new short entries.",
+                "reason": "MT5 confirms the active oil symbol can open new short positions.",
             },
         )
 

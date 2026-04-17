@@ -356,6 +356,53 @@ def schedule_super_verbose(timestamp, engine, news_raw, news_sentiment,
     if not config_manager.bot_state.get("superverbose"):
         return None
 
+
+# ------------------------------------------------------------------ #
+#  Convenience logging wrappers
+# ------------------------------------------------------------------ #
+def debug(msg, *args, **kwargs):
+    """Convenience wrapper: module.debug(...) forwards to the internal logger."""
+    try:
+        logger.debug(msg, *args, **kwargs)
+    except Exception:
+        pass
+
+
+def info(msg, *args, **kwargs):
+    """Convenience wrapper: module.info(...) forwards to the internal logger."""
+    try:
+        logger.info(msg, *args, **kwargs)
+    except Exception:
+        pass
+
+
+def warning(msg, *args, **kwargs):
+    try:
+        logger.warning(msg, *args, **kwargs)
+    except Exception:
+        pass
+
+
+def error(msg, *args, **kwargs):
+    try:
+        logger.error(msg, *args, **kwargs)
+    except Exception:
+        pass
+
+
+def exception(msg, *args, **kwargs):
+    try:
+        logger.exception(msg, *args, **kwargs)
+    except Exception:
+        pass
+
+
+def critical(msg, *args, **kwargs):
+    try:
+        logger.critical(msg, *args, **kwargs)
+    except Exception:
+        pass
+
     try:
         from threading import Thread
 

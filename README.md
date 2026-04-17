@@ -10,7 +10,7 @@ Highlights
 ---------
 - Headless or Telegram-driven operation (`bot.py`).
 - Deterministic safety layer in `src/decision_maker.py` to enforce ledger
-  authority and shorting protections.
+  authority and side-aware MT5 entry protections.
 - Hedging-aware MT5 broker sync: the bot can mirror one lot per live MT5
   position ticket for the active oil symbol instead of flattening the broker
   state to the first returned position.
@@ -72,6 +72,8 @@ Configuration
   - `MT5_WTI_SYMBOLS` / `MT5_BRENT_SYMBOLS` (optional env vars) —
     comma-separated candidate symbol lists used when broker naming differs.
   - `enable_shorts` (in `config_manager.bot_state`) — runtime shorting toggle.
+    Default: `true` for bidirectional MT5 oil trading. Set it to `false` to
+    force long-only mode.
   - `watchdog_frequency_ms` — fast risk-loop cadence used for stop-lock and
     emergency close checks (default `500`).
 

@@ -701,7 +701,30 @@ async def get_ai_decision(app, price, tech, news_txt, news_raw,
         "short_entries_status_reason",
         "Short-entry status unavailable.",
     )
-    short_entry_mode = "ENABLED" if entry_rule_snapshot.get("short_entries_available", False) else "BLOCKED"
+    short_entries_config_enabled = bool(
+        entry_rule_snapshot.get(
+            "short_entries_config_enabled",
+            short_entries_enabled_by_config(),
+        )
+    )
+    short_entries_available = bool(entry_rule_snapshot.get("short_entries_available", False))
+    if short_entries_available:
+        short_entry_mode = "ENABLED"
+    elif short_entries_config_enabled:
+        short_entry_mode = "CONFIGURED BUT BLOCKED"
+    else:
+        short_entry_mode = "DISABLED"
+    deployment_mode = "BIDIRECTIONAL" if short_entries_config_enabled else "LONG-ONLY"
+    deployment_guidance = (
+        "This deployment is configured for bidirectional MT5 oil trading. You may recommend new BUY or SELL entries only when the authoritative entry filters below permit them."
+        if short_entries_config_enabled
+        else "This deployment currently disables fresh short SELL entries in configuration. Recommend new BUY or HOLD decisions only, and manage any existing SELL lots with CLOSE, HOLD, or UPDATE."
+    )
+    output_decision_guidance = (
+        'new_trade_decision may be "BUY", "SELL", or "HOLD". Only output "SELL" when short_entries_available=true and sell_hard_blocked=false.'
+        if short_entries_config_enabled
+        else 'new_trade_decision may only be "BUY" or "HOLD" while short entries are disabled by configuration. Treat any blocked SELL setup as HOLD.'
+    )
 
     # Format higher timeframe context
     htf_data = rule_inputs.get("htf") if rule_inputs else None
@@ -752,23 +775,25 @@ async def get_ai_decision(app, price, tech, news_txt, news_raw,
         lot_profit_lines = "\n".join(lot_lines)
 
     TARGET_SYMBOL = config_manager.TARGET_SYMBOL
-    # Base LLM prompt updated for LONG-ONLY deployments: instruct model to
-    # avoid proposing new short entries and not to return 'SELL' for new entries.
-    base_prompt = f"""You are a crude-oil trader focused on the continuous oil market ({TARGET_SYMBOL}) and operating in LONG-ONLY mode. This deployment does NOT allow new short SELL entries. The model MUST NOT output 'SELL' as a `new_trade_decision`. Only output 'BUY' or 'HOLD' for new_trade_decision. Manage existing positions (including any legacy short SELL lots) using 'CLOSE', 'HOLD', or 'UPDATE' but do not suggest new short entries.
+    # Base LLM prompt is side-aware for MT5 oil trading: BUY and SELL entries
+    # are both allowed when the authoritative cycle gate permits them.
+    base_prompt = f"""You are a disciplined crude-oil trader focused on the continuous oil market ({TARGET_SYMBOL}). {deployment_guidance}
 
 OUTPUT FORMAT (MANDATORY): Return STRICTLY one JSON object only — no markdown, no code fences, no additional commentary. All numeric fields must be fully evaluated decimals (no formulas or expressions). When there are open positions, the `manage_open_positions` object MUST include every open lot id exactly once. If there are no open positions, `manage_open_positions` MUST be exactly {{}}.
 
 CRITICAL RULE HIERARCHY:
-1. Hard blocks are absolute: if buy_hard_blocked=true then BUY is forbidden.
+1. Hard blocks are absolute: if buy_hard_blocked=true then BUY is forbidden; if sell_hard_blocked=true then SELL is forbidden.
 2. Use ENTRY FILTER STATUS and SIGNAL SCORECARD together. The deterministic engine has already reconciled contradictions into weighted confluence, reversal flags, and lot snapshots.
 3. If reversal_buy_setup=true or weighted_buy_ready=true and buy_hard_blocked=false, you should only add a new BUY when there are NO open LOSS ZONE lots, except when the SIGNAL SCORECARD is STRONG BUY or when an immediate scalp fast-path BUY is signalled (volatile fast-path / `execution_mode = SCALP_FAST_PATH`).
-4. Sell-oriented signals (reversal_sell_setup, weighted_sell_ready, SCORECARD SELL/STRONG SELL) are advisory only in LONG-ONLY mode: DO NOT output 'SELL'. If the authoritative snapshot indicates a need to reduce exposure, manage BUY lots with 'CLOSE'/'UPDATE' rather than opening new short positions.
-5. Do not invent a direction that conflicts with the authoritative pre-computed fields below.
-6. If a volatile scalp advisory is provided below, you MUST still use the LLM. Treat that scalp advisory as a deterministic setup summary, not as a bypass of the model.
+4. If reversal_sell_setup=true or weighted_sell_ready=true, you may only output SELL when sell_hard_blocked=false, short_entries_available=true, and there are NO open LOSS ZONE lots, except when the SIGNAL SCORECARD is STRONG SELL.
+5. If short_entries_available=false, treat bearish signals as risk-management context for existing lots and directional caution for fresh entries; do not invent a new SELL.
+6. Do not invent a direction that conflicts with the authoritative pre-computed fields below.
+7. If a volatile scalp advisory is provided below, you MUST still use the LLM. Treat that scalp advisory as a deterministic setup summary, not as a bypass of the model.
 
 === MARKET CONTEXT ===
 TIME: {t_now.strftime('%Y-%m-%d %H:%M:%S')} | MARKET: {status} | SYMBOL: {TARGET_SYMBOL}
 PRICE: ${prompt_price if prompt_price else 'N/A'}
+DEPLOYMENT MODE: {deployment_mode}
 CAPACITY: {capacity_warning}
 BOOK DIRECTION: {market_direction}
 SHORT ENTRY STATUS: {short_entry_mode} | {short_entries_status_reason}
@@ -794,13 +819,13 @@ SHORT ENTRY STATUS: {short_entry_mode} | {short_entries_status_reason}
 
 === ENTRY FILTER STATUS ===
 {entry_rule_json}
-    NOTE: buy_hard_blocked / sell_hard_blocked are absolute new-entry vetoes unless the bot configuration explicitly enables a documented override. In LONG-ONLY mode, sell_hard_blocked/short_entries_available are advisory only and should NOT be used to create new SELL entries.
+    NOTE: buy_hard_blocked / sell_hard_blocked are absolute new-entry vetoes unless the bot configuration explicitly enables a documented override.
 weighted_buy_ready / weighted_sell_ready = deterministic weighted majority result.
 reversal_buy_setup / reversal_sell_setup = strong sentiment + 3-of-3 major reversal confirmations.
 buy_warnings / sell_warnings = advisory context, not automatic vetoes, unless they restate a hard block.
-short_entries_available = runtime short toggle plus broker borrowability gate for new SELL entries (ignored for new entries in LONG-ONLY deployments).
-short_entries_status_reason = authoritative explanation of whether a new SELL is currently allowed in a bidirectional deployment.
-If buy_ready is true, the deterministic engine already approves a BUY. In LONG-ONLY mode, treat sell_ready as an advisory reversal signal and DO NOT open new short positions.
+short_entries_available = runtime short toggle plus MT5 account/symbol permission for fresh SELL entries on this cycle.
+short_entries_status_reason = authoritative explanation of whether a new SELL is currently allowed.
+If buy_ready is true, the deterministic engine already approves a BUY. If sell_ready is true, the deterministic engine already approves a SELL only when short_entries_available is true and sell_hard_blocked is false.
 
 === PRE-CALCULATED LOT MANAGEMENT SNAPSHOTS (AUTHORITATIVE) ===
 {lot_snapshot_json}
@@ -830,8 +855,6 @@ ATR-based Take Profit buffer: ${atr_tp:.4f} (3x ATR from entry, 1.5:1 reward-to-
 DECISION RULES
 ========================================
 
-LONG-ONLY MODE (OVERRIDE): THIS DEPLOYMENT IS CONFIGURED FOR LONG-ONLY OPERATION. UNDER NO CIRCUMSTANCES OUTPUT new_trade_decision = 'SELL'. If the SIGNAL SCORECARD indicates SELL or STRONG SELL, set new_trade_decision = 'HOLD' and focus on managing existing BUY lots per the lot management snapshots (CLOSE/UPDATE/HOLD). Treat sell-oriented signals as advisory reversal warnings only.
-
 --- RULE 0: PROFIT-PRIORITY CLOSE ---
 When a lot is in the PROFIT ZONE, prioritize using the 'UPDATE' action to trail the Stop Loss (SL) up to lock in gains, rather than closing prematurely. Only output 'CLOSE' for a profitable lot if the technical momentum is actively breaking down or the scorecard flips against that lot's side.
 
@@ -850,13 +873,14 @@ The SIGNAL SCORECARD and ENTRY FILTER STATUS together are authoritative.
                 → new_trade_decision = "BUY" only when buy_hard_blocked is false and there are NO open LOSS ZONE lots.
 
         Else if reversal_sell_setup is true OR weighted_sell_ready is true:
-                → In LONG-ONLY mode these are advisory only. Do NOT output 'SELL'. Instead, manage BUY lots via CLOSE/UPDATE/HOLD per the authoritative snapshots.
+            → new_trade_decision = "SELL" only when sell_hard_blocked is false, short_entries_available is true, and there are NO open LOSS ZONE lots.
+            → Otherwise new_trade_decision = "HOLD" and manage existing lots per the authoritative snapshots.
 
         Else if SCORECARD says STRONG BUY or BUY:
                 → new_trade_decision = "BUY" when buy_hard_blocked is false, otherwise "HOLD".
 
         Else if SCORECARD says SELL or STRONG SELL:
-                → In LONG-ONLY mode, do NOT output 'SELL'. Prefer new_trade_decision = "HOLD" and follow lot snapshots to CLOSE or manage BUY lots where appropriate.
+            → new_trade_decision = "SELL" when sell_hard_blocked is false and short_entries_available is true, otherwise "HOLD".
 
         Else:
                 → new_trade_decision = "HOLD".
@@ -864,7 +888,7 @@ The SIGNAL SCORECARD and ENTRY FILTER STATUS together are authoritative.
 
 If ANY open lot is in the LOSS ZONE, default new_trade_decision to "HOLD" for additional entries unless the SIGNAL SCORECARD is STRONG BUY or STRONG SELL, or the scalp advisory above is actively signalling an immediate BUY, or a hard block is already active.
 
-When flat and there are no LOSS ZONE lots, you should not output "HOLD" if weighted_buy_ready or reversal_buy_setup is true and buy_hard_blocked is false.
+    When flat and there are no LOSS ZONE lots, you should not output "HOLD" if a weighted/reversal entry is already approved and the corresponding hard block is false.
 YOU MUST FULLY EXIT any lot whose authoritative snapshot says CLOSE, especially BUY lots during STRONG SELL and SELL lots during STRONG BUY.
 
 --- RULE 2: RESOLVING TECHNICALS vs NEWS ---
@@ -894,6 +918,7 @@ BREAKEVEN lots:
 
 --- RULE 4: SL / TP (SIDE-AWARE) ---
 For new BUY: sl = price - ${atr_sl:.4f}, tp = price + ${atr_tp:.4f}
+For new SELL: sl = price + ${atr_sl:.4f}, tp = price - ${atr_tp:.4f}
 NEVER set sl or tp to 0.0. Always provide ATR-based levels in the correct direction for the chosen side.
 Strictly respect the calculated ATR-based TP for new entries. For held profitable lots, update the SL to trail behind the current price to secure guaranteed profit while allowing the trade to reach the TP.
 
@@ -905,13 +930,13 @@ Above VWAP = bullish bias. Below = bearish. OBV confirms volume conviction.
 Return STRICTLY one JSON object. No markdown, no code fences, no commentary.
 All numeric fields must be decimal numbers. NO formulas.
 If NO open positions, "manage_open_positions" MUST be exactly {{}}.
-new_trade_decision can ONLY be "BUY" or "HOLD" in this LONG-ONLY deployment. Output "SELL" is forbidden by the prompt and should be treated as "HOLD".
+{output_decision_guidance}
 If there ARE open positions, ``manage_open_positions`` MUST include every open lot id.
 Set "reason" to one concise sentence.
 Set "detailed_reasoning" to 3-4 specific sentences that cite the decisive scorecard / weighted confluence / reversal flags, the most important confirming or conflicting indicators, and why each lot is being held, updated, or closed.
 
 {{
-    "new_trade_decision": "BUY" or "HOLD",
+    "new_trade_decision": "BUY" or "SELL" or "HOLD",
     "new_trade_sl": <float>,
     "new_trade_tp": <float>,
     # For any open lot that you choose to HOLD, include an optional one-line
@@ -921,7 +946,7 @@ Set "detailed_reasoning" to 3-4 specific sentences that cite the decisive scorec
                 "<lot_id>": {{"action": "CLOSE" or "HOLD" or "UPDATE", "sl": <float>, "tp": <float>, "expectation": "<one-line expectation>"}}
     }},
         "reason": "<One-sentence summary>",
-        "detailed_reasoning": "<2-3 sentences with the actual trade logic and lot-management explanation>"
+        "detailed_reasoning": "<One sentence including the actual trade logic and lot-management explanation>"
 }}"""
 
     model_env, _ = resolve_llm_target()

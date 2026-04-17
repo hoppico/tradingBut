@@ -77,8 +77,15 @@ async def _run_pytest_subprocess():
             env=os.environ,
         )
         out, err = await proc.communicate()
-        text_out = out.decode() if isinstance(out, (bytes, bytearray)) else str(out)
-        text_err = err.decode() if isinstance(err, (bytes, bytearray)) else str(err)
+        # Decode pytest output defensively: some test output may contain
+        # non-UTF-8 bytes (e.g. windows cp1252 dashes). Use replacement to
+        # avoid raising an exception here and to preserve the run result.
+        text_out = (
+            out.decode("utf-8", errors="replace") if isinstance(out, (bytes, bytearray)) else str(out)
+        )
+        text_err = (
+            err.decode("utf-8", errors="replace") if isinstance(err, (bytes, bytearray)) else str(err)
+        )
         return text_out + "\n" + text_err
     except Exception as e:
         logger.error(f"Test runner failed to spawn pytest: {e}")

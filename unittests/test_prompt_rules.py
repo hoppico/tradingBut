@@ -29,11 +29,11 @@ def test_llm_prompt_contains_htf_filtering():
 
 def test_llm_prompt_contains_scorecard_close_instruction():
     src = inspect.getsource(llm_prompter.get_ai_decision)
-    assert "LONG-ONLY" in src
-    assert "focus on managing existing BUY lots" in src
+    assert "bidirectional MT5 oil trading" in src
+    assert 'Only output "SELL" when short_entries_available=true and sell_hard_blocked=false.' in src
 
 
 def test_llm_prompt_contains_sell_gate_instruction():
     src = inspect.getsource(llm_prompter.get_ai_decision)
-    assert 'new_trade_decision can ONLY be "BUY" or "HOLD"' in src
-    assert 'Output "SELL" is forbidden' in src
+    assert 'For new SELL: sl = price +' in src
+    assert 'new_trade_decision = "SELL" when sell_hard_blocked is false and short_entries_available is true, otherwise "HOLD".' in src

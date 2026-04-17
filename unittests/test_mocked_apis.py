@@ -776,7 +776,7 @@ class TestCompactSentimentSummary:
                 "llm_bias": "BULLISH", "llm_confidence": 80}
         result = decision_maker.compact_sentiment_summary("", "", sentiment_snapshot=snap)
         assert "BULLISH" in result
-        assert "80%" in result
+        assert "POSITIVE" in result
 
     def test_without_snapshot(self):
         result = decision_maker.compact_sentiment_summary(
@@ -784,7 +784,7 @@ class TestCompactSentimentSummary:
             "Overall Sentiment: Bullish\nConfidence: 75",
         )
         assert "Positive" in result
-        assert "Bullish" in result
+        assert "FinBERT" in result
 
 
 # ===================================================================
@@ -850,7 +850,7 @@ class TestFormatReasoningMessage:
         )
         assert "<b>Reason:</b>" in message
         assert "<b>Detail:</b>" in message
-        assert "- Weighted confluence flipped bullish." in message
+        assert "• Weighted confluence flipped bullish." in message
 
     def test_no_change_when_valid(self):
         text = '{\n"a": 1,\n"b": 2\n}'

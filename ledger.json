@@ -19,11 +19,11 @@
         "peak_price": 95.266,
         "peak_profit": 0.0,
         "time": "2026-04-16 18:58:55",
-        "broker_unrealized_pl": -0.008120000000000127,
+        "broker_unrealized_pl": -0.01931000000000016,
         "broker_unrealized_pl_source": "BROKER_POSITION_COST_BASIS",
-        "current_price": 94.454,
+        "current_price": 93.335,
         "current_price_source": "BROKER_POSITION_CURRENT_PRICE",
-        "last_price_sync_at": "2026-04-16 19:43:55"
+        "last_price_sync_at": "2026-04-17 01:32:17"
     },
     {
         "id": "broker_53816601",
@@ -45,11 +45,11 @@
         "peak_price": 95.226,
         "peak_profit": 0.0,
         "time": "2026-04-16 18:59:09",
-        "broker_unrealized_pl": -0.00772000000000006,
+        "broker_unrealized_pl": -0.018910000000000093,
         "broker_unrealized_pl_source": "BROKER_POSITION_COST_BASIS",
-        "current_price": 94.454,
+        "current_price": 93.335,
         "current_price_source": "BROKER_POSITION_CURRENT_PRICE",
-        "last_price_sync_at": "2026-04-16 19:43:55"
+        "last_price_sync_at": "2026-04-17 01:32:17"
     },
     {
         "id": "broker_53816709",
@@ -71,10 +71,10 @@
         "peak_price": 95.086,
         "peak_profit": 0.0,
         "time": "2026-04-16 19:25:28",
-        "broker_unrealized_pl": -0.006320000000000103,
+        "broker_unrealized_pl": -0.017510000000000137,
         "broker_unrealized_pl_source": "BROKER_POSITION_COST_BASIS",
-        "current_price": 94.454,
+        "current_price": 93.335,
         "current_price_source": "BROKER_POSITION_CURRENT_PRICE",
-        "last_price_sync_at": "2026-04-16 19:43:55"
+        "last_price_sync_at": "2026-04-17 01:32:17"
     }
 ]
