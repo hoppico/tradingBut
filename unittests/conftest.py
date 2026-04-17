@@ -60,6 +60,26 @@ if not hasattr(genai_mod, "Client"):
     setattr(genai_mod, "Client", lambda *a, **k: MagicMock())
 
 
+# Provide lightweight defaults for common Ollama attributes so tests can
+# safely monkeypatch them (monkeypatch.setattr(..., raising=True) expects
+# the attribute to exist). Tests will normally override these stubs.
+if not hasattr(ollama_mod, 'chat'):
+    def _default_ollama_chat(*args, **kwargs):
+        # Return a minimal shaped response similar to the real Ollama client
+        return {'message': {'content': '{"new_trade_decision":"HOLD","new_trade_sl":0.0,"new_trade_tp":0.0,"manage_open_positions":{},"reason":"ok","detailed_reasoning":"ok"}'}}
+    setattr(ollama_mod, 'chat', _default_ollama_chat)
+
+if not hasattr(ollama_mod, 'generate'):
+    def _default_ollama_generate(*args, **kwargs):
+        return {'response': 'OK'}
+    setattr(ollama_mod, 'generate', _default_ollama_generate)
+
+if not hasattr(ollama_mod, 'ps'):
+    def _default_ollama_ps(*args, **kwargs):
+        return {'models': []}
+    setattr(ollama_mod, 'ps', _default_ollama_ps)
+
+
 if not hasattr(telegram_mod, "Update"):
     class Update:
         pass
