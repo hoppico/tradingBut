@@ -14,3 +14,5 @@ Key functions
 Testing tips
 - `coerce_float` should be exercised with None, numeric strings, infinities,
   and invalid types.
+
+Synced with source: 2026-04-17.

@@ -104,6 +104,8 @@ Profit-taking safety
   to `0.25%` to require a larger gross buffer above fees before voluntary
   exits are allowed.
 
+Synced with source: 2026-04-17.
+
 Tiered profit-lock and force-close updates
 ------------------------------------------
 - `MIN_PROFIT_PCT_TO_TAKE` has been lowered to `0.25%` to allow timely

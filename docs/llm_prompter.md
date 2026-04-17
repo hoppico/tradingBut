@@ -88,3 +88,5 @@ Recent prompt updates
   - Tone: removed words like "panic-close", "greedy", and similar emotive
     language so the LLM follows deterministic rules.
 
+Synced with source: 2026-04-17.
+

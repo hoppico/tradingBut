@@ -36,3 +36,5 @@ Testing tips
   outputs and failures.
 - Unit-test the prompt builder to confirm the batch contains timestamps,
   headlines, summaries, and the strict JSON requirements.
+
+Synced with source: 2026-04-17.

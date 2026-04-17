@@ -117,3 +117,5 @@ Tests added
 - `unittests/test_ledger_math.py` covers broker-side cost-basis reconciliation.
 - `unittests/test_mocked_apis.py` covers Telegram/reporting glue and broker
   rejection handling.
+
+Synced with source: 2026-04-17.

@@ -1,23 +1,23 @@
 [
     {
-        "id": "broker_53821639",
+        "id": "broker_53821939",
         "side": "SELL",
         "qty": 1,
         "broker_volume": 0.01,
-        "entry": 84.885,
-        "entry_fill_price": 84.885,
-        "entry_order_id": "entry:53821639",
-        "broker_position_ticket": 53821639,
+        "entry": 84.935,
+        "entry_fill_price": 84.935,
+        "entry_order_id": "entry:53821939",
+        "broker_position_ticket": 53821939,
         "entry_price_source": "BROKER_POSITION",
-        "sl": 91.36,
-        "tp": 78.534,
-        "risk_order_group_id": "risk:53821639",
+        "sl": 91.55,
+        "tp": 78.384,
+        "risk_order_group_id": "risk:53821939",
         "risk_order_class": "OCO",
         "risk_client_order_id": "tradebot_2026041",
-        "tp_order_id": "risk:53821639",
-        "sl_order_id": "sl:53821639",
-        "peak_price": 84.885,
+        "tp_order_id": "risk:53821939",
+        "sl_order_id": "sl:53821939",
+        "peak_price": 84.935,
         "peak_profit": 0.0,
-        "time": "2026-04-17 14:27:35"
+        "time": "2026-04-17 15:11:36"
     }
 ]

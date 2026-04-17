@@ -1,4 +1,0 @@
-Read all the python files in src/
-Read all the documentations in docs/
-update all documentations based on python files
-Add proper comments to python files to increase readability

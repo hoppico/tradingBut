@@ -24,3 +24,5 @@ Important notes
 Testing tips
 - Test `build_market_rule_inputs` with small synthetic DataFrames to assert
   numeric keys and expected boundaries (e.g., ADX thresholds).
+
+Synced with source: 2026-04-17.

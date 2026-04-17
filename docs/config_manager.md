@@ -43,3 +43,5 @@ await config_manager.save_config(cfg)
 TODO
 - Consider deferring `bot_state` load to an initialisation helper for easier
   test isolation.
+
+Synced with source: 2026-04-17.

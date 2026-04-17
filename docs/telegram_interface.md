@@ -31,6 +31,7 @@ Testing tips
 - Simulate `Application` and a dummy `app.bot.send_message` to verify the
   formatting helpers and error throttling behavior.
 
+Synced with source: 2026-04-17.
 Admin controls
 - `/wdfreq <milliseconds>` updates the watchdog risk-loop interval. The
   watchdog is independent from the slower decision loop and is intended to

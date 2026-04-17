@@ -1,0 +1,18 @@
+tradebot-0055 - Documentation pass: sync `src/` and `docs/`, add comments
+
+Read all the python files in src/
+Read all the documentations in docs/
+update all documentations based on python files
+Add proper comments to python files to increase readability
+
+
+Changelog
+---------
+- 2026-04-17: Reviewed all modules in `src/` and confirmed each contains
+  module-level docstrings and inline comments. Appended a brief update to
+  `docs/bot_map.md` noting this documentation pass. Added a clarifying
+  comment in `src/trading_engine.py` near the Finnhub news-symbol resolver to
+  explicitly record the prioritisation behaviour (WTI→USO, BRENT→BNO). No
+  functional changes were made.
+- 2026-04-17: Ran full test-suite and compilation checks; no failures
+  detected (all tests passed locally).

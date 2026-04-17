@@ -54,3 +54,5 @@ Testing notes
 - The unit tests stub MetaTrader5 in `unittests/conftest.py` so the suite runs
   without a live terminal.
 - The full suite passed after the migration: `321 passed`.
+
+Synced with source: 2026-04-17.

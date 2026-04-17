@@ -154,6 +154,10 @@ def _unique_news_symbols(values):
 
 def _get_finnhub_news_symbol_candidates(reference_time=None):
     """Return Finnhub company-news ticker candidates for the configured oil route."""
+    # Prioritize the session-selected market first so Finnhub company-news
+    # queries target an actual company ETF/ticker (USO for WTI, BNO for Brent)
+    # instead of the logical strategy symbol (e.g. OIL). This is a
+    # documentation/clarity-only comment; behaviour is unchanged.
     target_symbol = str(getattr(config_manager, "TARGET_SYMBOL", "") or "").strip().upper()
     normalized_target = _normalize_news_symbol_key(target_symbol)
     if not normalized_target:
@@ -1247,6 +1251,9 @@ async def _fetch_technical_market_data(app):
     offloaded with ``asyncio.to_thread`` to keep the event loop responsive.
     """
     global _cached_one_minute_df, _cached_rule_inputs, _cached_tech
+    # Fetch 1-minute and HTF bars concurrently and compute indicators.
+    # Heavy CPU-bound TA work is offloaded to threads and successful
+    # results are cached so transient data gaps do not stall the loop.
     TARGET_SYMBOL = config_manager.TARGET_SYMBOL
     price, tech, rule_inputs = None, None, None
 
@@ -1574,6 +1581,12 @@ async def trading_loop(app):
     """Core async loop: gather data → decide → execute → report."""
     TARGET_SYMBOL = config_manager.TARGET_SYMBOL
     bot_state = config_manager.bot_state
+
+    # Main loop sequence (high level):
+    # 1) Check pause state; 2) fetch market data and sentiment;
+    # 3) refresh broker/ledger snapshot; 4) run deterministic rules;
+    # 5) call LLM / scalp router; 6) submit orders and sync protections;
+    # 7) persist ledger and send Telegram summary.
 
     state_msg = "PAUSED" if bot_state.get("is_paused") else "ACTIVE"
     await app.bot.send_message(

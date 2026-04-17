@@ -781,6 +781,8 @@ async def get_ai_decision(app, price, tech, news_txt, news_raw,
 
 OUTPUT FORMAT (MANDATORY): Return STRICTLY one JSON object only — no markdown, no code fences, no additional commentary. All numeric fields must be fully evaluated decimals (no formulas or expressions). When there are open positions, the `manage_open_positions` object MUST include every open lot id exactly once. If there are no open positions, `manage_open_positions` MUST be exactly {{}}.
 
+SENTIMENT & NEWS USAGE (MANDATORY): You MUST use the provided sentiment analysis together with the accompanying news batch when deciding both current open-position actions (`manage_open_positions`) and any new entry decision (`new_trade_decision`). Treat `news_sentiment` / `news_llm_sentiment` as the structured Plutus signal and the raw `news_txt` / `news_raw` headlines as supporting evidence; if they conflict, briefly explain the reconciliation in `detailed_reasoning` and surface any headline-driven risk flags in `reason`.
+
 CRITICAL RULE HIERARCHY:
 1. Hard blocks are absolute: if buy_hard_blocked=true then BUY is forbidden; if sell_hard_blocked=true then SELL is forbidden.
 2. Use ENTRY FILTER STATUS and SIGNAL SCORECARD together. The deterministic engine has already reconciled contradictions into weighted confluence, reversal flags, and lot snapshots.

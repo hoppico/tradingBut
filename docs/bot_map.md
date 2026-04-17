@@ -171,3 +171,13 @@ This keeps the admin-facing interface available during short connectivity blips.
 Notes
 - The repository is single-strategy by default around one logical oil symbol
   (`OIL`), with broker-side routing across WTI and Brent sessions.
+
+Updates
+-------
+- tradebot-0055: Documentation pass completed on 2026-04-17. Reviewed all
+  Python modules under `src/` and verified module docstrings and inline
+  comments. Added this note to record the doc-sync and minor clarifying
+  comment added to `src/trading_engine.py` around Finnhub news ticker
+  resolution. No behavioural changes were made to trading logic.
+
+Synced with source: 2026-04-17.

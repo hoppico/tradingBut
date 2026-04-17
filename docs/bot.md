@@ -18,3 +18,5 @@ Important points
 Usage
 Run the script directly: `python bot.py`. The script will pick Telegram or
 headless mode depending on environment and network.
+
+Synced with source: 2026-04-17.

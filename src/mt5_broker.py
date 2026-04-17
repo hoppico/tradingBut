@@ -1176,6 +1176,13 @@ def _order_check_result(mt5_module, request_payload):
 def _prepare_market_order_request(request_payload, request_side, tick, symbol_info, mt5_module,
                                   logical_symbol, broker_symbol):
     """Return a market-order payload whose inline stops match the live tick."""
+    # Strategy:
+    # - Determine the live reference price (bid/ask) according to the order side.
+    # - Build a list of widening gap candidates that respect the broker's
+    #   minimum stop gap and the current spread/tick size.
+    # - For each candidate, adjust SL/TP to the live book and perform
+    #   `order_check` (when available). Return the first candidate accepted
+    #   by the broker; otherwise return a best-effort payload.
     original_stop = coerce_float(request_payload.get("sl", 0.0), 0.0)
     original_limit = coerce_float(request_payload.get("tp", 0.0), 0.0)
     if original_stop <= 0 and original_limit <= 0:
@@ -1278,6 +1285,9 @@ def _adjust_position_sltp_prices(request_side, stop_price, limit_price, tick, sy
 def _prepare_position_sltp_request(request_payload, request_side, tick, symbol_info, mt5_module,
                                    logical_symbol, broker_symbol):
     """Return a position SL/TP payload adjusted against the live bid/ask."""
+    # Strategy mirrors `_prepare_market_order_request` but focuses on
+    # updating an existing position's SL/TP. It iterates gap candidates and
+    # prefers the smallest adjustment that passes broker validation.
     original_stop = coerce_float(request_payload.get("sl", 0.0), 0.0)
     original_limit = coerce_float(request_payload.get("tp", 0.0), 0.0)
     if original_stop <= 0 and original_limit <= 0:

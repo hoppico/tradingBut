@@ -41,3 +41,5 @@ Unicode & encoding
   non-ASCII characters (for example: `🧪`, `🚀`, `漢字`) are supported.
   A small smoke test exists at `unittests/test_logging.py` which emits a
   unicode-rich log line and asserts that no encoding-related exception is raised.
+
+Synced with source: 2026-04-17.

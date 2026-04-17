@@ -130,3 +130,5 @@ Resiliency note
   returns insufficient minute bars, the trading engine will reuse cached inputs;
   if no cache exists it will build a conservative fallback `rule_inputs` from
   the latest market price so the loop continues instead of returning `None`.
+
+Synced with source: 2026-04-17.
