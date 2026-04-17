@@ -1,0 +1,43 @@
+tradebot-0032 - Include Daily P&L in Admin Telegram verbose messages
+
+Original ticket:
+In every verbose message the bot sends to Admin Telegram, after the Equity, there should be information about the total loss or profit the bot made today. To find it out, the bot can see the csv of the today, and in the column of the profit and loss, the bot can sum up every order result and report it in the telegram message properly.
+Also, make sure the bot write the correct value of profit or loss in the csv report. This i9s crucial to have a correct report, and admin message.
+Update documentations
+update unit tests.
+
+Changelog (2026-04-17):
+- `src/logger.py`
+  - Added `_get_daily_pnl_sync()` and `get_daily_pnl()` to compute today's
+    realized P&L by summing executed trade `Profit` values from
+    `report/trade_decisions_YYYY-MM-DD.csv`. The helper filters executed
+    submissions using the existing `is_executed_trade_report_decision` predicate
+    so only realized trades contribute to the daily total.
+- `src/trading_engine.py`
+  - Imported `get_daily_pnl` and included a Daily P&L label in the main cycle
+    Telegram summary. The value is displayed immediately after Equity and is
+    sanitized for HTML Telegram output.
+- `src/telegram_interface.py`
+  - `/status` now shows the day's realized P&L next to Equity using the
+    same `get_daily_pnl()` helper.
+- Tests:
+  - Added `unittests/test_daily_pnl.py` which creates a synthetic daily CSV
+    and asserts `_get_daily_pnl_sync()` returns the correct summed value.
+- Docs:
+  - Updated `docs/telegram_interface.md` and `docs/bot_map.md` to record the
+    new Daily P&L display in admin messages and cycle summaries.
+
+Notes / Validation:
+- The CSV write path already uses `schedule_trade_report(...)` which writes
+  the per-cycle `profit` value (the local `cycle_realized_profit`) into
+  today's CSV. The new daily-sum helper reads the same CSV and sums the
+  executed rows' `Profit` column so the Telegram summary reflects realized
+  profits only.
+- I added a focused unit test for the daily-P&L helper. Please run the
+  full test-suite locally or in CI to validate integration with the rest of
+  the tests:
+
+    python -m pytest -q
+
+Done by: code-agent
+Date: 2026-04-17

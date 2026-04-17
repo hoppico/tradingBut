@@ -188,4 +188,10 @@ Updates
   SELL TP < price). See `src/trading_engine.py` `_evaluate_watchdog_positions`
   for implementation details.
 
+- tradebot-0032: Daily P&L in Admin Telegram summary (2026-04-17). Quick
+  cycle summaries and the `/status` command now include a Daily P&L value
+  computed from today's `report/trade_decisions_YYYY-MM-DD.csv` and displayed
+  immediately after Equity so the admin sees realized profit/loss for the
+  calendar day at a glance.
+
 Synced with source: 2026-04-17.

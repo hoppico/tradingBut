@@ -27,7 +27,7 @@ from telegram import KeyboardButton, ReplyKeyboardMarkup
 
 from src import config_manager
 from src.utilities import coerce_float, escape_telegram_html
-from src.logger import logger, schedule_background_logging
+from src.logger import logger, schedule_background_logging, get_daily_pnl, format_profit_label
 from src.test_runner import schedule_periodic_test_runner, run_and_report_once
 
 # ------------------------------------------------------------------ #
@@ -297,12 +297,19 @@ async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
         state_str = "PAUSED ⏸" if config_manager.bot_state.get("is_paused") else "ACTIVE ▶️"
         open_orders_summary = summarize_open_orders(open_orders)
 
+        # Compute today's realized P&L for display next to Equity.
+        try:
+            daily_pnl_value = await get_daily_pnl()
+            daily_pnl_label = format_profit_label(daily_pnl_value)
+        except Exception:
+            daily_pnl_label = format_profit_label(0.0)
+
         msg = (
             f"📈 <b>Hub Status</b> [{escape_telegram_html(state_str)}]\n"
             f"Logical Symbol: {escape_telegram_html(config_manager.TARGET_SYMBOL)} | "
             f"Session: {escape_telegram_html(str(live_market_snapshot.get('selected_market') or 'CLOSED'))} | "
             f"Broker Symbol: {escape_telegram_html(str(live_market_snapshot.get('broker_symbol') or 'N/A'))}\n"
-            f"Equity: ${float(acc.equity):.2f}\n"
+            f"Equity: ${float(acc.equity):.2f} | Daily: {escape_telegram_html(daily_pnl_label)}\n"
             f"Pos: {len(ledger)}/{config_manager.bot_state['max_positions']}\n"
             f"Freq: {config_manager.bot_state['frequency']}s | "
             f"ResFreq: {config_manager.bot_state['research_frequency']}s | "

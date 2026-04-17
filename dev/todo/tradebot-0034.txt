@@ -1,0 +1,4 @@
+There is no obligation to avoid opening a new position when there are other orders on the loss zone, if the total number of orders are below the maximum open allowed lots.
+Also  the bot can open BUY order, while there is/are sell orders, and vice versa. Please mention these in the main LLM rules.
+Update the unit tests
+Update documentations.

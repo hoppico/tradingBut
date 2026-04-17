@@ -48,7 +48,7 @@ def _get_trading_enums_module():
 
 from src import config_manager
 from src.utilities import coerce_float, escape_telegram_html
-from src.logger import logger, schedule_trade_report, format_profit_label
+from src.logger import logger, schedule_trade_report, format_profit_label, get_daily_pnl
 from src.technical_analysis import (
     compute_technical_signals,
     build_market_rule_inputs,
@@ -2286,6 +2286,15 @@ async def trading_loop(app):
                     except Exception:
                         equity_str = "N/A"
 
+                    # Compute today's realized P&L from the CSV report so the
+                    # admin receives a compact daily summary alongside equity.
+                    try:
+                        daily_pnl_value = await get_daily_pnl()
+                        daily_pnl_label = format_profit_label(daily_pnl_value)
+                    except Exception:
+                        daily_pnl_value = 0.0
+                        daily_pnl_label = format_profit_label(0.0)
+
                     latest_summary_price = await get_latest_market_price(TARGET_SYMBOL, lot_mark_price)
                     lot_status_lines = []
                     for lot in ledger:
@@ -2401,9 +2410,10 @@ async def trading_loop(app):
                     safe_deduped_lot_status = "\n".join(escape_telegram_html(l) for l in deduped_lot_lines) if deduped_lot_lines else "No open lots evaluated."
 
                     # Build compact Telegram HTML message with monospace blocks for lists
+                    safe_daily_pnl = escape_telegram_html(daily_pnl_label)
                     msg = (
                         f"📊 <b>Update</b> | Price: ${latest_summary_price:.2f}\n"
-                        f"💰 <b>Equity:</b> {safe_equity} | <b>Pos:</b> {pos_count}/{bot_state['max_positions']}\n"
+                        f"💰 <b>Equity:</b> {safe_equity} | <b>Daily:</b> {safe_daily_pnl} | <b>Pos:</b> {pos_count}/{bot_state['max_positions']}\n"
                         f"📌 <b>Open Orders:</b> {safe_open_orders}\n\n"
                         f"{actions_block}"
                         f"📍 <b>Lot Eval</b>:\n{safe_deduped_lot_status}\n\n"

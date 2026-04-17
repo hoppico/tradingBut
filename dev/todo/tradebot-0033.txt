@@ -1,0 +1,2 @@
+Make sure when the bot wants to calculate the SL, it should consult the closing price, or sell price for a BUY order (lot, position). 
+As the same time, make sure when the bot wants to calculate the SL, it should consult the closing price, or buy price for a SELL order (lot, position). 

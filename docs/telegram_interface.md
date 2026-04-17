@@ -18,6 +18,9 @@ Key functions
    The sentiment line now reports the local Plutus model's bias and
    confidence percentage so the admin sees an immediately actionable oil-news
    read in the quick cycle summary.
+  - The cycle summary and `/status` now include a concise **Daily P&L** value
+    immediately after the reported Equity so the admin can see the day's
+    realized profit or loss at a glance.
  - **Broker-authoritative lot P&L**: `/status` and the trading-cycle Lot Eval
    summaries now prefer the broker-provided per-lot / per-ticket unrealized
    profit when it is available on the refreshed ledger snapshot. This avoids

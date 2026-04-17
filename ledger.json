@@ -19,11 +19,11 @@
         "peak_price": 82.825,
         "peak_profit": 0.0,
         "time": "2026-04-17 15:57:56",
-        "broker_unrealized_pl": -0.73,
+        "broker_unrealized_pl": -2.08,
         "broker_unrealized_pl_source": "BROKER_POSITION",
-        "current_price": 83.687,
+        "current_price": 85.287,
         "current_price_source": "BROKER_POSITION_CURRENT_PRICE",
-        "last_price_sync_at": "2026-04-17 16:03:11"
+        "last_price_sync_at": "2026-04-17 16:31:31"
     },
     {
         "id": "broker_53822328",
@@ -45,10 +45,10 @@
         "peak_price": 83.265,
         "peak_profit": 0.0,
         "time": "2026-04-17 15:58:12",
-        "broker_unrealized_pl": -0.36,
+        "broker_unrealized_pl": -1.71,
         "broker_unrealized_pl_source": "BROKER_POSITION",
-        "current_price": 83.687,
+        "current_price": 85.287,
         "current_price_source": "BROKER_POSITION_CURRENT_PRICE",
-        "last_price_sync_at": "2026-04-17 16:03:11"
+        "last_price_sync_at": "2026-04-17 16:31:31"
     }
 ]

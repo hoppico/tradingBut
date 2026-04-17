@@ -266,6 +266,54 @@ async def get_daily_history():
     """Async wrapper for :func:`_get_daily_history_sync`."""
     return await asyncio.to_thread(_get_daily_history_sync)
 
+
+def _get_daily_pnl_sync():
+    """Return the total realized P&L for today by summing the report CSV.
+
+    Only rows that represent executed trade submissions are included so the
+    reported value reflects realized P&L rather than pending submissions.
+    """
+    date_str = datetime.now().strftime('%Y-%m-%d')
+    report_file = f'{config_manager.BASE_DIR}/report/trade_decisions_{date_str}.csv'
+    total = 0.0
+    if os.path.exists(report_file):
+        try:
+            ensure_report_schema(report_file)
+            with open(report_file, mode='r', newline='', encoding='utf-8') as f:
+                reader = list(csv.DictReader(f))
+                executed_rows = [
+                    row for row in reader
+                    if is_executed_trade_report_decision(row.get('Decision', ''))
+                ]
+                for row in executed_rows:
+                    raw = row.get('Profit', 0.0)
+                    # Be resilient to formatted profit strings (e.g. "$12.50", "12,50")
+                    try:
+                        # Prefer a straightforward float conversion first
+                        value = float(raw)
+                    except Exception:
+                        try:
+                            text = str(raw or '')
+                            # Extract the first numeric token (handles $ / commas / surrounding text)
+                            import re
+                            m = re.search(r'[-+]?[0-9]+(?:\.[0-9]+)?', text.replace(',', ''))
+                            if m:
+                                value = float(m.group(0))
+                            else:
+                                value = coerce_float(raw, 0.0)
+                        except Exception:
+                            value = coerce_float(raw, 0.0)
+                    total += float(value)
+        except Exception:
+            # Non-fatal: return zero on any read/parse failure.
+            return 0.0
+    return round(float(total), 2)
+
+
+async def get_daily_pnl():
+    """Async wrapper for :func:`_get_daily_pnl_sync`."""
+    return await asyncio.to_thread(_get_daily_pnl_sync)
+
 # ------------------------------------------------------------------ #
 #  Trade-report logging
 # ------------------------------------------------------------------ #
