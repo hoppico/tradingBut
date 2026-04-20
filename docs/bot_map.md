@@ -255,4 +255,12 @@ Updates
   rather than continuing background tasks. See `src/trading_engine.py` for the
   detection and `src/headless_chat_ui.py` for the headless window behaviour.
 
+- tradebot-0070: Sticky RSS fallback selection (2026-04-20). If the bot
+  falls back to RSS during initial sentiment loading (for example when
+  Finnhub is unreachable during startup), the runtime will persist the RSS
+  preference for the remainder of the process so subsequent cycles do not
+  flip back to Finnhub mid-run. This reduces source-flapping when
+  connectivity is intermittent. See `src/trading_engine.py` `_fetch_sentiment_market_data`
+  for the selection and persistence behaviour.
+
 Synced with source: 2026-04-20.

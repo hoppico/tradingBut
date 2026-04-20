@@ -431,6 +431,17 @@ def _get_runtime_state():
             "last_atr_value": 0.0,
             "last_rule_inputs": None,
             "last_rule_inputs_at": None,
+            # Preferred news source for the running process. When the
+            # initial sentiment fetch chooses RSS as a fallback (for
+            # example when Finnhub is unreachable during startup), we want
+            # to continue using RSS for the remainder of this process so
+            # transient connectivity changes do not flip sources mid-run.
+            # Possible values: None (undecided), 'FINNHUB', 'RSS'
+            "news_source": None,
+            # Whether we've already emitted the informative sticky-RSS
+            # log line for this runtime. The sticky message should appear
+            # only once to avoid log spam during repeated cycles.
+            "news_source_announced": False,
         }
         _runtime_states[loop] = runtime_state
     return runtime_state
@@ -1684,45 +1695,97 @@ async def _fetch_sentiment_market_data(app):
         "finbert_bias": "NEUTRAL", "oil_bias_notes": [],
     }
 
-    try:
-        if not FINNHUB_KEY:
-            raise RuntimeError("FINNHUB_API_KEY is not configured.")
+    # Decide and persist the runtime news source preference. The first
+    # successful source (Finnhub or RSS fallback) sets the runtime choice so
+    # transient connectivity changes do not flip sources mid-run. The runtime
+    # state is stored per-event-loop via _get_runtime_state().
+    runtime_state = _get_runtime_state()
+    preferred_source = runtime_state.get("news_source")
 
-        from_date = (datetime.now() - timedelta(days=5)).strftime('%Y-%m-%d')
-        to_date = datetime.now().strftime('%Y-%m-%d')
-        news_symbol_used = None
-        for news_symbol in _get_finnhub_news_symbol_candidates():
-            candidate_news = await asyncio.to_thread(
-                _fetch_finnhub_company_news,
-                news_symbol,
-                from_date,
-                to_date,
-                FINNHUB_KEY,
-            )
-            candidate_news = list(candidate_news or [])[:15]
-            if not candidate_news:
-                continue
-            news_symbol_used = news_symbol
-            news_raw = candidate_news
-            break
-
-        if news_symbol_used and news_symbol_used != str(TARGET_SYMBOL or "").strip().upper():
-            _log_finnhub_symbol_mapping_once(TARGET_SYMBOL, news_symbol_used)
-    except Exception as finnhub_error:
-        logger.warning("Finnhub news fetch failed; attempting RSS fallback: %s", finnhub_error)
+    # If a previous cycle decided to use RSS for this runtime, always use
+    # RSS and avoid attempting Finnhub.
+    if preferred_source == "RSS":
         try:
             news_raw = await asyncio.to_thread(_fetch_recent_rss_news, NEWS_HEADLINE_LIMIT)
-            logger.info(
-                "Using RSS fallback headlines because Finnhub is unavailable. headlines=%s",
-                len(news_raw),
-            )
+            # Log the sticky RSS selection only once per runtime to avoid
+            # repeated informational lines across cycles.
+            if not runtime_state.get("news_source_announced"):
+                logger.info(
+                    "Using RSS headlines (sticky preference). headlines=%s",
+                    len(news_raw),
+                )
+                runtime_state["news_source_announced"] = True
         except Exception as rss_error:
             await send_telegram_error(
                 app,
-                "Finnhub API / RSS fallback",
-                f"Finnhub error: {finnhub_error}; RSS fallback error: {rss_error}",
+                "RSS fetch error",
+                f"RSS fetch failed after sticky RSS selection: {rss_error}",
             )
             return news_txt, news_raw, news_sentiment, news_llm_sentiment, sentiment_snapshot
+
+    # If a previous cycle decided Finnhub should be used, or if we have no
+    # preference yet, attempt Finnhub first (when configured). If the very
+    # first attempt fails and we fall back to RSS, mark RSS as the runtime
+    # preference so subsequent cycles stay on RSS.
+    else:
+        finnhub_attempted = False
+        news_symbol_used = None
+        try:
+            if not FINNHUB_KEY:
+                raise RuntimeError("FINNHUB_API_KEY is not configured.")
+
+            from_date = (datetime.now() - timedelta(days=5)).strftime('%Y-%m-%d')
+            to_date = datetime.now().strftime('%Y-%m-%d')
+            for news_symbol in _get_finnhub_news_symbol_candidates():
+                finnhub_attempted = True
+                candidate_news = await asyncio.to_thread(
+                    _fetch_finnhub_company_news,
+                    news_symbol,
+                    from_date,
+                    to_date,
+                    FINNHUB_KEY,
+                )
+                candidate_news = list(candidate_news or [])[:15]
+                if not candidate_news:
+                    continue
+                news_symbol_used = news_symbol
+                news_raw = candidate_news
+                break
+
+            if news_symbol_used and news_symbol_used != str(TARGET_SYMBOL or "").strip().upper():
+                _log_finnhub_symbol_mapping_once(TARGET_SYMBOL, news_symbol_used)
+
+            # If Finnhub succeeded and we had no previous preference, mark
+            # runtime to prefer Finnhub going forward. If a preference was
+            # already set to FINNHUB, keep it.
+            if news_raw and runtime_state.get("news_source") is None:
+                runtime_state["news_source"] = "FINNHUB"
+
+        except Exception as finnhub_error:
+            logger.warning("Finnhub news fetch failed; attempting RSS fallback: %s", finnhub_error)
+            # If this was the initial attempt (no prior preference), and
+            # Finnhub failed, mark RSS as the sticky runtime preference so
+            # we do not later flip to Finnhub mid-run.
+            if runtime_state.get("news_source") is None:
+                runtime_state["news_source"] = "RSS"
+            try:
+                news_raw = await asyncio.to_thread(_fetch_recent_rss_news, NEWS_HEADLINE_LIMIT)
+                # Emit the single sticky RSS info line (or skip if already
+                # announced) to indicate we've fallen back and will remain on
+                # RSS for this process.
+                if not runtime_state.get("news_source_announced"):
+                    logger.info(
+                        "Using RSS headlines (sticky preference). headlines=%s",
+                        len(news_raw),
+                    )
+                    runtime_state["news_source_announced"] = True
+            except Exception as rss_error:
+                await send_telegram_error(
+                    app,
+                    "Finnhub API / RSS fallback",
+                    f"Finnhub error: {finnhub_error}; RSS fallback error: {rss_error}",
+                )
+                return news_txt, news_raw, news_sentiment, news_llm_sentiment, sentiment_snapshot
 
     headlines = []
     for item in news_raw:

@@ -764,6 +764,92 @@ class TestFetchSentimentMarketData:
         send_error.assert_not_awaited()
         sentiment.assert_awaited_once()
 
+    @pytest.mark.asyncio
+    async def test_rss_selection_is_sticky_after_initial_failure(self, monkeypatch, tmp_path):
+        """If the initial Finnhub attempt fails and RSS is used, subsequent
+        cycles must continue using RSS (no later Finnhub attempts).
+        """
+        monkeypatch.setattr(config_manager, "FINNHUB_KEY", "test-finnhub")
+        monkeypatch.setattr(config_manager, "BASE_DIR", str(tmp_path))
+
+        rss_sources_path = tmp_path / "rsssource.txt"
+        rss_sources_path.write_text(
+            "https://feed-one.example/rss\nhttps://feed-two.example/rss\n",
+            encoding="utf-8",
+        )
+
+        def build_rss_item(index, timestamp):
+            return (
+                "<item>"
+                f"<title>RSS headline {index}</title>"
+                f"<description><![CDATA[Summary {index}]]></description>"
+                f"<pubDate>{timestamp}</pubDate>"
+                "</item>"
+            )
+
+        feed_one_xml = (
+            "<?xml version='1.0' encoding='UTF-8'?>"
+            "<rss><channel>"
+            + "".join(
+                build_rss_item(index, f"Mon, {index:02d} Apr 2026 12:00:00 GMT")
+                for index in range(1, 11)
+            )
+            + "</channel></rss>"
+        )
+        feed_two_xml = (
+            "<?xml version='1.0' encoding='UTF-8'?>"
+            "<rss><channel>"
+            + "".join(
+                build_rss_item(index, f"Tue, {index:02d} Apr 2026 18:30:00 GMT")
+                for index in range(11, 21)
+            )
+            + "</channel></rss>"
+        )
+
+        requested_urls = []
+
+        class DummyResponse:
+            def __init__(self, text):
+                self.content = text.encode("utf-8")
+
+            def raise_for_status(self):
+                return None
+
+        def fake_get(url, timeout=10):
+            requested_urls.append(url)
+            if "finnhub.io" in url:
+                raise RuntimeError("finnhub unreachable")
+            if url == "https://feed-one.example/rss":
+                return DummyResponse(feed_one_xml)
+            if url == "https://feed-two.example/rss":
+                return DummyResponse(feed_two_xml)
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        sentiment = AsyncMock(return_value=("Plutus sentiment", "Plutus detail"))
+        parsed_snapshot = {"score": 1, "bias": "BULLISH"}
+        monkeypatch.setattr(trading_engine.requests, "get", fake_get)
+        monkeypatch.setattr(trading_engine, "analyze_news_sentiment_async", sentiment)
+        monkeypatch.setattr(trading_engine, "parse_sentiment_score", MagicMock(return_value=parsed_snapshot))
+        monkeypatch.setattr(trading_engine, "send_telegram_error", AsyncMock())
+
+        # First call: Finnhub is attempted and fails; RSS fallback used.
+        news_txt1, news_raw1, news_sentiment1, news_llm_sentiment1, snapshot1 = await trading_engine._fetch_sentiment_market_data(MagicMock())
+
+        assert any("finnhub.io" in url for url in requested_urls)
+        assert "https://feed-one.example/rss" in requested_urls
+        assert "https://feed-two.example/rss" in requested_urls
+        assert len(news_raw1) == 15
+
+        # Clear the recorded URLs and call again: because RSS was chosen on
+        # the initial attempt, the runtime should now be sticky and no
+        # Finnhub attempts should be made.
+        requested_urls.clear()
+        news_txt2, news_raw2, news_sentiment2, news_llm_sentiment2, snapshot2 = await trading_engine._fetch_sentiment_market_data(MagicMock())
+
+        assert not any("finnhub.io" in url for url in requested_urls), "Finnhub attempted after sticky RSS selection"
+        assert len(news_raw2) == 15
+        sentiment.assert_awaited()
+
     def test_fetch_recent_rss_news_skips_bad_feeds_and_deduplicates(self, monkeypatch, tmp_path):
         monkeypatch.setattr(config_manager, "BASE_DIR", str(tmp_path))
 

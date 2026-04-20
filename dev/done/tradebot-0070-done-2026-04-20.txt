@@ -1,0 +1,16 @@
+tradebot-0070 - Persist RSS runtime preference when Finnhub initially unavailable
+
+Original ticket:
+If the bot in the initial loading phase, switches to use RSS instead of finnhub, it should later only continue with RSS until the run time. In this way, it can set a flag either to use finnhub or RSS in the initial loading phase, and continue using that flag during the runtime.
+
+Changelog (2026-04-20):
+- Implemented sticky RSS runtime preference in `src/trading_engine.py`:
+  - Added `news_source` runtime flag persisted in the per-event-loop runtime state returned by `_get_runtime_state()`.
+  - `_fetch_sentiment_market_data` now reads/writes `runtime_state['news_source']` and:
+    - If the runtime preference is `RSS`, always use RSS headlines without attempting Finnhub.
+    - If no preference is set, attempt Finnhub first; on initial Finnhub failure set the runtime preference to `RSS` so subsequent cycles remain on RSS.
+    - When Finnhub succeeds on first attempt, the runtime preference is set to `FINNHUB`.
+  - Added explanatory comments describing the rationale and behavior.
+- Added a unit test `test_rss_selection_is_sticky_after_initial_failure` in `unittests/test_mocked_apis.py` verifying that when Finnhub initially fails and RSS is used, subsequent calls continue using RSS and do not attempt Finnhub again.
+- Updated documentation: appended `tradebot-0070` note to `docs/bot_map.md` describing the sticky RSS fallback behavior.
+- Verified modified Python files have no syntax errors via static checks. Full pytest run could not be executed in this environment because Python is not available in the terminal; recommend running `python -m pytest` locally to confirm all tests pass.
