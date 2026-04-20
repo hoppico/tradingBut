@@ -1,0 +1,1 @@
+If the bot in the initial loading phase, switches to use RSS instead of finnhub, it should later only continue with RSS until the run time. In this way, it can set a flag either to use finnhub or RSS in the initial loading phase, and continue using that flag during the runtime.

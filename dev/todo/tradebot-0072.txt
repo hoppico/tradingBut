@@ -1,0 +1,25 @@
+Run full test suite and finalize headless-shutdown cleanup
+
+Description:
+The recent change (tradebot-0069) adds headless-window-close detection that
+causes the trading loop to return and the process to exit. The execution
+environment used for the change could not run pytest; please run the full
+unit-test suite locally and resolve any failures.
+
+Acceptance criteria:
+- Run `python -m pytest -q` and confirm all tests pass locally (or in CI).
+- If any tests fail, collect failing test names and stack traces, fix issues,
+  and add/adjust tests as required.
+- Optionally: add an `on_close` hook to `HeadlessApp` to allow graceful
+  cancellation of auxiliary background tasks (e.g., watchdog, scheduled
+  test runner). Add tests validating the hook.
+
+Suggested steps:
+1. Run tests locally: `python -m pytest -q`.
+2. If failures occur, open the failing tests and reproduce the issue.
+3. Implement fixes, add tests, and re-run until green.
+4. Update docs if behaviour changes beyond current implementation.
+
+Notes:
+- The implementation for tradebot-0069 is in `src/trading_engine.py` and the
+  test was added to `unittests/test_headless_chat_ui.py`.

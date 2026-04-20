@@ -249,4 +249,10 @@ Updates
   passes the newest 15 items into the unchanged Plutus sentiment and prompt
   pipeline.
 
+- tradebot-0069: Headless UI close triggers shutdown (2026-04-20). When the
+  local headless chat window is closed by the admin the trading engine now
+  detects the closed UI and exits cleanly so the entire process terminates
+  rather than continuing background tasks. See `src/trading_engine.py` for the
+  detection and `src/headless_chat_ui.py` for the headless window behaviour.
+
 Synced with source: 2026-04-20.

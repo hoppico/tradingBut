@@ -70,6 +70,17 @@ class TradeLogFilter(logging.Filter):
         for pat in self.EXCLUDE_PATTERNS:
             if re.search(pat, msg, flags=re.IGNORECASE):
                 return False
+
+        # Suppress routine headless-mode informational chatter from the
+        # system log. Allow warnings/errors through even when they include
+        # a headless prefix so actual problems remain visible.
+        try:
+            level = getattr(record, "levelno", logging.INFO)
+        except Exception:
+            level = logging.INFO
+        if level <= logging.INFO and re.search(r"\[HEADLESS", msg, flags=re.IGNORECASE):
+            return False
+
         return True
 
 

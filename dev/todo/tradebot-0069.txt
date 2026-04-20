@@ -1,1 +1,0 @@
-In the headless mode, when the chat window is closed, the bot should terminate and exits entirely.

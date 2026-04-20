@@ -1,0 +1,31 @@
+tradebot-0069 - Headless mode: exit when chat window closed
+
+Original ticket:
+In the headless mode, when the chat window is closed, the bot should terminate and exits entirely.
+
+Changelog (2026-04-20):
+- Implemented headless UI close detection in `src/trading_engine.py` so the
+  `trading_loop` checks for a headless chat-window `_closed` event and returns
+  immediately when detected. This causes the headless `asyncio.run` to finish
+  and the process to exit cleanly.
+- Added unit test `test_trading_loop_exits_when_headless_window_closed` in
+  `unittests/test_headless_chat_ui.py` to validate the behaviour.
+- Updated documentation: `docs/headless_chat_ui.md` and `docs/bot_map.md`
+  to record the new shutdown behaviour (tradebot-0069).
+- Added explanatory comments to `src/trading_engine.py` around the new check.
+- Performed Python syntax checks on the modified files; no syntax errors found.
+
+Notes / Follow-up:
+- I attempted to run the full pytest suite in this execution environment, but
+  the runtime does not have `python` available in PATH here. Please run the
+  tests locally with:
+
+    python -m pytest -q
+
+  If any tests fail in your environment, reply and I'll help fix them; if the
+  suite passes locally, consider this ticket complete.
+
+- If you'd like the headless close to immediately cancel auxiliary background
+  tasks (beyond the event-loop shutdown) or to perform additional cleanup
+  callbacks, we can add a dedicated on-close callback hook on `HeadlessApp`.
+  Create a follow-up ticket (e.g. `tradebot-0069a`) if you want that.

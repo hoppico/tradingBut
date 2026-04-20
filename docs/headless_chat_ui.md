@@ -27,6 +27,10 @@ Behavior notes
   window resembles Telegram more closely.
 - If the desktop UI cannot be started, the bot still archives headless chat
   traffic to `chats/` and continues running the trading services.
+ - When the local headless chat window is closed by the user the application
+   now terminates: the trading engine detects the closed UI and exits so the
+   process stops cleanly. This prevents background trading tasks from
+   continuing after the admin dismisses the headless interface.
 
 Testing tips
 ------------

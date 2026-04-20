@@ -1878,6 +1878,29 @@ async def trading_loop(app):
 
     while True:
         try:
+            # Headless UI close detection: when running in headless mode the
+            # chat window runs in a separate thread and exposes a
+            # `_closed` threading.Event. If the admin closes the local UI we
+            # should terminate the trading loop so the process exits fully
+            # instead of continuing to run headless background tasks.
+            try:
+                chat_window = getattr(app, "_chat_window", None)
+                closed_event = getattr(chat_window, "_closed", None)
+                if closed_event is not None and closed_event.is_set():
+                    try:
+                        if getattr(app, "bot", None):
+                            await app.bot.send_message(
+                                chat_id=MY_ID,
+                                text="Headless chat window closed; shutting down trading engine.",
+                            )
+                    except Exception:
+                        pass
+                    return
+            except Exception:
+                # Non-fatal: failure to inspect the chat window should not
+                # stop normal trading behaviour.
+                pass
+
             if bot_state.get("is_paused", False):
                 await asyncio.sleep(5)
                 continue

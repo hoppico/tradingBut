@@ -3,6 +3,9 @@ import asyncio
 import pytest
 
 from src.headless_chat_ui import HeadlessApp
+import threading
+from types import SimpleNamespace
+from src.trading_engine import trading_loop
 
 
 class DummyWindow:
@@ -109,3 +112,19 @@ async def test_headless_app_rejects_non_command_text(tmp_path):
     assert window.entries[0].sender == "YOU"
     assert window.entries[-1].sender == "BOT"
     assert "Telegram-style commands only" in window.entries[-1].display_text
+
+
+@pytest.mark.asyncio
+async def test_trading_loop_exits_when_headless_window_closed(tmp_path):
+    app, state = _build_app(tmp_path, {})
+    # Mark the fake window as closed before starting the loop so the
+    # trading loop should detect the closed flag and return immediately.
+    window = state["window"]
+    window._closed = threading.Event()
+    window._closed.set()
+
+    # Attach an event loop and ensure the trading loop returns quickly.
+    app.attach_loop(asyncio.get_running_loop())
+
+    # Run trading_loop with a short timeout to ensure it exits.
+    await asyncio.wait_for(trading_loop(app), timeout=2)

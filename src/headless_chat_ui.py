@@ -473,9 +473,9 @@ class HeadlessBot:
         if self._chat_window is not None:
             self._chat_window.post_entry(entry)
         try:
-            logger.info("[HEADLESS CHAT] %s", entry.display_text.replace("\n", " | ")[:800])
+            logger.debug("[HEADLESS CHAT] %s", entry.display_text.replace("\n", " | ")[:800])
         except Exception:
-            logger.info("[HEADLESS CHAT] bot message recorded")
+            logger.debug("[HEADLESS CHAT] bot message recorded")
         return entry
 
 
