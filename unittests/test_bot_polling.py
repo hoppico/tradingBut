@@ -61,3 +61,25 @@ def test_run_telegram_with_retries_non_network_error_falls_back(monkeypatch):
 
     result = bot._run_telegram_with_retries(dummy, initial_delay=0.01, max_delay=0.02)
     assert result is False
+
+
+def test_build_headless_command_handlers_includes_local_chat_commands():
+    handlers = bot._build_headless_command_handlers()
+
+    assert set(
+        [
+            "help",
+            "start",
+            "stop",
+            "kill",
+            "status",
+            "setllm",
+            "setmax",
+            "setfreq",
+            "setresfreq",
+            "wdfreq",
+            "verbose",
+            "superverbose",
+            "test",
+        ]
+    ).issubset(set(handlers))

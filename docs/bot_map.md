@@ -9,8 +9,9 @@ top-level entrypoint (`bot.py`) and the package modules under `src/`.
 Top-level entry
 - `bot.py`: process entry. Starts the Telegram `Application` when a token
   and network are available; otherwise runs the headless trading loop. The
-  headless mode provides a `DummyApp`/`DummyBot` so the same `trading_loop`
-  API is used for both modes.
+  headless mode now provides a local `HeadlessApp` chat bridge that mirrors
+  Telegram-bound messages into a desktop chat window, archives the
+  transcript under `chats/`, and reuses the same slash-command handlers.
 
 Core orchestration
 - `trading_engine.py`: conductor of each trading cycle. Responsibilities:
@@ -77,6 +78,11 @@ Core orchestration
     unrealized profit values when the broker refresh has attached them to the
     ledger, so Telegram no longer shows tiny synthetic deltas in place of the
     MT5 `profit` field.
+
+- `headless_chat_ui.py`: local desktop chat bridge used when Telegram is
+  unavailable. It records outbound bot messages and local user commands,
+  appends them to `chats/chat_YYYY-MM-DD.txt`, and dispatches local slash
+  commands through the same handlers exported by `telegram_interface.py`.
 
 Decision & execution flow (high level)
 1. `trading_engine` fetches 1-minute+HTF technicals and recent headlines.
@@ -180,6 +186,8 @@ The top-level entrypoint now runs the Telegram `Application` with simple
 network-retry semantics to avoid immediately falling back to headless mode
 on transient network errors (e.g., `httpx.ReadError` / `telegram.error.NetworkError`).
 This keeps the admin-facing interface available during short connectivity blips.
+If startup still fails or Telegram is unreachable, the process now transitions
+into the local headless chat mode instead of stopping after the fallback log.
 
 Notes
 - The repository is single-strategy by default around one logical oil symbol
@@ -221,4 +229,10 @@ Updates
   immediately after Equity so the admin sees realized profit/loss for the
   calendar day at a glance.
 
-Synced with source: 2026-04-17.
+- tradebot-0067: Headless local chat UI fallback completed on 2026-04-20.
+  When Telegram is unavailable, the bot now opens a simple desktop chat UI,
+  mirrors Telegram-bound messages there, archives all local chat traffic under
+  `chats/`, and dispatches local slash commands through the existing
+  `telegram_interface` handlers.
+
+Synced with source: 2026-04-20.

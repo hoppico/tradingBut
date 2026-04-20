@@ -1,0 +1,3 @@
+https://oilprice.com/rss/main
+https://www.investing.com/rss/news_11.rss
+https://www.cnbc.com/id/19836768/device/rss/rss.html

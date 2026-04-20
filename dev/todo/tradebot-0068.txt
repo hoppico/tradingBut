@@ -1,0 +1,6 @@
+In situation when finnhub is not available, and unreachable, Instead of using API and the new from finhubb, the bot should switch to get news from RSS feeds.
+- the bot should read the file rsssource.txt in the directory, 
+- In this files each line is a RSS news feed
+- read the news feeds one by one, and prepare the news headlines with their date and time, in the same format which previously finnhub data was prepared.
+- Order the news based on time and date, and select 15 recent news.
+If finnhub is not available, this 15 recent news will be the alternative for finnhub. The rest of the sentiment analysis and the main prompt should work in a transparent way on the list of the provided news.

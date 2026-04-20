@@ -4,6 +4,9 @@ Purpose
 -------
 Expose admin-facing Telegram command handlers and provide throttled error
 alerts and human-friendly formatting helpers used for cycle summaries.
+The same command handlers are also reused by the local headless chat fallback
+through lightweight update/context shims, so the slash-command behavior stays
+consistent with or without Telegram.
 
 Key functions
 - **send_telegram_error** (async): send a throttled admin error message.
@@ -38,8 +41,10 @@ Key functions
 Testing tips
 - Simulate `Application` and a dummy `app.bot.send_message` to verify the
   formatting helpers and error throttling behavior.
+- The local headless chat bridge can call these handlers directly with a fake
+  update/context pair; this is the preferred path for headless-mode tests.
 
-Synced with source: 2026-04-17.
+Synced with source: 2026-04-20.
 Admin controls
 - `/wdfreq <milliseconds>` updates the watchdog risk-loop interval. The
   watchdog is independent from the slower decision loop and is intended to

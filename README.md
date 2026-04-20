@@ -9,6 +9,9 @@ optional LLM advisory path to produce cycle-by-cycle trade recommendations.
 Highlights
 ---------
 - Headless or Telegram-driven operation (`bot.py`).
+- When Telegram is unavailable, the bot opens a simple local desktop chat
+  window that mirrors Telegram-bound messages, accepts the same slash
+  commands, and archives the conversation under `chats/`.
 - Deterministic safety layer in `src/decision_maker.py` to enforce ledger
   authority and side-aware MT5 entry protections.
 - Side-aware volatile scalp advisories: extreme lower-band/oversold setups can
@@ -25,11 +28,13 @@ Highlights
 Project layout
 --------------
 - `bot.py` — entrypoint; runs Telegram `Application` when `TELEGRAM_BOT_TOKEN`
-  and network are available, otherwise starts the headless `trading_loop`.
+  and network are available, otherwise starts a local headless chat UI plus
+  the headless `trading_loop`.
 - `src/` — implementation modules (see **Bot Map** below).
 - `docs/` — human-oriented documentation for each module.
 - `dev/todo`, `dev/done` — lightweight ticketing used by the project.
 - `ledger.json`, `config.json` — runtime state and configuration (persisted).
+- `chats/` — runtime-created local chat transcripts for headless mode.
 
 Bot Map (quick)
 ----------------
@@ -45,6 +50,8 @@ Bot Map (quick)
 - `mt5_broker.py`: MetaTrader5 adapter that translates the bot's broker
   requests into MT5 terminal calls.
 - `telegram_interface.py`: Telegram handlers for commands and reporting.
+- `headless_chat_ui.py`: local chat bridge that mirrors Telegram output and
+  reuses the same slash-command handlers when Telegram is unavailable.
 - `watchdog_loop` inside `trading_engine.py`: a fast risk loop that tightens
   profitable stops and submits emergency closes independently from the slower
   AI decision cycle.
@@ -94,6 +101,10 @@ Run
 - Headless mode (no Telegram):
 
 python bot.py
+
+  When Telegram is unavailable, the bot opens a local desktop chat window.
+  That window mirrors bot messages, accepts the same slash commands used in
+  Telegram, and writes a timestamped transcript under `chats/`.
 
 - With Telegram (set `TELEGRAM_BOT_TOKEN` and have network access):
 

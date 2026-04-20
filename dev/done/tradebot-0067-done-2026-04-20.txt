@@ -1,0 +1,24 @@
+tradebot-0067 - Add a local headless chat UI fallback when Telegram is unavailable
+
+Original ticket
+---------------
+There are situations when Telegram is not available and the bot enters to the headless mode without Telegram.
+In these situations, create a UI, a simple UI:
+- A UI form, with one big list box to show exactly the messages sent to the Telegram.
+- One smallest text box under it foe me to communicate and send command to the bot.
+- It should resemble what I had in Telegram, and mimic it in a simple way.
+- The messages and the communications must be saved in a directory called chats, each message with timestamp.
+- Whatever I has in Telegram, should be mimic here, like sending the commands.
+- Update whatever in the code that if the Telegram is not available (headless mode), it reports on that UI.
+- Update/create unit tests
+- Update/create documentations
+
+Changelog
+---------
+- Added `src/headless_chat_ui.py` with a Tk-based local chat window, transcript list, command input, Telegram-style update shims, and timestamped `chats/` transcript storage.
+- Updated `bot.py` to use `HeadlessApp` for headless mode and to actually transition into local headless mode when Telegram startup or polling fallback fails.
+- Added focused unit tests in `unittests/test_headless_chat_ui.py` and extended `unittests/test_bot_polling.py` to cover the headless command registry.
+- Updated `README.md`, `docs/bot.md`, `docs/bot_map.md`, and `docs/telegram_interface.md`, and added `docs/headless_chat_ui.md`.
+- Validation completed successfully with `python -m compileall bot.py src unittests` and `python -m pytest` using the repo's `tradebot` interpreter.
+
+Done by: automated change on 2026-04-20
