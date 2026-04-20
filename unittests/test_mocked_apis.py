@@ -682,6 +682,141 @@ class TestFetchSentimentMarketData:
         assert snapshot == parsed_snapshot
         sentiment.assert_awaited_once()
 
+    @pytest.mark.asyncio
+    async def test_falls_back_to_rss_when_finnhub_is_unavailable(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(config_manager, "FINNHUB_KEY", "test-finnhub")
+        monkeypatch.setattr(config_manager, "BASE_DIR", str(tmp_path))
+
+        rss_sources_path = tmp_path / "rsssource.txt"
+        rss_sources_path.write_text(
+            "https://feed-one.example/rss\nhttps://feed-two.example/rss\n",
+            encoding="utf-8",
+        )
+
+        def build_rss_item(index, timestamp):
+            return (
+                "<item>"
+                f"<title>RSS headline {index}</title>"
+                f"<description><![CDATA[Summary {index}]]></description>"
+                f"<pubDate>{timestamp}</pubDate>"
+                "</item>"
+            )
+
+        feed_one_xml = (
+            "<?xml version='1.0' encoding='UTF-8'?>"
+            "<rss><channel>"
+            + "".join(
+                build_rss_item(index, f"Mon, {index:02d} Apr 2026 12:00:00 GMT")
+                for index in range(1, 11)
+            )
+            + "</channel></rss>"
+        )
+        feed_two_xml = (
+            "<?xml version='1.0' encoding='UTF-8'?>"
+            "<rss><channel>"
+            + "".join(
+                build_rss_item(index, f"Tue, {index:02d} Apr 2026 18:30:00 GMT")
+                for index in range(11, 21)
+            )
+            + "</channel></rss>"
+        )
+
+        requested_urls = []
+
+        class DummyResponse:
+            def __init__(self, text):
+                self.content = text.encode("utf-8")
+
+            def raise_for_status(self):
+                return None
+
+        def fake_get(url, timeout=10):
+            requested_urls.append(url)
+            if "finnhub.io" in url:
+                raise RuntimeError("finnhub unreachable")
+            if url == "https://feed-one.example/rss":
+                return DummyResponse(feed_one_xml)
+            if url == "https://feed-two.example/rss":
+                return DummyResponse(feed_two_xml)
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        sentiment = AsyncMock(return_value=("Plutus sentiment", "Plutus detail"))
+        parsed_snapshot = {"score": 1, "bias": "BULLISH"}
+        send_error = AsyncMock()
+        monkeypatch.setattr(trading_engine.requests, "get", fake_get)
+        monkeypatch.setattr(trading_engine, "analyze_news_sentiment_async", sentiment)
+        monkeypatch.setattr(trading_engine, "parse_sentiment_score", MagicMock(return_value=parsed_snapshot))
+        monkeypatch.setattr(trading_engine, "send_telegram_error", send_error)
+
+        news_txt, news_raw, news_sentiment, news_llm_sentiment, snapshot = await trading_engine._fetch_sentiment_market_data(MagicMock())
+
+        assert any("finnhub.io" in url for url in requested_urls)
+        assert "https://feed-one.example/rss" in requested_urls
+        assert "https://feed-two.example/rss" in requested_urls
+        assert len(news_raw) == 15
+        assert news_raw[0]["headline"] == "RSS headline 20"
+        assert news_raw[-1]["headline"] == "RSS headline 6"
+        assert news_raw[0]["summary"] == "Summary 20"
+        assert "RSS headline 20" in news_txt
+        assert news_sentiment == "Plutus sentiment"
+        assert news_llm_sentiment == "Plutus detail"
+        assert snapshot == parsed_snapshot
+        send_error.assert_not_awaited()
+        sentiment.assert_awaited_once()
+
+    def test_fetch_recent_rss_news_skips_bad_feeds_and_deduplicates(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(config_manager, "BASE_DIR", str(tmp_path))
+
+        rss_sources_path = tmp_path / "rsssource.txt"
+        rss_sources_path.write_text(
+            "https://good-feed.example/rss\nhttps://bad-feed.example/rss\nhttps://good-feed.example/rss\n",
+            encoding="utf-8",
+        )
+
+        feed_xml = """<?xml version='1.0' encoding='UTF-8'?>
+        <rss>
+            <channel>
+                <item>
+                    <title>Repeated headline</title>
+                    <description><![CDATA[<p>First summary</p>]]></description>
+                    <pubDate>Mon, 20 Apr 2026 12:00:00 GMT</pubDate>
+                </item>
+                <item>
+                    <title>Repeated headline</title>
+                    <description><![CDATA[<p>Duplicate summary</p>]]></description>
+                    <pubDate>Mon, 20 Apr 2026 12:00:00 GMT</pubDate>
+                </item>
+                <item>
+                    <title>Second headline</title>
+                    <description><![CDATA[<div>Second summary</div>]]></description>
+                    <pubDate>Mon, 20 Apr 2026 13:00:00 GMT</pubDate>
+                </item>
+            </channel>
+        </rss>
+        """
+
+        class DummyResponse:
+            def __init__(self, text):
+                self.content = text.encode("utf-8")
+
+            def raise_for_status(self):
+                return None
+
+        def fake_get(url, timeout=10):
+            if url == "https://good-feed.example/rss":
+                return DummyResponse(feed_xml)
+            if url == "https://bad-feed.example/rss":
+                raise RuntimeError("feed unavailable")
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        monkeypatch.setattr(trading_engine.requests, "get", fake_get)
+
+        news_items = trading_engine._fetch_recent_rss_news(limit=15)
+
+        assert [item["headline"] for item in news_items] == ["Second headline", "Repeated headline"]
+        assert news_items[1]["summary"] == "First summary"
+        assert all(isinstance(item["datetime"], int) for item in news_items)
+
 
 class TestRouteTradeDecision:
     @pytest.mark.asyncio

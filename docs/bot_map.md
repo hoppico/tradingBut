@@ -19,6 +19,10 @@ Core orchestration
     `_fetch_sentiment_market_data`).
   - Resolve generic oil routing to Finnhub-compatible company-news tickers
     (`USO` / `BNO`) before requesting the headline batch for sentiment.
+  - When Finnhub is unavailable or not configured, load `rsssource.txt`,
+    fetch each configured RSS feed sequentially, normalize RSS/Atom entries
+    into the same headline/summary/timestamp structure, sort by recency, and
+    feed the most recent 15 headlines into the existing sentiment pipeline.
   - Build the cycle `decision_context` and invoke `route_trade_decision`.
   - Enforce deterministic rules and submit BUY/SELL/CLOSE orders via
     `mt5_trader.safe_submit_order`.
@@ -42,6 +46,8 @@ Core orchestration
  - `sentiment_analyzer.py`: fetch headlines, build an oil-specific news batch,
    run the local `0xroyce/plutus:latest` sentiment model, and derive the
    structured sentiment snapshot used by the rest of the bot.
+  The sentiment layer stays source-agnostic: it accepts Finnhub batches and
+  the new RSS fallback batches through the same `news_items` structure.
 
 - `decision_maker.py`: deterministic rulebook. Computes the scorecard,
   per-lot snapshots, risk levels, scalp fast-path, and enforces AI
@@ -133,7 +139,9 @@ Key runtime features and safety guards
   active WTI or Brent broker symbol for the current Lisbon session window.
   The Finnhub news path also uses that oil-market routing context so the
   company-news request targets `USO` or `BNO` instead of the raw logical
-  symbol `OIL`.
+  symbol `OIL`. If Finnhub is unavailable, the news stage falls back to the
+  RSS URLs listed in `rsssource.txt`, normalizes them into the same item
+  shape, and continues without changing the downstream prompt/sentiment flow.
  - Shorting gates: configuration includes a runtime toggle `enable_shorts`
   (in `config_manager.bot_state`) which is the authoritative control for
   whether new short entries are permitted. A static fallback flag
@@ -234,5 +242,11 @@ Updates
   mirrors Telegram-bound messages there, archives all local chat traffic under
   `chats/`, and dispatches local slash commands through the existing
   `telegram_interface` handlers.
+
+- tradebot-0068: RSS news fallback completed on 2026-04-20. When Finnhub is
+  unavailable or not configured, the trading engine now reads `rsssource.txt`,
+  fetches and parses each RSS/Atom feed, sorts the most recent headlines, and
+  passes the newest 15 items into the unchanged Plutus sentiment and prompt
+  pipeline.
 
 Synced with source: 2026-04-20.

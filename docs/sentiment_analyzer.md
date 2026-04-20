@@ -5,6 +5,9 @@ Purpose
 Run the local Ollama sentiment model `0xroyce/plutus:latest` against a batch
 of recent oil-market headlines and produce a structured sentiment snapshot used
 by the deterministic rule layer, the main LLM prompt, and Telegram reporting.
+The upstream headline batch can now come from Finnhub company-news or the RSS
+fallback configured in `rsssource.txt`; the sentiment layer consumes the same
+normalized `news_items` shape either way.
 
 Key functions
 - **initialize_sentiment_model**: warm the local Plutus model on startup so
@@ -30,6 +33,10 @@ Important notes
 - Raw oil-news keyword scanning is still applied after the model output so
   inventory surprises, sanctions, OPEC moves, outages, and roll-date clues can
   tilt the final score or raise `macro_shock`.
+- `_build_news_batch` expects a provider-agnostic list of dicts containing
+  `headline`, optional `summary`, and optional Unix `datetime`. The new RSS
+  fallback in `trading_engine.py` preserves that contract so no sentiment-side
+  branching is required.
 
 Testing tips
 - Mock `ollama.chat` or `_request_plutus_sentiment_payload` to simulate model
@@ -37,4 +44,4 @@ Testing tips
 - Unit-test the prompt builder to confirm the batch contains timestamps,
   headlines, summaries, and the strict JSON requirements.
 
-Synced with source: 2026-04-17.
+Synced with source: 2026-04-20.

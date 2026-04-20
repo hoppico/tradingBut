@@ -1,0 +1,20 @@
+tradebot-0068 - Add RSS headline fallback when Finnhub is unavailable
+
+Original ticket
+---------------
+In situation when finnhub is not available, and unreachable, Instead of using API and the new from finhubb, the bot should switch to get news from RSS feeds.
+- the bot should read the file rsssource.txt in the directory, 
+- In this files each line is a RSS news feed
+- read the news feeds one by one, and prepare the news headlines with their date and time, in the same format which previously finnhub data was prepared.
+- Order the news based on time and date, and select 15 recent news.
+If finnhub is not available, this 15 recent news will be the alternative for finnhub. The rest of the sentiment analysis and the main prompt should work in a transparent way on the list of the provided news.
+
+Changelog
+---------
+- Added RSS/Atom fallback helpers to `src/trading_engine.py` that read `rsssource.txt`, fetch the configured feeds sequentially, normalize entries into Finnhub-shaped `headline` / `summary` / `datetime` dicts, sort them by recency, and keep the newest 15 headlines.
+- Updated `_fetch_sentiment_market_data` to prefer Finnhub company-news, fall back to RSS when Finnhub is unavailable or not configured, and preserve the existing downstream sentiment and prompt flow without introducing source-specific branching in the sentiment layer.
+- Added unit coverage in `unittests/test_mocked_apis.py` for Finnhub-to-RSS fallback, RSS headline ordering, duplicate suppression, HTML-summary cleanup, and partial bad-feed tolerance.
+- Updated `docs/bot_map.md`, `docs/trading_engine.md`, and `docs/sentiment_analyzer.md` to document the new news-source fallback behavior.
+- Validation completed successfully with a repo-wide Python compile check and the full pytest suite in the repo's `tradebot` environment (`370 passed`).
+
+Done by: automated change on 2026-04-20

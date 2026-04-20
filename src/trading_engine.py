@@ -20,11 +20,15 @@ top-level orchestrator).
 import asyncio
 import contextvars
 import copy
+import html
+import os
 import weakref
 import requests
 import pandas as pd
 import re
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 
 from src.mt5_broker import (
     DataFeed,
@@ -131,6 +135,8 @@ WATCHDOG_REVERSAL_PROFIT_CLOSE_THRESHOLD = 0.08
 WATCHDOG_PROFIT_EPSILON = 1e-6
 FINNHUB_WTI_NEWS_SYMBOL = "USO"
 FINNHUB_BRENT_NEWS_SYMBOL = "BNO"
+RSS_SOURCE_FILE_NAME = "rsssource.txt"
+NEWS_HEADLINE_LIMIT = 15
 GENERIC_OIL_NEWS_SYMBOLS = {"OIL", "CRUDE", "CRUDEOIL"}
 WTI_NEWS_SYMBOL_ALIASES = {"WTI", "USO", "USOUSD", "USOIL", "XTIUSD", "WTIUSD", "CL"}
 BRENT_NEWS_SYMBOL_ALIASES = {"BRENT", "BNO", "UKOUSD", "UKOIL", "BCOUSD", "BRN"}
@@ -219,6 +225,183 @@ def _fetch_finnhub_company_news(symbol, from_date, to_date, api_key):
             f"Finnhub company-news returned {type(payload).__name__} instead of a list for {symbol}."
         )
     return payload
+
+
+def _get_xml_local_name(tag_name):
+    """Return one lowercase XML local tag name without namespace prefixes."""
+    normalized_tag = str(tag_name or "")
+    if "}" in normalized_tag:
+        normalized_tag = normalized_tag.rsplit("}", 1)[-1]
+    if ":" in normalized_tag:
+        normalized_tag = normalized_tag.rsplit(":", 1)[-1]
+    return normalized_tag.strip().lower()
+
+
+def _strip_news_text(raw_text):
+    """Collapse HTML-rich RSS text into plain whitespace-normalized text."""
+    cleaned_text = html.unescape(str(raw_text or ""))
+    cleaned_text = re.sub(r"<[^>]+>", " ", cleaned_text)
+    return re.sub(r"\s+", " ", cleaned_text).strip()
+
+
+def _parse_news_timestamp(raw_value):
+    """Return a Unix timestamp for Finnhub/RSS/Atom date strings when possible."""
+    if raw_value is None:
+        return None
+    if isinstance(raw_value, (int, float)):
+        return int(raw_value)
+
+    raw_text = str(raw_value or "").strip()
+    if not raw_text:
+        return None
+
+    try:
+        return int(float(raw_text))
+    except Exception:
+        pass
+
+    parsed_datetime = None
+    try:
+        parsed_datetime = parsedate_to_datetime(raw_text)
+    except Exception:
+        parsed_datetime = None
+
+    if parsed_datetime is None:
+        try:
+            parsed_datetime = datetime.fromisoformat(raw_text.replace("Z", "+00:00"))
+        except Exception:
+            parsed_datetime = None
+
+    if parsed_datetime is None:
+        return None
+
+    if parsed_datetime.tzinfo is None:
+        parsed_datetime = parsed_datetime.replace(tzinfo=timezone.utc)
+    return int(parsed_datetime.timestamp())
+
+
+def _get_feed_entry_text(entry, *candidate_names):
+    """Return the first non-empty child text for one RSS/Atom entry."""
+    normalized_names = {_get_xml_local_name(name) for name in candidate_names}
+    for child in list(entry):
+        if _get_xml_local_name(child.tag) not in normalized_names:
+            continue
+        child_text = "".join(child.itertext()).strip()
+        if child_text:
+            return child_text
+    return ""
+
+
+def _parse_rss_feed_items(feed_body, feed_url):
+    """Parse one RSS/Atom response into Finnhub-shaped news item dicts."""
+    try:
+        root = ET.fromstring(feed_body)
+    except ET.ParseError as exc:
+        raise RuntimeError(f"RSS feed parse failed for {feed_url}: {exc}") from exc
+
+    parsed_items = []
+    for entry in root.iter():
+        if _get_xml_local_name(entry.tag) not in {"item", "entry"}:
+            continue
+
+        headline = _strip_news_text(_get_feed_entry_text(entry, "title"))
+        if not headline:
+            continue
+
+        summary = _strip_news_text(
+            _get_feed_entry_text(entry, "description", "summary", "content", "encoded")
+        )
+        timestamp = _parse_news_timestamp(
+            _get_feed_entry_text(entry, "pubDate", "published", "updated", "date")
+        )
+        parsed_items.append({
+            "headline": headline,
+            "summary": summary,
+            "datetime": timestamp or 0,
+        })
+
+    return parsed_items
+
+
+def _resolve_rss_source_path():
+    """Return the rsssource.txt path from the runtime base dir or project root."""
+    candidate_paths = []
+    for base_path in (
+        getattr(config_manager, "BASE_DIR", None),
+        getattr(config_manager, "PROJECT_ROOT", None),
+    ):
+        if not base_path:
+            continue
+        candidate_path = os.path.join(str(base_path), RSS_SOURCE_FILE_NAME)
+        if candidate_path not in candidate_paths:
+            candidate_paths.append(candidate_path)
+
+    for candidate_path in candidate_paths:
+        if os.path.exists(candidate_path):
+            return candidate_path
+
+    raise RuntimeError(
+        "RSS source file not found. Checked: " + ", ".join(candidate_paths or [RSS_SOURCE_FILE_NAME])
+    )
+
+
+def _load_rss_feed_urls():
+    """Read the configured RSS feed URLs from rsssource.txt."""
+    rss_source_path = _resolve_rss_source_path()
+    feed_urls = []
+    with open(rss_source_path, "r", encoding="utf-8") as rss_source_file:
+        for line in rss_source_file:
+            candidate_url = line.strip()
+            if not candidate_url or candidate_url.startswith("#"):
+                continue
+            if candidate_url not in feed_urls:
+                feed_urls.append(candidate_url)
+
+    if not feed_urls:
+        raise RuntimeError(f"No RSS feeds configured in {rss_source_path}")
+    return feed_urls
+
+
+def _fetch_recent_rss_news(limit=NEWS_HEADLINE_LIMIT):
+    """Fetch, normalize, and sort the most recent headlines from RSS feeds."""
+    news_items = []
+    rss_errors = []
+
+    for feed_url in _load_rss_feed_urls():
+        try:
+            response = requests.get(feed_url, timeout=10)
+            response.raise_for_status()
+            feed_body = getattr(response, "content", b"") or str(
+                getattr(response, "text", "") or ""
+            ).encode("utf-8")
+            news_items.extend(_parse_rss_feed_items(feed_body, feed_url))
+        except Exception as exc:
+            logger.warning("RSS feed fetch failed for %s: %s", feed_url, exc)
+            rss_errors.append(f"{feed_url}: {exc}")
+
+    ordered_items = sorted(
+        list(news_items or []),
+        key=lambda item: int(item.get("datetime") or 0),
+        reverse=True,
+    )
+
+    unique_items = []
+    seen_items = set()
+    for item in ordered_items:
+        headline = str(item.get("headline") or "").strip()
+        item_key = (headline.lower(), int(item.get("datetime") or 0))
+        if not headline or item_key in seen_items:
+            continue
+        seen_items.add(item_key)
+        unique_items.append(item)
+        if len(unique_items) >= limit:
+            return unique_items
+
+    if unique_items:
+        return unique_items
+    if rss_errors:
+        raise RuntimeError("RSS fallback failed: " + "; ".join(rss_errors[:3]))
+    raise RuntimeError("RSS fallback returned no headlines.")
 
 
 def _log_finnhub_symbol_mapping_once(logical_symbol, news_symbol):
@@ -1482,7 +1665,9 @@ async def _fetch_sentiment_market_data(app):
     oil-news batch and returns a compact summary plus a structured detail
     block for the main prompt. Generic oil strategy symbols are mapped to
     Finnhub company-news tickers so the request does not query the endpoint
-    with the non-company symbol ``OIL``.
+    with the non-company symbol ``OIL``. If Finnhub is unavailable, the
+    bot falls back to the RSS feeds listed in ``rsssource.txt`` and keeps
+    the downstream sentiment prompt input shape unchanged.
     """
     TARGET_SYMBOL = config_manager.TARGET_SYMBOL
     FINNHUB_KEY = config_manager.FINNHUB_KEY
@@ -1523,32 +1708,45 @@ async def _fetch_sentiment_market_data(app):
 
         if news_symbol_used and news_symbol_used != str(TARGET_SYMBOL or "").strip().upper():
             _log_finnhub_symbol_mapping_once(TARGET_SYMBOL, news_symbol_used)
+    except Exception as finnhub_error:
+        logger.warning("Finnhub news fetch failed; attempting RSS fallback: %s", finnhub_error)
+        try:
+            news_raw = await asyncio.to_thread(_fetch_recent_rss_news, NEWS_HEADLINE_LIMIT)
+            logger.info(
+                "Using RSS fallback headlines because Finnhub is unavailable. headlines=%s",
+                len(news_raw),
+            )
+        except Exception as rss_error:
+            await send_telegram_error(
+                app,
+                "Finnhub API / RSS fallback",
+                f"Finnhub error: {finnhub_error}; RSS fallback error: {rss_error}",
+            )
+            return news_txt, news_raw, news_sentiment, news_llm_sentiment, sentiment_snapshot
 
-        headlines = []
-        for item in news_raw:
-            headline = item.get('headline', '').strip()
-            if not headline:
-                continue
-            headlines.append(headline)
-            raw_timestamp = item.get('datetime')
-            if raw_timestamp:
-                try:
-                    dt_str = datetime.fromtimestamp(raw_timestamp).strftime('%Y-%m-%d %H:%M')
-                except Exception:
-                    dt_str = str(raw_timestamp)
-            else:
-                dt_str = 'UNKNOWN'
-            news_txt += f"[{dt_str}] - {headline}\n"
+    headlines = []
+    for item in news_raw:
+        headline = item.get('headline', '').strip()
+        if not headline:
+            continue
+        headlines.append(headline)
+        raw_timestamp = item.get('datetime')
+        if raw_timestamp:
+            try:
+                dt_str = datetime.fromtimestamp(raw_timestamp).strftime('%Y-%m-%d %H:%M')
+            except Exception:
+                dt_str = str(raw_timestamp)
+        else:
+            dt_str = 'UNKNOWN'
+        news_txt += f"[{dt_str}] - {headline}\n"
 
-        news_sentiment, news_llm_sentiment = await analyze_news_sentiment_async(
-            headlines,
-            news_items=news_raw,
-        )
-        sentiment_snapshot = parse_sentiment_score(
-            news_sentiment, news_llm_sentiment, news_raw,
-        )
-    except Exception as e:
-        await send_telegram_error(app, "Finnhub API", str(e))
+    news_sentiment, news_llm_sentiment = await analyze_news_sentiment_async(
+        headlines,
+        news_items=news_raw,
+    )
+    sentiment_snapshot = parse_sentiment_score(
+        news_sentiment, news_llm_sentiment, news_raw,
+    )
 
     return news_txt, news_raw, news_sentiment, news_llm_sentiment, sentiment_snapshot
 

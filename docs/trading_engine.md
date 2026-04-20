@@ -14,6 +14,10 @@ Key functions & concepts
   compact summary and a structured detail block. For generic oil routing, the
   Finnhub fetch maps the logical strategy symbol to company-news tickers such
   as `USO` (WTI-first) or `BNO` (Brent-first) before requesting headlines.
+  If Finnhub is unavailable or not configured, the same stage falls back to
+  the RSS URLs listed in `rsssource.txt`, normalizes RSS/Atom items into the
+  same `headline` / `summary` / `datetime` batch shape, sorts by recency, and
+  forwards the most recent 15 items to the unchanged sentiment path.
 - **route_trade_decision** (async): choose between the volatile scalp fast-path
   and the normal LLM decision path.
 - **trading_loop** (async): the main loop that executes every cycle:
@@ -140,5 +144,10 @@ Resiliency note
   returns insufficient minute bars, the trading engine will reuse cached inputs;
   if no cache exists it will build a conservative fallback `rule_inputs` from
   the latest market price so the loop continues instead of returning `None`.
+- **News-source fallback:** `_fetch_sentiment_market_data` still prefers
+  Finnhub company-news, including the existing WTI/Brent ticker mapping, but
+  it now falls back to `rsssource.txt` when Finnhub is unavailable. RSS/Atom
+  entries are normalized into Finnhub-like dicts so the sentiment analyzer,
+  prompt builder, and reporting code remain source-agnostic.
 
-Synced with source: 2026-04-17.
+Synced with source: 2026-04-20.
