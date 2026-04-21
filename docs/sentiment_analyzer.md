@@ -18,6 +18,9 @@ Key functions
   multi-line structured detail block.
 - **parse_sentiment_score**: merge Plutus bias/confidence/probabilities and
   raw-headline oil keyword signals into a structured `sentiment_snapshot` dict.
+  The parser now also seeds default `technical_trend_conflict` and
+  `effective_*` fields so downstream decision code can annotate the snapshot
+  once VWAP context becomes available.
 
 Important notes
 - The prompt fed to Plutus is oil-specific and batch-oriented. It asks for a
@@ -30,6 +33,12 @@ Important notes
   `llm_bias`, `llm_confidence`, and `finbert_bias` so the rest of the bot can
   migrate without breaking older consumers, but the authoritative provider is
   now `PLUTUS`.
+- `parse_sentiment_score` deliberately remains technical-data agnostic.
+  The VWAP contradiction guard is applied later in
+  `decision_maker.apply_sentiment_technical_guard`, which annotates the same
+  snapshot with `technical_trend_conflict`, `technical_trend_conflict_side`,
+  and neutralized `effective_score` / `effective_bias` values whenever the
+  sentiment bias fights price acceptance around VWAP.
 - Raw oil-news keyword scanning is still applied after the model output so
   inventory surprises, sanctions, OPEC moves, outages, and roll-date clues can
   tilt the final score or raise `macro_shock`.
@@ -41,6 +50,8 @@ Important notes
 Testing tips
 - Mock `ollama.chat` or `_request_plutus_sentiment_payload` to simulate model
   outputs and failures.
+- Verify the default snapshot contract includes the guard-related fields even
+  before the decision layer applies the live VWAP check.
 - Unit-test the prompt builder to confirm the batch contains timestamps,
   headlines, summaries, and the strict JSON requirements.
 

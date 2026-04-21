@@ -1,0 +1,25 @@
+tradebot-0066 - Guard contradictory sentiment with a VWAP-based safety override
+
+Original ticket
+---------------
+Target File: `sentiment_analyzer.py` (and potentially how it interfaces with `decision_maker.py`)
+
+Objective: Prevent the bot from blindly shorting into strong technical uptrends just because the news sentiment model outputs a bearish bias.
+
+Required Code Changes:
+1. Review the output of `parse_sentiment_score` (where it returns `score`, `bias`, etc.).
+2. We need to introduce a Technical Contradiction check. Assume this module or the receiving `decision_maker.py` has access to the current price relative to the VWAP.
+3. Write logic that states:
+   - If `sentiment_bias == "BEARISH"` BUT `current_price > VWAP`, downgrade the sentiment impact or override the final signal to "HOLD".
+   - If `sentiment_bias == "BULLISH"` BUT `current_price < VWAP`, override the final signal to "HOLD".
+4. If modifying `sentiment_analyzer.py` directly is not the best architectural place for price data, please explain how to pass a `technical_trend_conflict` boolean from the technical module into the sentiment snapshot, and adjust the final output accordingly.
+Please write the exact code needed to implement this technical safety override.
+
+Changelog
+---------
+- Added `apply_sentiment_technical_guard` to `src/decision_maker.py` so live `price_vs_vwap` context neutralizes contradictory bullish/bearish sentiment before weighted confluence, scorecard, and entry readiness are computed.
+- Updated `src/sentiment_analyzer.py` to seed default `technical_trend_conflict` and `effective_*` fields while keeping raw sentiment parsing technical-data agnostic.
+- Updated `src/trading_engine.py` to apply the guard as soon as both technical and sentiment snapshots are available so summaries, prompt context, and deterministic rules share the same effective sentiment view.
+- Added unit coverage in `unittests/test_decision_maker_rules.py` and `unittests/test_sentiment.py` for the parser contract and both VWAP contradiction directions.
+- Updated `README.md`, `docs/sentiment_analyzer.md`, `docs/decision_maker.md`, and `docs/bot_map.md` to document the new VWAP contradiction guard.
+- Validation completed successfully with `C:\Users\ZolfaghH\AppData\Local\miniconda3\envs\tradebot\python.exe -m compileall bot.py src unittests` and `C:\Users\ZolfaghH\AppData\Local\miniconda3\envs\tradebot\python.exe -m pytest`.

@@ -46,6 +46,7 @@ from src.technical_analysis import (
     classify_rsi_state,
     classify_stochastic_state,
     MARKET_REGIME_NORMAL,
+    MARKET_REGIME_RANGING,
     MARKET_REGIME_VOLATILE,
 )
 
@@ -136,6 +137,131 @@ def get_short_entry_status(entry_rule_snapshot=None, check_broker=False):
         "available": broker_shortable,
         "reason": reason,
     }
+
+
+def _get_directional_filters(rule_inputs):
+    """Return shared range and HTF gates for directional entries."""
+    market_regime = str(rule_inputs.get("market_regime", MARKET_REGIME_NORMAL)).upper()
+    adx_value = coerce_float(rule_inputs.get("adx", 0.0), 0.0)
+    range_filter_active = (
+        bool(rule_inputs.get("ranging_filter_active", False))
+        or market_regime == MARKET_REGIME_RANGING
+        or adx_value < ADX_CONFIRMED_TREND_THRESHOLD
+    )
+    range_filter_reason = str(rule_inputs.get("market_regime_reason", "")).strip()
+    if not range_filter_reason and range_filter_active:
+        range_filter_reason = (
+            f"ADX {adx_value:.1f} is below {ADX_CONFIRMED_TREND_THRESHOLD:.0f}; "
+            "treat the market as choppy/ranging and suppress fresh directional entries."
+        )
+
+    htf = rule_inputs.get("htf") or {}
+    htf_ema_signal = str(htf.get("ema_signal", "NEUTRAL")).upper()
+    htf_macd_signal = str(htf.get("macd_signal", "NEUTRAL")).upper()
+    buy_htf_aligned = htf_ema_signal == "BULLISH"
+    sell_htf_aligned = htf_ema_signal == "BEARISH"
+    buy_signal_reason = (
+        range_filter_reason
+        if range_filter_active
+        else f"15-minute EMA is {htf_ema_signal}; BUY entries require BULLISH HTF EMA alignment."
+    )
+    sell_signal_reason = (
+        range_filter_reason
+        if range_filter_active
+        else f"15-minute EMA is {htf_ema_signal}; SELL entries require BEARISH HTF EMA alignment."
+    )
+
+    return {
+        "market_regime": market_regime,
+        "range_filter_active": range_filter_active,
+        "range_filter_reason": range_filter_reason,
+        "htf_ema_signal": htf_ema_signal,
+        "htf_macd_signal": htf_macd_signal,
+        "buy_htf_aligned": buy_htf_aligned,
+        "sell_htf_aligned": sell_htf_aligned,
+        "buy_signal_allowed": (not range_filter_active) and buy_htf_aligned,
+        "sell_signal_allowed": (not range_filter_active) and sell_htf_aligned,
+        "buy_signal_reason": buy_signal_reason,
+        "sell_signal_reason": sell_signal_reason,
+    }
+
+
+def _normalize_sentiment_direction(raw_value, default="NEUTRAL"):
+    """Return one normalized sentiment direction label."""
+    normalized_value = str(raw_value or default).upper().strip()
+    if "BULLISH" in normalized_value or normalized_value == "BUY":
+        return "BULLISH"
+    if "BEARISH" in normalized_value or normalized_value == "SELL":
+        return "BEARISH"
+    return "NEUTRAL"
+
+
+def apply_sentiment_technical_guard(sentiment_snapshot, rule_inputs=None):
+    """Return a sentiment snapshot copy with VWAP-conflict guard fields.
+
+    Raw sentiment parsing stays technical-agnostic. Once the decision layer has
+    the current price-vs-VWAP context, it annotates the snapshot with a shared
+    guard so contradictory sentiment cannot force a fresh counter-VWAP entry.
+    """
+    guarded_snapshot = dict(sentiment_snapshot or {})
+    rule_inputs = normalize_directional_level_flags(rule_inputs or {})
+
+    raw_score = int(coerce_float(guarded_snapshot.get("score", 0), 0.0))
+    raw_bias = _normalize_sentiment_direction(
+        guarded_snapshot.get(
+            "bias",
+            guarded_snapshot.get(
+                "provider_bias",
+                guarded_snapshot.get("llm_bias", "NEUTRAL"),
+            ),
+        )
+    )
+    provider_bias = _normalize_sentiment_direction(
+        guarded_snapshot.get("provider_bias", guarded_snapshot.get("llm_bias", raw_bias))
+    )
+    provider_confidence = int(
+        coerce_float(
+            guarded_snapshot.get(
+                "provider_confidence",
+                guarded_snapshot.get("llm_confidence", 0),
+            ),
+            0.0,
+        )
+    )
+    llm_bias = _normalize_sentiment_direction(
+        guarded_snapshot.get("llm_bias", guarded_snapshot.get("provider_bias", raw_bias))
+    )
+    llm_confidence = int(coerce_float(guarded_snapshot.get("llm_confidence", provider_confidence), 0.0))
+    price_vs_vwap = str(rule_inputs.get("price_vs_vwap", "UNKNOWN")).upper().strip()
+
+    technical_trend_conflict = False
+    technical_trend_conflict_side = None
+    technical_trend_conflict_reason = ""
+    if raw_bias == "BEARISH" and price_vs_vwap == "ABOVE":
+        technical_trend_conflict = True
+        technical_trend_conflict_side = "SELL"
+        technical_trend_conflict_reason = (
+            "Technical contradiction: bearish sentiment conflicts with price trading above VWAP; "
+            "suppress fresh SELL bias and hold."
+        )
+    elif raw_bias == "BULLISH" and price_vs_vwap == "BELOW":
+        technical_trend_conflict = True
+        technical_trend_conflict_side = "BUY"
+        technical_trend_conflict_reason = (
+            "Technical contradiction: bullish sentiment conflicts with price trading below VWAP; "
+            "suppress fresh BUY bias and hold."
+        )
+
+    guarded_snapshot["technical_trend_conflict"] = technical_trend_conflict
+    guarded_snapshot["technical_trend_conflict_side"] = technical_trend_conflict_side
+    guarded_snapshot["technical_trend_conflict_reason"] = technical_trend_conflict_reason
+    guarded_snapshot["effective_score"] = 0 if technical_trend_conflict else raw_score
+    guarded_snapshot["effective_bias"] = "NEUTRAL" if technical_trend_conflict else raw_bias
+    guarded_snapshot["effective_provider_bias"] = "NEUTRAL" if technical_trend_conflict else provider_bias
+    guarded_snapshot["effective_provider_confidence"] = 0 if technical_trend_conflict else provider_confidence
+    guarded_snapshot["effective_llm_bias"] = "NEUTRAL" if technical_trend_conflict else llm_bias
+    guarded_snapshot["effective_llm_confidence"] = 0 if technical_trend_conflict else llm_confidence
+    return guarded_snapshot
 
 # ------------------------------------------------------------------ #
 #  Lot-level helpers
@@ -613,15 +739,29 @@ def build_weighted_confluence_snapshot(rule_inputs, sentiment_snapshot):
     # strong sentiment signal and 3-of-3 major alignment to avoid noisy
     # weight-based flips.
     rule_inputs = normalize_directional_level_flags(rule_inputs)
+    sentiment_snapshot = apply_sentiment_technical_guard(sentiment_snapshot, rule_inputs)
     rsi_state = str(rule_inputs.get("rsi_state") or classify_rsi_state(rule_inputs.get("rsi", 50.0))).upper()
     stochastic_state = str(
         rule_inputs.get("stochastic_state")
         or classify_stochastic_state(rule_inputs.get("stoch_k", 50.0))
     ).upper()
-    sentiment_score = int(sentiment_snapshot.get("score", 0))
+    sentiment_score = int(sentiment_snapshot.get("effective_score", sentiment_snapshot.get("score", 0)))
     macro_shock = bool(sentiment_snapshot.get("macro_shock", False))
-    llm_bias = str(sentiment_snapshot.get("llm_bias", "NEUTRAL")).upper()
-    llm_confidence = int(coerce_float(sentiment_snapshot.get("llm_confidence", 0), 0.0))
+    llm_bias = _normalize_sentiment_direction(
+        sentiment_snapshot.get("effective_llm_bias", sentiment_snapshot.get("llm_bias", "NEUTRAL"))
+    )
+    llm_confidence = int(
+        coerce_float(
+            sentiment_snapshot.get(
+                "effective_llm_confidence",
+                sentiment_snapshot.get("llm_confidence", 0),
+            ),
+            0.0,
+        )
+    )
+    technical_trend_conflict = bool(sentiment_snapshot.get("technical_trend_conflict", False))
+    technical_trend_conflict_side = str(sentiment_snapshot.get("technical_trend_conflict_side") or "").upper().strip()
+    technical_trend_conflict_reason = str(sentiment_snapshot.get("technical_trend_conflict_reason") or "").strip()
 
     # Ensure divergence flags are boolean to avoid None values when keys
     # are absent from *rule_inputs* (tests and some callers may omit them).
@@ -689,8 +829,12 @@ def build_weighted_confluence_snapshot(rule_inputs, sentiment_snapshot):
         momentum_sell_alignment,
     ])
 
+    directional_filters = _get_directional_filters(rule_inputs)
+
     reversal_buy_setup = strong_bullish_sentiment and major_buy_alignment_count >= REVERSAL_SETUP_CONFIRMATIONS
     reversal_sell_setup = strong_bearish_sentiment and major_sell_alignment_count >= REVERSAL_SETUP_CONFIRMATIONS
+    reversal_buy_setup = reversal_buy_setup and directional_filters["buy_signal_allowed"]
+    reversal_sell_setup = reversal_sell_setup and directional_filters["sell_signal_allowed"]
 
     buy_weight = 0.0
     sell_weight = 0.0
@@ -789,11 +933,14 @@ def build_weighted_confluence_snapshot(rule_inputs, sentiment_snapshot):
         weighted_bias = "BUY"
     elif reversal_sell_setup and sell_weight + 0.25 >= buy_weight:
         weighted_bias = "SELL"
-    elif buy_weight >= sell_weight + WEIGHTED_SIGNAL_EDGE:
+    elif directional_filters["buy_signal_allowed"] and buy_weight >= sell_weight + WEIGHTED_SIGNAL_EDGE:
         weighted_bias = "BUY"
-    elif sell_weight >= buy_weight + WEIGHTED_SIGNAL_EDGE:
+    elif directional_filters["sell_signal_allowed"] and sell_weight >= buy_weight + WEIGHTED_SIGNAL_EDGE:
         weighted_bias = "SELL"
     else:
+        weighted_bias = "HOLD/NEUTRAL"
+
+    if technical_trend_conflict and weighted_bias == technical_trend_conflict_side:
         weighted_bias = "HOLD/NEUTRAL"
 
     return {
@@ -806,8 +953,12 @@ def build_weighted_confluence_snapshot(rule_inputs, sentiment_snapshot):
         "major_sell_alignment_count": major_sell_alignment_count,
         "reversal_buy_setup": reversal_buy_setup,
         "reversal_sell_setup": reversal_sell_setup,
+        "technical_trend_conflict": technical_trend_conflict,
+        "technical_trend_conflict_side": technical_trend_conflict_side,
+        "technical_trend_conflict_reason": technical_trend_conflict_reason,
+        **directional_filters,
         "decision_hierarchy": (
-            "1) hard blocks 2) reversal override 3) weighted confluence 4) scorecard trend tie-break"
+            "1) range/HTF blocks 2) hard blocks 3) reversal override 4) weighted confluence 5) scorecard trend tie-break"
         ),
     }
 
@@ -1025,6 +1176,7 @@ def build_signal_score_state(rule_inputs=None, sentiment_snapshot=None, tech_sum
     """
     if rule_inputs and sentiment_snapshot:
         rule_inputs = normalize_directional_level_flags(rule_inputs)
+        sentiment_snapshot = apply_sentiment_technical_guard(sentiment_snapshot, rule_inputs)
         bullish_signals = []
         bearish_signals = []
         neutral_signals = []
@@ -1125,16 +1277,26 @@ def build_signal_score_state(rule_inputs=None, sentiment_snapshot=None, tech_sum
                 bearish_signals.append("15-min trend bearish")
             else:
                 neutral_signals.append("15-min trend mixed")
+        else:
+            neutral_signals.append("15-min trend unavailable")
 
-        sentiment_score = int(sentiment_snapshot.get("score", 0))
-        if sentiment_score > 0:
+        if confluence_snapshot.get("range_filter_active"):
+            neutral_signals.append("Ranging filter active")
+
+        sentiment_score = int(sentiment_snapshot.get("effective_score", sentiment_snapshot.get("score", 0)))
+        technical_trend_conflict = bool(sentiment_snapshot.get("technical_trend_conflict", False))
+        technical_trend_conflict_side = str(sentiment_snapshot.get("technical_trend_conflict_side") or "").upper().strip()
+        technical_trend_conflict_reason = str(sentiment_snapshot.get("technical_trend_conflict_reason") or "").strip()
+        if technical_trend_conflict:
+            neutral_signals.append("Sentiment gated by VWAP conflict")
+        elif sentiment_score > 0:
             bullish_signals.append(f"Sentiment +{sentiment_score}")
         elif sentiment_score < 0:
             bearish_signals.append(f"Sentiment {sentiment_score}")
         else:
             neutral_signals.append("Sentiment neutral")
 
-        if sentiment_snapshot.get("macro_shock"):
+        if sentiment_snapshot.get("macro_shock") and not technical_trend_conflict:
             if sentiment_score > 0:
                 bullish_signals.append("Macro shock bullish")
             elif sentiment_score < 0:
@@ -1147,25 +1309,25 @@ def build_signal_score_state(rule_inputs=None, sentiment_snapshot=None, tech_sum
         bull_weight = confluence_snapshot["buy_weight"]
         bear_weight = confluence_snapshot["sell_weight"]
         if confluence_snapshot["reversal_buy_setup"] and bull_weight + 0.25 >= bear_weight:
-            overall = "BUY"
+            tentative_overall = "BUY"
             tie_breaker = (
                 f"Bullish reversal override: strong bullish sentiment plus "
                 f"{confluence_snapshot['major_buy_alignment_count']}/3 major long-entry signals."
             )
         elif confluence_snapshot["reversal_sell_setup"] and bear_weight + 0.25 >= bull_weight:
-            overall = "SELL"
+            tentative_overall = "SELL"
             tie_breaker = (
                 f"Bearish reversal override: strong bearish sentiment plus "
                 f"{confluence_snapshot['major_sell_alignment_count']}/3 major short signals."
             )
         elif bull_weight >= 6.0 and bull_weight >= bear_weight + STRONG_SIGNAL_EDGE:
-            overall = "STRONG BUY"
+            tentative_overall = "STRONG BUY"
         elif bull_weight >= 4.0 and bull_weight >= bear_weight + WEIGHTED_SIGNAL_EDGE:
-            overall = "BUY"
+            tentative_overall = "BUY"
         elif bear_weight >= 6.0 and bear_weight >= bull_weight + STRONG_SIGNAL_EDGE:
-            overall = "STRONG SELL"
+            tentative_overall = "STRONG SELL"
         elif bear_weight >= 4.0 and bear_weight >= bull_weight + WEIGHTED_SIGNAL_EDGE:
-            overall = "SELL"
+            tentative_overall = "SELL"
         elif (
             abs(bull_weight - bear_weight) < WEIGHTED_SIGNAL_EDGE
             and adx_val >= ADX_CONFIRMED_TREND_THRESHOLD
@@ -1173,9 +1335,9 @@ def build_signal_score_state(rule_inputs=None, sentiment_snapshot=None, tech_sum
             and ema_signal == "BULLISH"
             and macd_signal != "BEARISH"
             and rule_inputs.get("price_vs_sma50") == "ABOVE"
-            and htf_ema != "BEARISH"
+            and confluence_snapshot.get("buy_signal_allowed", False)
         ):
-            overall = "BUY"
+            tentative_overall = "BUY"
             tie_breaker = "Confirmed uptrend broke an even signal split in favor of BUY."
         elif (
             bull_count == bear_count
@@ -1184,12 +1346,26 @@ def build_signal_score_state(rule_inputs=None, sentiment_snapshot=None, tech_sum
             and ema_signal == "BEARISH"
             and macd_signal != "BULLISH"
             and rule_inputs.get("price_vs_sma50") == "BELOW"
-            and htf_ema != "BULLISH"
+            and confluence_snapshot.get("sell_signal_allowed", False)
         ):
-            overall = "SELL"
+            tentative_overall = "SELL"
             tie_breaker = "Confirmed downtrend broke an even signal split in favor of SELL."
         else:
+            tentative_overall = "HOLD/NEUTRAL"
+
+        overall = tentative_overall
+        if confluence_snapshot.get("range_filter_active"):
             overall = "HOLD/NEUTRAL"
+            tie_breaker = confluence_snapshot.get("range_filter_reason") or tie_breaker
+        elif technical_trend_conflict and tentative_overall in {technical_trend_conflict_side, f"STRONG {technical_trend_conflict_side}"}:
+            overall = "HOLD/NEUTRAL"
+            tie_breaker = technical_trend_conflict_reason or tie_breaker
+        elif tentative_overall in {"BUY", "STRONG BUY"} and not confluence_snapshot.get("buy_signal_allowed", False):
+            overall = "HOLD/NEUTRAL"
+            tie_breaker = confluence_snapshot.get("buy_signal_reason") or tie_breaker
+        elif tentative_overall in {"SELL", "STRONG SELL"} and not confluence_snapshot.get("sell_signal_allowed", False):
+            overall = "HOLD/NEUTRAL"
+            tie_breaker = confluence_snapshot.get("sell_signal_reason") or tie_breaker
 
         return {
             "overall": overall,
@@ -1568,7 +1744,9 @@ def build_entry_rule_snapshot(rule_inputs, sentiment_snapshot, market_direction,
                               short_entry_status=None):
     """Build a dict describing which entry gates are satisfied / blocked."""
     market_direction = market_direction or "FLAT"
-    sentiment_score = int(sentiment_snapshot.get("score", 0))
+    rule_inputs = normalize_directional_level_flags(rule_inputs)
+    sentiment_snapshot = apply_sentiment_technical_guard(sentiment_snapshot, rule_inputs)
+    sentiment_score = int(sentiment_snapshot.get("effective_score", sentiment_snapshot.get("score", 0)))
     adx_value = coerce_float(rule_inputs.get("adx", 0.0), 0.0)
     rsi_value = coerce_float(rule_inputs.get("rsi", 50.0), 50.0)
     short_entry_status = dict(short_entry_status or get_short_entry_status())
@@ -1576,13 +1754,20 @@ def build_entry_rule_snapshot(rule_inputs, sentiment_snapshot, market_direction,
     short_entries_status_reason = str(
         short_entry_status.get("reason", "Short-entry status unavailable.")
     ).strip() or "Short-entry status unavailable."
+    directional_filters = _get_directional_filters(rule_inputs)
+    technical_trend_conflict = bool(sentiment_snapshot.get("technical_trend_conflict", False))
+    technical_trend_conflict_side = str(sentiment_snapshot.get("technical_trend_conflict_side") or "").upper().strip()
+    technical_trend_conflict_reason = str(sentiment_snapshot.get("technical_trend_conflict_reason") or "").strip()
 
-    # HTF override: when 15-min confirms a trend, lower the 1-min ADX bar
-    htf = rule_inputs.get("htf")
-    htf_confirms_buy = htf and htf.get("trend_regime") == "CONFIRMED_TREND" and htf.get("ema_signal") == "BULLISH"
-    htf_confirms_sell = htf and htf.get("trend_regime") == "CONFIRMED_TREND" and htf.get("ema_signal") == "BEARISH"
-    effective_adx_threshold = ADX_ENTRY_THRESHOLD - 2.0 if (htf_confirms_buy or htf_confirms_sell) else ADX_ENTRY_THRESHOLD
-    trend_entry_ready = adx_value >= effective_adx_threshold
+    # Fresh directional entries now require confirmed 1-minute ADX strength and
+    # same-side 15-minute EMA alignment. HTF no longer lowers the ADX bar.
+    htf_confirms_buy = directional_filters["buy_htf_aligned"]
+    htf_confirms_sell = directional_filters["sell_htf_aligned"]
+    effective_adx_threshold = ADX_CONFIRMED_TREND_THRESHOLD
+    trend_entry_ready = (
+        adx_value >= effective_adx_threshold
+        and not directional_filters["range_filter_active"]
+    )
 
     confluence_snapshot = {
         "buy_weight": signal_score_state.get("buy_weight", 0.0),
@@ -1625,14 +1810,20 @@ def build_entry_rule_snapshot(rule_inputs, sentiment_snapshot, market_direction,
 
     # --- SOFT GATES: advisory signals ---
     buy_warnings = []
-    if not trend_entry_ready and not htf_confirms_buy and not confluence_snapshot["reversal_buy_setup"]:
+    if directional_filters["range_filter_active"]:
+        buy_warnings.append(directional_filters["range_filter_reason"])
+    elif not trend_entry_ready and not confluence_snapshot["reversal_buy_setup"]:
         buy_warnings.append(f"ADX low ({adx_value:.1f} < {effective_adx_threshold:.0f})")
+    if not htf_confirms_buy:
+        buy_warnings.append(directional_filters["buy_signal_reason"])
     if buy_votes < REVERSAL_SETUP_CONFIRMATIONS:
         buy_warnings.append(f"Only {buy_votes}/3 major bullish confirmations (want {REVERSAL_SETUP_CONFIRMATIONS}+)")
     if market_direction not in {"FLAT", "BUY"}:
         buy_warnings.append(f"Book direction is {market_direction}")
     if news_contradiction:
         buy_warnings.append("Macro shock contradicts technical direction")
+    if technical_trend_conflict and technical_trend_conflict_side == "BUY":
+        buy_warnings.append(technical_trend_conflict_reason)
     if (confluence_snapshot["weighted_bias"] != "BUY"
             and score_overall not in {"BUY", "STRONG BUY"}
             and not confluence_snapshot["reversal_buy_setup"]):
@@ -1644,14 +1835,20 @@ def build_entry_rule_snapshot(rule_inputs, sentiment_snapshot, market_direction,
         buy_warnings.append(f"{history_stats.get('buy_actions', 0)}+ BUYs today (limit {OVERTRADE_SAME_DIR_LIMIT})")
 
     sell_warnings = []
-    if not trend_entry_ready and not htf_confirms_sell and not confluence_snapshot["reversal_sell_setup"]:
+    if directional_filters["range_filter_active"]:
+        sell_warnings.append(directional_filters["range_filter_reason"])
+    elif not trend_entry_ready and not confluence_snapshot["reversal_sell_setup"]:
         sell_warnings.append(f"ADX low ({adx_value:.1f} < {effective_adx_threshold:.0f})")
+    if not htf_confirms_sell:
+        sell_warnings.append(directional_filters["sell_signal_reason"])
     if sell_votes < REVERSAL_SETUP_CONFIRMATIONS:
         sell_warnings.append(f"Only {sell_votes}/3 major bearish confirmations (want {REVERSAL_SETUP_CONFIRMATIONS}+)")
     if market_direction not in {"FLAT", "SELL"}:
         sell_warnings.append(f"Book direction is {market_direction}")
     if news_contradiction:
         sell_warnings.append("Macro shock contradicts technical direction")
+    if technical_trend_conflict and technical_trend_conflict_side == "SELL":
+        sell_warnings.append(technical_trend_conflict_reason)
     if (confluence_snapshot["weighted_bias"] != "SELL"
             and score_overall not in {"SELL", "STRONG SELL"}
             and not confluence_snapshot["reversal_sell_setup"]):
@@ -1663,14 +1860,24 @@ def build_entry_rule_snapshot(rule_inputs, sentiment_snapshot, market_direction,
         sell_warnings.append(f"{history_stats.get('sell_actions', 0)}+ SELLs today (limit {OVERTRADE_SAME_DIR_LIMIT})")
 
     weighted_buy_ready = (
-        score_overall in {"BUY", "STRONG BUY"}
-        or confluence_snapshot["weighted_bias"] == "BUY"
-        or confluence_snapshot["reversal_buy_setup"]
+        trend_entry_ready
+        and directional_filters["buy_signal_allowed"]
+        and not (technical_trend_conflict and technical_trend_conflict_side == "BUY")
+        and (
+            score_overall in {"BUY", "STRONG BUY"}
+            or confluence_snapshot["weighted_bias"] == "BUY"
+            or confluence_snapshot["reversal_buy_setup"]
+        )
     )
     weighted_sell_ready = (
-        score_overall in {"SELL", "STRONG SELL"}
-        or confluence_snapshot["weighted_bias"] == "SELL"
-        or confluence_snapshot["reversal_sell_setup"]
+        trend_entry_ready
+        and directional_filters["sell_signal_allowed"]
+        and not (technical_trend_conflict and technical_trend_conflict_side == "SELL")
+        and (
+            score_overall in {"SELL", "STRONG SELL"}
+            or confluence_snapshot["weighted_bias"] == "SELL"
+            or confluence_snapshot["reversal_sell_setup"]
+        )
     )
     buy_ready = not buy_hard_blocked and weighted_buy_ready
     sell_ready = not sell_hard_blocked and weighted_sell_ready
@@ -1692,6 +1899,15 @@ def build_entry_rule_snapshot(rule_inputs, sentiment_snapshot, market_direction,
         "effective_adx_threshold": effective_adx_threshold,
         "htf_confirms_buy": htf_confirms_buy,
         "htf_confirms_sell": htf_confirms_sell,
+        "range_filter_active": directional_filters["range_filter_active"],
+        "range_filter_reason": directional_filters["range_filter_reason"],
+        "buy_signal_allowed": directional_filters["buy_signal_allowed"],
+        "sell_signal_allowed": directional_filters["sell_signal_allowed"],
+        "buy_signal_reason": directional_filters["buy_signal_reason"],
+        "sell_signal_reason": directional_filters["sell_signal_reason"],
+        "technical_trend_conflict": technical_trend_conflict,
+        "technical_trend_conflict_side": technical_trend_conflict_side,
+        "technical_trend_conflict_reason": technical_trend_conflict_reason,
         "short_entries_config_enabled": bool(short_entry_status.get("config_enabled", False)),
         "short_entries_broker_shortable": short_entry_status.get("broker_shortable"),
         "short_entries_available": short_entries_available,
@@ -2042,10 +2258,28 @@ def compact_sentiment_summary(news_sentiment, news_llm_sentiment, sentiment_snap
             sentiment_snapshot.get('provider_confidence', sentiment_snapshot.get('llm_confidence', 0)),
             0,
         ))
-        return (
+        effective_score = int(coerce_float(
+            sentiment_snapshot.get('effective_score', sentiment_snapshot.get('score', 0)),
+            sentiment_snapshot.get('score', 0),
+        ))
+        effective_bias = _normalize_sentiment_direction(
+            sentiment_snapshot.get('effective_bias', sentiment_snapshot.get('bias', 'NEUTRAL'))
+        )
+        summary = (
             f"Sent {sentiment_snapshot.get('score', 0)} {sentiment_snapshot.get('bias', 'NEUTRAL')} | "
             f"{provider_label} {provider_bias} {provider_confidence}%"
         )
+        summary = (
+            f"Sent {effective_score} {effective_bias} | "
+            f"{provider_label} {provider_bias} {provider_confidence}%"
+        )
+        if sentiment_snapshot.get('technical_trend_conflict'):
+            conflict_side = str(sentiment_snapshot.get('technical_trend_conflict_side') or '').upper().strip()
+            if conflict_side:
+                summary += f" | VWAP guard {conflict_side}"
+            else:
+                summary += " | VWAP guard"
+        return summary
 
     provider_bias = "Unknown"
     provider_confidence = 0
@@ -2407,6 +2641,7 @@ async def build_cycle_decision_context(ledger, price, rule_inputs, sentiment_sna
     """Gather history, scorecard, entry-filter, and lot snapshots for one cycle."""
     history = await get_daily_history()
     history_stats = get_history_stats(history)
+    sentiment_snapshot = apply_sentiment_technical_guard(sentiment_snapshot, rule_inputs)
     signal_score_state = build_signal_score_state(rule_inputs=rule_inputs, sentiment_snapshot=sentiment_snapshot)
     signal_scorecard = compute_signal_scorecard(rule_inputs=rule_inputs, sentiment_snapshot=sentiment_snapshot)
     market_direction = get_position_side(ledger) or "FLAT"

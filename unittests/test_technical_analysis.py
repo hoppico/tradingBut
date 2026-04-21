@@ -140,7 +140,7 @@ class TestIndicatorClassifiers:
         ("rsi_value", "expected_state"),
         [
             (30.0, "OVERSOLD"),
-            (33.0, "OVERSOLD"),
+            (33.0, "BEARISH"),
             (50.0, "NEUTRAL"),
             (58.0, "BULLISH"),
             (70.0, "OVERBOUGHT"),
@@ -211,9 +211,27 @@ class TestBuildMarketRuleInputs:
         result = technical_analysis.build_market_rule_inputs(df)
         assert result["rsi_state"] == technical_analysis.classify_rsi_state(result["rsi"])
         assert result["stochastic_state"] == technical_analysis.classify_stochastic_state(result["stoch_k"])
+        assert result["ranging_filter_active"] == (
+            result["market_regime"] == technical_analysis.MARKET_REGIME_RANGING
+        )
 
 
 class TestDetectMarketRegime:
+    def test_flags_ranging_when_adx_is_below_confirmed_threshold(self):
+        result = technical_analysis.detect_market_regime({
+            "atr": 1.4,
+            "atr_avg": 1.0,
+            "bb_width": 1.8,
+            "bb_width_avg": 1.0,
+            "bb_width_slope": 0.2,
+            "volume": 2500.0,
+            "volume_avg": 1000.0,
+            "adx": 21.0,
+        })
+
+        assert result["market_regime"] == technical_analysis.MARKET_REGIME_RANGING
+        assert "ADX 21.00 below 25.00" in result["reason"]
+
     def test_flags_volatile_when_atr_bbw_and_volume_spike_together(self):
         result = technical_analysis.detect_market_regime({
             "atr": 1.8,
@@ -223,6 +241,7 @@ class TestDetectMarketRegime:
             "bb_width_slope": 0.25,
             "volume": 3200.0,
             "volume_avg": 1000.0,
+            "adx": 30.0,
         })
 
         assert result["market_regime"] == technical_analysis.MARKET_REGIME_VOLATILE
@@ -241,6 +260,7 @@ class TestDetectMarketRegime:
             "bb_width_slope": -0.05,
             "volume": 1050.0,
             "volume_avg": 1000.0,
+            "adx": 30.0,
         })
 
         assert result["market_regime"] == technical_analysis.MARKET_REGIME_NORMAL

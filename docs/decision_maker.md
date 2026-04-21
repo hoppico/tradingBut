@@ -17,6 +17,11 @@ Key functions
 - **compute_peak_profit_snapshot**: track per-lot peak P&L and drawdown.
 - **should_force_profit_close**: detect force-close scenarios for winners.
 - **build_weighted_confluence_snapshot**: compute weighted vote-based bias.
+  The final directional bias is now hard-gated by two shared filters:
+  sub-25 ADX `RANGING` conditions force `HOLD/NEUTRAL`, and any BUY/SELL bias
+  is suppressed unless the 15-minute EMA aligns with that same side. In
+  addition, a VWAP contradiction guard neutralizes bullish sentiment when
+  price is below VWAP and bearish sentiment when price is above VWAP.
 - **Indicators used**: the rulebook combines several indicators to reach
   a weighted confluence — each plays a distinct role:
   - `RSI (14)`: oscillator, oversold/overbought and divergence detection.
@@ -54,6 +59,8 @@ Scalping rules (fast-path)
     available, and the entry snapshot approves a fresh SELL.
   - If the broader weighted/reversal entry snapshot does not approve the side,
     the scalp path returns HOLD instead of fighting the deterministic rulebook.
+  - If the 1-minute snapshot is marked `RANGING` because ADX is below `25.0`,
+    the scalp fast-path stays inactive even when bands are stretched.
 - SL/TP remain ultra-tight and ATR-derived to preserve a positive reward-to-
   risk profile for these short-horizon entries.
 
@@ -76,6 +83,14 @@ Important notes
 - Volatile scalp signals are intentionally filtered through the same entry
   approvals used by the main loop so the bot trades more selectively in fast
   markets instead of reacting to raw RSI/Bollinger extremes in isolation.
+- Fresh directional BUY/SELL outputs now require both a trend-ready 1-minute
+  ADX reading (`>= 25.0`) and same-side 15-minute EMA alignment. If either
+  filter fails, the scorecard and entry snapshot degrade to HOLD even if the
+  raw oscillator/momentum votes lean one way.
+- Sentiment is also filtered through price acceptance: when the sentiment bias
+  conflicts with `price_vs_vwap`, the module annotates the snapshot with
+  `technical_trend_conflict`, neutralizes the sentiment contribution via the
+  `effective_*` fields, and blocks the contradictory fresh entry side.
   - Note: AI-initiated CLOSE requests that target legacy/manual lots (lot
     ids beginning with `manual_`) are honoured even when the per-lot
     snapshot does not explicitly recommend `CLOSE`. This exception exists to
@@ -115,7 +130,7 @@ Profit-taking safety
   to `0.25%` to require a larger gross buffer above fees before voluntary
   exits are allowed.
 
-Synced with source: 2026-04-17.
+Synced with source: 2026-04-20.
 
 Tiered profit-lock and force-close updates
 ------------------------------------------
@@ -137,6 +152,8 @@ Tiered profit-lock and force-close updates
 Testing tips
 - Unit-test `evaluate_lot_management_snapshot` and `enforce_ai_trade_decision`
   using small synthetic ledgers and crafted signal snapshots.
+- Add coverage for `apply_sentiment_technical_guard` and for entry snapshots
+  where sentiment and VWAP disagree on direction.
 
 Recent tweaks (tradebot-0009)
 -----------------------------

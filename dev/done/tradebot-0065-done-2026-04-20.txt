@@ -1,0 +1,26 @@
+tradebot-0065 - Tighten anti-chop RSI/ADX filters and require HTF EMA alignment
+
+Original ticket
+---------------
+Target File: `technical_analysis.py`
+
+Objective: Stop the bot from overtrading in choppy, ranging markets by widening momentum thresholds and enforcing strict Higher Timeframe (HTF) trend alignment.
+
+Required Code Changes:
+1. Update RSI thresholds to require extreme momentum exhaustion. Change `RSI_OVERSOLD_THRESHOLD` to `30.0` (or `25.0`) and `RSI_OVERBOUGHT_THRESHOLD` to `70.0` (or `75.0`).
+2. Add a strict ADX filter. In the rule generation logic, ensure that if the current `adx` is below `25.0`, the system automatically flags the regime as "RANGING" and suppresses all buy/sell signals (forcing a HOLD).
+3. Enforce Higher Timeframe (HTF) alignment. Locate where `htf.get('ema_signal')` and `htf.get('macd_signal')` are processed. Add strict boolean logic to the final rule output:
+   - A short/sell signal can ONLY be valid if the HTF 15-minute EMA is also BEARISH.
+   - A long/buy signal can ONLY be valid if the HTF 15-minute EMA is also BULLISH.
+Please provide the updated code for the indicator processing and the `rule_inputs` dictionary generation to strictly enforce these filters.
+
+Changelog
+---------
+- Tightened `src/technical_analysis.py` RSI exhaustion thresholds from `35/65` to `30/70` and added a shared `RANGING` market regime when 1-minute ADX is below `25.0`.
+- Extended the `rule_inputs` snapshot with `ranging_filter_active`, updated the technical summary text, and made the no-data fallback snapshot in `src/trading_engine.py` conservative by defaulting it to `RANGING`.
+- Hardened `src/decision_maker.py` so weighted bias, reversal overrides, scorecard outputs, and entry readiness all degrade to `HOLD/NEUTRAL` when the market is ranging or the 15-minute EMA is not aligned with the entry side.
+- Updated unit tests across `unittests/test_technical_analysis.py`, `unittests/test_decision_maker_rules.py`, `unittests/test_ledger_math.py`, and `unittests/test_signal_scorecard_fallback.py` to cover the new thresholds and gating behavior.
+- Updated `docs/technical_analysis.md`, `docs/decision_maker.md`, and `docs/bot_map.md` to document the stricter anti-chop filters and HTF alignment rules.
+- Validation completed successfully with `python -m compileall bot.py src unittests` and `python -m pytest` using `C:\Users\ZolfaghH\AppData\Local\miniconda3\envs\tradebot\python.exe`.
+
+Done by: automated change on 2026-04-20

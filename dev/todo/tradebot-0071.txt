@@ -1,0 +1,13 @@
+When the bot is starting, it should load these two parameters from the .env file, and starts the bot with those configuration. If the loaded configuration was unavailable, it should try to switch to the other configurations:
+NEWS_SRC=finnhub
+GUI=telegram
+
+For NEWS_SRC, there are only two configutations: finnhub or RSS
+For GUI, there are only two configutations: telegram or headless
+
+The default is:
+NEWS_SRC=finnhub
+GUI=telegram
+
+Update documentations, 
+update unit tests

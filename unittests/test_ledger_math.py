@@ -911,6 +911,7 @@ class TestBuildSignalScoreState:
             "stoch_k": 60.0, "rsi_divergence_flag": False,
             "rsi_divergence_direction": "NONE", "trend_regime": "CONFIRMED_TREND",
             "price_vs_vwap": "ABOVE", "obv_signal": "BULLISH",
+            "htf": {"ema_signal": "BULLISH", "macd_signal": "BULLISH"},
         }
         base.update(overrides)
         return base
@@ -932,6 +933,7 @@ class TestBuildSignalScoreState:
             rsi=25.0, ema_signal="BEARISH", macd_signal="BEARISH",
             di_plus=10.0, di_minus=30.0, price_vs_sma50="BELOW",
             stoch_k=15.0, price_vs_vwap="BELOW", obv_signal="BEARISH",
+            htf={"ema_signal": "BEARISH", "macd_signal": "BEARISH"},
         )
         result = decision_maker.build_signal_score_state(
             rule_inputs=bearish_inputs, sentiment_snapshot=self._sentiment(score=-2, bias="BEARISH")
@@ -958,7 +960,7 @@ class TestBuildSignalScoreState:
 
     def test_oversold_rsi_is_not_counted_as_bearish(self):
         result = decision_maker.build_signal_score_state(
-            rule_inputs=self._rule_inputs(rsi=33.0, stoch_k=22.0),
+            rule_inputs=self._rule_inputs(rsi=30.0, stoch_k=22.0),
             sentiment_snapshot=self._sentiment(),
         )
         assert "RSI oversold" in result["bullish_signals"]
@@ -994,7 +996,7 @@ class TestBuildEntryRuleSnapshot:
             "macd_hist": 0.12,
             "macd_hist_slope": 0.25,
             "macd_momentum_state": "IMPROVING",
-            "adx": 18.5,
+            "adx": 26.5,
             "adx_slope": 0.4,
             "di_plus": 16.0,
             "di_minus": 24.0,
@@ -1003,7 +1005,8 @@ class TestBuildEntryRuleSnapshot:
             "obv_signal": "BULLISH",
             "rsi_divergence_flag": False,
             "rsi_divergence_direction": "NONE",
-            "trend_regime": "EMERGING_TREND",
+            "trend_regime": "CONFIRMED_TREND",
+            "htf": {"ema_signal": "BULLISH", "macd_signal": "BULLISH"},
         }
         sentiment_snapshot = {
             "score": 2,
@@ -1053,6 +1056,7 @@ class TestBuildEntryRuleSnapshot:
             "rsi_divergence_flag": False,
             "rsi_divergence_direction": "NONE",
             "trend_regime": "EMERGING_TREND",
+            "htf": {"ema_signal": "BULLISH", "macd_signal": "BULLISH"},
         }
         sentiment_snapshot = {
             "score": 1,
@@ -1077,7 +1081,7 @@ class TestBuildEntryRuleSnapshot:
             "macd_signal": "BULLISH",
             "macd_hist_slope": 0.22,
             "macd_momentum_state": "STRENGTHENING",
-            "adx": 21.0,
+            "adx": 27.0,
             "adx_slope": 0.4,
             "di_plus": 24.0,
             "di_minus": 14.0,
@@ -1087,6 +1091,7 @@ class TestBuildEntryRuleSnapshot:
             "rsi_divergence_flag": False,
             "rsi_divergence_direction": "NONE",
             "trend_regime": "CONFIRMED_TREND",
+            "htf": {"ema_signal": "BULLISH", "macd_signal": "BULLISH"},
         }
         sentiment_snapshot = {
             "score": 2,
@@ -1129,7 +1134,7 @@ class TestBuildEntryRuleSnapshot:
             "macd_hist": -0.18,
             "macd_hist_slope": -0.22,
             "macd_momentum_state": "STRENGTHENING",
-            "adx": 24.0,
+            "adx": 27.0,
             "adx_slope": 0.3,
             "di_plus": 12.0,
             "di_minus": 28.0,
@@ -1139,6 +1144,7 @@ class TestBuildEntryRuleSnapshot:
             "rsi_divergence_flag": False,
             "rsi_divergence_direction": "NONE",
             "trend_regime": "CONFIRMED_TREND",
+            "htf": {"ema_signal": "BEARISH", "macd_signal": "BEARISH"},
         }
         sentiment_snapshot = {
             "score": -2,
@@ -1179,7 +1185,7 @@ class TestBuildEntryRuleSnapshot:
             "macd_hist": -0.18,
             "macd_hist_slope": -0.22,
             "macd_momentum_state": "STRENGTHENING",
-            "adx": 24.0,
+            "adx": 27.0,
             "adx_slope": 0.3,
             "di_plus": 12.0,
             "di_minus": 28.0,
@@ -1189,6 +1195,7 @@ class TestBuildEntryRuleSnapshot:
             "rsi_divergence_flag": False,
             "rsi_divergence_direction": "NONE",
             "trend_regime": "CONFIRMED_TREND",
+            "htf": {"ema_signal": "BEARISH", "macd_signal": "BEARISH"},
         }
         sentiment_snapshot = {
             "score": -2,

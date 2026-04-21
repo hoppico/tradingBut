@@ -14,6 +14,10 @@ Highlights
   commands, and archives the conversation under `chats/`.
 - Deterministic safety layer in `src/decision_maker.py` to enforce ledger
   authority and side-aware MT5 entry protections.
+- VWAP contradiction guard: when the modeled/news sentiment leans BEARISH
+  while price is above VWAP, or BULLISH while price is below VWAP, the
+  deterministic layer neutralizes that sentiment input and suppresses the
+  conflicting fresh entry side.
 - Side-aware volatile scalp advisories: extreme lower-band/oversold setups can
   arm fast BUY context, while upper-band/overbought setups can arm fast SELL
   context, but only when the deterministic entry filters approve that side.
@@ -43,7 +47,7 @@ Bot Map (quick)
 - `technical_analysis.py`: compute indicators and assemble `rule_inputs`.
 - `sentiment_analyzer.py`: fetch headlines and produce `sentiment_snapshot`.
 - `decision_maker.py`: deterministic rulebook, scorecard, lot-level enforcement,
-  and short-entry gating.
+  short-entry gating, and the VWAP-based sentiment contradiction guard.
 - `llm_prompter.py`: builds structured prompts and parses LLM responses.
 - `mt5_trader.py`: broker facade for order submission,
   protection sync, and position reconciliation.

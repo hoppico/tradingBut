@@ -41,17 +41,29 @@ Core orchestration
 - `technical_analysis.py`: compute indicators and assemble `rule_inputs` used
   by decision logic (RSI, MACD, ATR, Bollinger bands, VWAP, etc.). The rule
   snapshot now exposes both lower-band and upper-band touch flags for the
-  volatile scalp advisory path.
+  volatile scalp advisory path, uses stricter RSI exhaustion thresholds
+  (`30/70`), and marks the 1-minute tape as `RANGING` whenever ADX is below
+  `25.0` so downstream decision layers suppress fresh directional trades.
 
  - `sentiment_analyzer.py`: fetch headlines, build an oil-specific news batch,
    run the local `0xroyce/plutus:latest` sentiment model, and derive the
    structured sentiment snapshot used by the rest of the bot.
   The sentiment layer stays source-agnostic: it accepts Finnhub batches and
-  the new RSS fallback batches through the same `news_items` structure.
+  the new RSS fallback batches through the same `news_items` structure. The
+  raw parser stays technical-agnostic; once the trading loop has the live
+  `price_vs_vwap` snapshot, the decision layer annotates the sentiment dict
+  with a `technical_trend_conflict` guard and neutralized `effective_*`
+  sentiment fields.
 
 - `decision_maker.py`: deterministic rulebook. Computes the scorecard,
   per-lot snapshots, risk levels, scalp fast-path, and enforces AI
   recommendations (including short-entry gating and strict SL ratchet).
+  Final BUY/SELL outputs now require same-side 15-minute EMA alignment; if the
+  higher timeframe disagrees, the scorecard and entry snapshot degrade to
+  `HOLD/NEUTRAL` instead of allowing a counter-HTF entry. The same
+  deterministic layer also neutralizes sentiment that contradicts the current
+  VWAP side so the bot does not open a fresh counter-VWAP trade purely on
+  bearish/bullish news bias.
 
 - `llm_prompter.py`: build structured prompts, call the selected LLM provider,
   parse and sanitise JSON responses (robust repair heuristics included).
@@ -94,6 +106,9 @@ Decision & execution flow (high level)
 1. `trading_engine` fetches 1-minute+HTF technicals and recent headlines.
 2. `technical_analysis` → `rule_inputs` and `tech` summary; `sentiment_analyzer` → `sentiment_snapshot`.
 3. `trading_engine` builds `decision_context` via `decision_maker.build_cycle_decision_context`.
+  Before that context is assembled, the live `price_vs_vwap` reading is
+  applied to the sentiment snapshot so all downstream summaries, prompts, and
+  rule checks share the same guarded sentiment view.
 4. `route_trade_decision` chooses between the scalp fast-path (deterministic)
    when the market is volatile and the normal LLM path otherwise.
 5. The AI payload is sanitised and then passed to
@@ -133,7 +148,9 @@ Key runtime features and safety guards
   1-minute DataFrame and computed `rule_inputs`/`tech`. When the broker returns
   too few minute bars, the engine will reuse cached inputs; if no cache
   exists it builds a conservative fallback `rule_inputs` from the latest
-  market price so the loop never stalls.
+  market price so the loop never stalls. That fallback is now explicitly
+  marked `RANGING`, which keeps the bot flat until valid minute-bar trend data
+  returns.
 - Symbol mapping: the bot reasons about a logical oil symbol
   (`TARGET_SYMBOL`, default `OIL`), while live MT5 requests are routed to the
   active WTI or Brent broker symbol for the current Lisbon session window.
@@ -248,6 +265,17 @@ Updates
   fetches and parses each RSS/Atom feed, sorts the most recent headlines, and
   passes the newest 15 items into the unchanged Plutus sentiment and prompt
   pipeline.
+
+- tradebot-0065: Anti-chop rule tightening completed on 2026-04-20. The
+  technical-analysis layer now uses stricter RSI `30/70` exhaustion thresholds,
+  marks sub-25 ADX conditions as `RANGING`, and the decision layer now refuses
+  fresh BUY/SELL outputs unless the 15-minute EMA aligns with the same side.
+
+- tradebot-0066: VWAP sentiment contradiction guard completed on 2026-04-20.
+  The raw sentiment parser now exposes default guard fields, and the
+  deterministic decision layer neutralizes bearish sentiment above VWAP and
+  bullish sentiment below VWAP so contradictory news bias cannot force a fresh
+  counter-VWAP entry.
 
 - tradebot-0069: Headless UI close triggers shutdown (2026-04-20). When the
   local headless chat window is closed by the admin the trading engine now

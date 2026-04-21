@@ -1,0 +1,1 @@
+Investigate if the bot is capable to open both long and short positions, thorough BUY and SELL orders. Besides, it should also have potential to HOLD, as well.

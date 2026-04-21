@@ -27,13 +27,14 @@ from src.utilities import coerce_float
 from src.logger import logger
 
 
-RSI_OVERSOLD_THRESHOLD = 35.0
-RSI_OVERBOUGHT_THRESHOLD = 65.0
+RSI_OVERSOLD_THRESHOLD = 30.0
+RSI_OVERBOUGHT_THRESHOLD = 70.0
 RSI_BULLISH_THRESHOLD = 55.0
 RSI_BEARISH_THRESHOLD = 45.0
 STOCH_OVERSOLD_THRESHOLD = 25.0
 STOCH_OVERBOUGHT_THRESHOLD = 75.0
 MARKET_REGIME_NORMAL = "NORMAL"
+MARKET_REGIME_RANGING = "RANGING"
 MARKET_REGIME_VOLATILE = "VOLATILE"
 VOLATILITY_ATR_LOOKBACK = 20
 VOLATILITY_BBW_LOOKBACK = 20
@@ -114,7 +115,12 @@ def compute_bollinger_band_width_series(bbands):
 
 
 def detect_market_regime(current_data):
-    """Classify the current low-timeframe environment as NORMAL or VOLATILE."""
+    """Classify the current low-timeframe environment as RANGING, NORMAL, or VOLATILE.
+
+    When ADX is supplied and remains below the confirmed-trend threshold, the
+    bot treats the tape as choppy/ranging and suppresses fresh directional
+    entries even if volatility is expanding.
+    """
     current_atr = coerce_float(current_data.get('atr', 0.0), 0.0)
     atr_average = coerce_float(current_data.get('atr_avg', current_atr), current_atr)
     current_bbw = coerce_float(current_data.get('bb_width', 0.0), 0.0)
@@ -122,10 +128,25 @@ def detect_market_regime(current_data):
     current_volume = coerce_float(current_data.get('volume', 0.0), 0.0)
     volume_average = coerce_float(current_data.get('volume_avg', current_volume), current_volume)
     bbw_slope = coerce_float(current_data.get('bb_width_slope', 0.0), 0.0)
+    adx_raw = current_data.get('adx')
+    has_adx = adx_raw is not None
+    adx_value = coerce_float(adx_raw, 0.0) if has_adx else 0.0
 
     atr_ratio = (current_atr / atr_average) if atr_average > 0 else 1.0
     bbw_ratio = (current_bbw / bbw_average) if bbw_average > 0 else 1.0
     volume_ratio = (current_volume / volume_average) if volume_average > 0 else 1.0
+
+    if has_adx and adx_value < ADX_CONFIRMED_TREND_THRESHOLD:
+        return {
+            'market_regime': MARKET_REGIME_RANGING,
+            'reason': (
+                f"ADX {adx_value:.2f} below {ADX_CONFIRMED_TREND_THRESHOLD:.2f}; "
+                "treat the tape as choppy/ranging and suppress fresh directional entries."
+            ),
+            'atr_ratio': round(atr_ratio, 4),
+            'bb_width_ratio': round(bbw_ratio, 4),
+            'volume_ratio': round(volume_ratio, 4),
+        }
 
     reasons = []
     if atr_ratio >= VOLATILITY_ATR_MULTIPLIER:
@@ -334,7 +355,13 @@ def compute_technical_signals(df):
             'bb_width_slope': bb_width_slope,
             'volume': current_volume,
             'volume_avg': volume_avg,
+            'adx': adx_val,
         })
+        adx_status = (
+            "Ranging/Choppy - directional entries suppressed"
+            if adx_val < ADX_CONFIRMED_TREND_THRESHOLD
+            else "Trend strong enough for directional entries"
+        )
 
         summary = (
             f"- RSI (14): {rsi_val:.2f} ({rsi_state.replace('_', ' ').title()})\n"
@@ -342,7 +369,7 @@ def compute_technical_signals(df):
             f"- Stochastic (14,3,3): %K={stoch_k:.2f}, %D={stoch_d:.2f} ({stochastic_state.replace('_', ' ').title()})\n"
             f"- EMA Crossover: {'Bullish (EMA9 > EMA21)' if ema9 > ema21 else 'Bearish (EMA9 < EMA21)'} | Gap: ${abs(ema9 - ema21):.4f}\n"
             f"- MACD: {'Bullish' if macd_val > macd_sig else 'Bearish'} | MACD={macd_val:.4f} Signal={macd_sig:.4f} Hist={macd_hist:.4f} ({macd_momentum})\n"
-            f"- ADX (Trend Strength): {adx_val:.2f} ({'Strong Trend' if adx_val >= ADX_CONFIRMED_TREND_THRESHOLD else 'Weak/No Trend' if adx_val < ADX_MICRO_TREND_THRESHOLD else 'Emerging Trend'}) | +DI={di_plus:.2f} -DI={di_minus:.2f}\n"
+            f"- ADX (Trend Strength): {adx_val:.2f} ({adx_status}) | +DI={di_plus:.2f} -DI={di_minus:.2f}\n"
             f"- VWAP (Institutional Level): {vwap_status}\n"
             f"- OBV (Volume Momentum): {obv_trend}\n"
             f"- SMA 50 (50-bar MA): {sma_str} ({sma_status})\n"
@@ -365,7 +392,8 @@ def build_market_rule_inputs(df):
     """Compute a flat dict of all indicator values for rule evaluation.
 
     Returns ``None`` when the DataFrame is too short or otherwise
-    unusable.
+    unusable. Sub-25 ADX prints are marked as a shared ``RANGING`` regime so
+    downstream score/output layers can suppress fresh directional trades.
     """
     try:
         if df is None or len(df) < MIN_TA_BARS:
@@ -491,6 +519,7 @@ def build_market_rule_inputs(df):
             'bb_width_slope': bb_width_slope,
             'volume': current_volume,
             'volume_avg': volume_avg,
+            'adx': adx_val,
         })
         band_touch_buffer = max(atr_val * 0.1, current_price * 0.0005) if current_price > 0 else 0.0
 
@@ -546,6 +575,7 @@ def build_market_rule_inputs(df):
             "obv_signal": "BULLISH" if obv_slope > 0 else "BEARISH" if obv_slope < 0 else "NEUTRAL",
             "market_regime": regime_snapshot['market_regime'],
             "market_regime_reason": regime_snapshot['reason'],
+            "ranging_filter_active": regime_snapshot['market_regime'] == MARKET_REGIME_RANGING,
             "price_touches_lower_band": bool(bollinger_lower > 0 and current_price <= (bollinger_lower + band_touch_buffer)),
             "price_touches_upper_band": bool(bollinger_upper > 0 and current_price >= (bollinger_upper - band_touch_buffer)),
         }

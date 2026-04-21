@@ -57,6 +57,7 @@ from src.technical_analysis import (
     compute_technical_signals,
     build_market_rule_inputs,
     compute_higher_tf_context,
+    MARKET_REGIME_RANGING,
     MARKET_REGIME_VOLATILE,
 )
 from src.sentiment_analyzer import (
@@ -64,6 +65,7 @@ from src.sentiment_analyzer import (
     parse_sentiment_score,
 )
 from src.decision_maker import (
+    apply_sentiment_technical_guard,
     calculate_lot_profit_value,
     get_lot_qty,
     get_position_side,
@@ -1651,8 +1653,9 @@ async def _fetch_technical_market_data(app):
                     "volume_ratio": 1.0,
                     "obv_slope": 0.0,
                     "obv_signal": "NEUTRAL",
-                    "market_regime": "NORMAL",
-                    "market_regime_reason": "Insufficient bars and no cache; fallback to latest price",
+                    "market_regime": MARKET_REGIME_RANGING,
+                    "market_regime_reason": "Insufficient bars and no cache; hold because the fallback snapshot is rangebound by definition",
+                    "ranging_filter_active": True,
                     "price_touches_lower_band": False,
                 }
                 logger.warning("Insufficient minute bars and no cached TA; using best-effort fallback rule inputs.")
@@ -1907,6 +1910,9 @@ async def get_market_data(app):
     price, tech, rule_inputs = await _fetch_technical_market_data(app)
 
     news_txt, news_raw, news_sentiment, news_llm_sentiment, sentiment_snapshot = await _fetch_sentiment_market_data(app)
+    # Apply the shared sentiment-vs-VWAP guard once both technical and news
+    # context exist so summaries and decision logic see the same effective view.
+    sentiment_snapshot = apply_sentiment_technical_guard(sentiment_snapshot, rule_inputs)
 
     return (
         price, tech, rule_inputs, news_txt, news_raw,

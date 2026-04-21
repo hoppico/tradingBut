@@ -103,6 +103,18 @@ class TestParseSentimentPlutus:
         assert result["score"] == 2
         assert result["bias"] == "BULLISH"
 
+    def test_snapshot_defaults_include_effective_guard_fields(self):
+        result = sentiment_analyzer.parse_sentiment_score(
+            "Plutus Sentiment: Bias: Bearish | Confidence: 68% | Bullish: 15% | Bearish: 68% | Neutral: 17%",
+            None,
+        )
+        assert result["technical_trend_conflict"] is False
+        assert result["technical_trend_conflict_side"] is None
+        assert result["effective_score"] == result["score"]
+        assert result["effective_bias"] == result["bias"]
+        assert result["effective_llm_bias"] == result["llm_bias"]
+        assert result["effective_llm_confidence"] == result["llm_confidence"]
+
 
 class TestPlutusSentimentPrompt:
     def test_prompt_includes_professional_batch_requirements(self):

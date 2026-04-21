@@ -450,7 +450,12 @@ def parse_sentiment_score(news_sentiment, news_llm_sentiment, news_raw=None):
     The returned dict includes:
       score, bias, provider/provider_bias/provider_confidence,
       llm_bias/llm_confidence compatibility fields, macro_shock,
-      roll_date_active, and oil-specific bias notes.
+            roll_date_active, and oil-specific bias notes.
+
+        Technical price context intentionally stays out of this parser. Once the
+        trading loop has the latest VWAP relationship, the deterministic decision
+        layer annotates this snapshot with ``technical_trend_conflict`` and the
+        corresponding ``effective_*`` fields.
     """
     score = 0
     provider_bias = _extract_sentiment_bias(news_sentiment, news_llm_sentiment)
@@ -532,5 +537,14 @@ def parse_sentiment_score(news_sentiment, news_llm_sentiment, news_raw=None):
         "finbert_bias": provider_bias,
         "macro_shock": macro_shock,
         "roll_date_active": roll_date_active,
+        "technical_trend_conflict": False,
+        "technical_trend_conflict_side": None,
+        "technical_trend_conflict_reason": "",
+        "effective_score": score,
+        "effective_bias": bias,
+        "effective_provider_bias": provider_bias,
+        "effective_provider_confidence": provider_confidence,
+        "effective_llm_bias": provider_bias,
+        "effective_llm_confidence": provider_confidence,
         "oil_bias_notes": oil_bias_notes[:5],
     }
